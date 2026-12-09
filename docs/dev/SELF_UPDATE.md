@@ -8,8 +8,8 @@ same design can be copied into any other desktop app that is released through Gi
 
 | Part | Where | What it does |
 |---|---|---|
-| Releases | `.github/workflows/ci.yml` (job `release`) | Each version is a GitHub release `v<version>` with `Architect-Setup-v<version>.exe`, the portable zip and `SHA256SUMS.txt`. Published only when every test, the real-installer check and the iPhone build pass. |
-| Updater | `architect/selfupdate.py` (`AppUpdater`) | Check, download, verify, start Setup, read the result at the next start, go back. No UI, no settings: plain methods and a small status dict. |
+| Releases | `.github/workflows/ci.yml` (job `release`) | Each version is a GitHub release `v<version>` with `Architect-Setup-v<version>.exe`, the portable zip, `Architect-v<version>-macOS.dmg` (to install), `Architect-v<version>-macOS.zip` (to update) and `SHA256SUMS.txt`. Published only when every test, the real-installer check and the iPhone build pass. |
+| Updater | `architect/selfupdate.py` (`AppUpdater`) | Check, download, verify, start Setup (Mac: the update helper), read the result at the next start, go back. No UI, no settings: plain methods and a small status dict. Each kind of computer takes its own file (`installer_name`). |
 | Policy | `architect/app.py` (`_app_update_round`) | When to look (90 s after start, then every 6 h), when to install (mode `auto`, downloaded, Architect quiet for 10 min). |
 | Installer | `packaging/installer.iss` | `/RELAUNCH=window|tray` starts Architect again after a silent install; `DeinitializeSetup` starts the old Architect again when Setup stopped it but failed before the new files were in. |
 | API | `architect/gateway/server.py` | `GET /api/app-update`, `POST …/check|install|rollback|skip` (installing is PC-only). |
@@ -37,6 +37,28 @@ same design can be copied into any other desktop app that is released through Gi
 6. **Go back**: fetch `releases/tags/v<updatedFrom>`, install it the same way, and add the version
    being left to `skipped` so automatic mode doesn't reinstall it.
 
+### On a Mac (0.2)
+
+There is no Setup: the zipped Architect.app is the update, and `MAC_HELPER` (a short /bin/sh
+script, run with `sh -c` so no script file sits in a writable folder) does what Setup does:
+
+1. Architect starts it in a session of its own (`start_new_session`: it outlives Architect, also
+   when a LaunchAgent started Architect), then quits by itself a second later (`quit_app`).
+2. The helper waits until Architect's process is gone (at most 2 minutes; otherwise it changes
+   nothing), unpacks the zip with `ditto` into a hidden folder next to Architect.app (same disk,
+   so the moves below are renames), and checks that it holds `Architect.app/Contents/MacOS/Architect`.
+3. It moves the old app aside, moves the new one in place, deletes the old one, and opens
+   Architect (`open … --args --no-window` for `relaunch=tray`). If the new one can't be put in
+   place, the old one goes back and is opened again.
+4. Its log, `update-install.log`, ends with `Log closed.` (as Inno Setup's does), so the next
+   start reads the result as on Windows.
+
+The app is signed ad hoc (not notarized), and files Architect downloads itself carry no
+quarantine mark, so macOS doesn't ask again after an update. An Architect.app that runs from
+the disk image, from App Translocation (a download that wasn't moved to Applications yet), or
+from a folder the account may not change, doesn't install updates and says why
+(`install_problem`).
+
 ## Rules worth keeping in any app
 
 * Only an installed copy installs updates. From source or a portable copy, only tell.
@@ -53,7 +75,9 @@ same design can be copied into any other desktop app that is released through Gi
 
 * `tests/test_selfupdate.py`: a stand-in GitHub on 127.0.0.1 (ETag, Range, a dropped connection,
   bad checksums, missing files, other hosts), Setup replaced by a recorder, the app's loop with a
-  fake clock.
+  fake clock. The Mac helper runs for real in /bin/sh with stand-ins for `ditto` and `open`: it
+  puts the new app in place, leaves the old one when the zip is unusable, and waits for
+  Architect to quit.
 * `tests/test_packaging.py`: the installer script's `[Run]` entries; the real-installer check with
   a fake Windows.
 * `tools/e2e_real.py --installer`: on the Windows CI runner, a real silent Setup with

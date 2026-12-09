@@ -4,7 +4,7 @@
 
 <h1 align="center">Architect</h1>
 
-<p align="center">Your own private AI, running on your PC. Chat from the PC, your iPhone, or anywhere.</p>
+<p align="center">Your own private AI, running on your own computers, joined together so bigger models fit. Chat from any of them, your iPhone, or anywhere.</p>
 
 <p align="center">
   <img src="docs/images/desktop.png" width="640" alt="Architect on the PC">
@@ -12,11 +12,20 @@
   <img src="docs/images/phone.png" width="180" alt="Architect on an iPhone">
 </p>
 
-Architect makes [llama.cpp](https://github.com/ggml-org/llama.cpp) effortless on Windows. It installs
-and updates llama.cpp for you, finds the AI models already on your PC (or downloads good ones that
-fit your hardware), and gives you a calm, modern chat app that opens by itself when you sign in.
-Everything runs on your own computer: nothing you type is sent to an AI company.
+Architect makes [llama.cpp](https://github.com/ggml-org/llama.cpp) effortless on Windows and on Macs,
+and joins your computers so that their memory adds up: a model too big for any one of them runs
+across them. It installs and updates llama.cpp for you, finds the AI models already on your
+computer (or downloads good ones that fit your hardware), and gives you a calm, modern chat app
+that opens by itself when you sign in. Everything runs on your own computers: nothing you type is
+sent to an AI company.
 
+* **Join your computers.** Pair your PCs and Macs with a six-digit code (**Settings → Machines**)
+  and their memory adds up, so models too big for one of them, like GPT-OSS 120B, run across
+  them. Any number of machines, of any size, Windows and Mac mixed. See
+  [docs/MACHINES.md](docs/MACHINES.md).
+* **A council of models.** Switch on **Council** in a chat (the **+** next to the message box):
+  up to four models answer first, then your chosen model reads their answers and writes the
+  reply from the best of them.
 * **Chatting within a minute of turning on your PC.** Architect starts with Windows, opens the chat
   window right away and loads your last model in the background. You can type immediately; your
   first message is answered as soon as the model is ready.
@@ -50,6 +59,9 @@ Everything runs on your own computer: nothing you type is sent to an AI company.
   it; the page stays still, so you can read from the start while the rest is written.
 
 ## Install (Windows 10 or 11)
+
+On a Mac (Apple silicon, macOS 13 or newer), download the file ending in **-macOS.dmg** instead
+and follow [docs/SETUP-MAC.md](docs/SETUP-MAC.md).
 
 1. Open the [latest release](https://github.com/ExNihilo34/Architect/releases/latest) and download
    the file whose name starts with **Architect-Setup** and ends in `.exe`.

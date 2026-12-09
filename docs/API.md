@@ -71,6 +71,8 @@ Paired devices (browsers, the native app) get `403` with a plain-English reason 
 | `POST /api/diagnose` | the test report |
 | `PUT /api/settings` changing `voiceDevice` | where voice typing runs (graphics card or processor) |
 | `DELETE /api/voice` | removing voice typing's downloads |
+| `PUT /api/settings` changing `lendMachine`, `machineName` or `lendMemory` | what this machine lends to the user's other machines |
+| `POST /api/machines`, `POST /api/machines/search`, `POST` / `DELETE /api/machines/pairing`, `PATCH` / `DELETE /api/machines/{id}`, `DELETE /api/machines/users/{id}`, `DELETE /api/machines/cache` | `For your security, machines can only be added, removed or switched on and off on the machine itself.` Reading (`GET /api/machines`) is fine. |
 
 The settings list is `PC_ONLY_SETTINGS` in `architect/gateway/server.py`, and the web app keeps the
 same list in `assets/ui/access.js` (a test compares them).
@@ -128,7 +130,8 @@ New in `Status` with Architect 2.0 (all absent on a 1.0.x PC):
   (see [Waiting messages](#waiting-messages-the-queue)). Architect 2.2 adds `"voice"` (the
   microphone, [Voice typing](#voice-typing-22)), `"talk"` (voice conversations and Read aloud,
   [Architect's voice](#architects-voice-and-voice-conversations-22)) and `"messages"` (edit, delete,
-  versions and reactions, [Message actions](#message-actions-22)).
+  versions and reactions, [Message actions](#message-actions-22)). Architect 0.2 adds `"machines"`
+  ([Machines](#machines-02)) and `"council"` ([The council](#the-council-02)).
 * `model.tools`: present once the loaded model was asked whether it can use tools; absent = not
   known yet (leave the switches usable; the PC decides when a message is sent).
   `model.contextSize`: the real context size of the loaded model.
@@ -376,15 +379,20 @@ in `features`):
 
 * `state`: `"current"` (nothing newer), `"checking"`, `"available"` (a newer version is out),
   `"downloading"` (with `progress` 0..1), `"ready"` (downloaded and checked) or `"installing"`
-  (Setup has started; it closes Architect and starts the new version).
+  (Windows: Setup has started; it closes Architect and starts the new version. Mac, 0.2: the
+  update helper has started and Architect quits a second later; the helper puts the new
+  Architect.app in place and opens it).
 * `latest`: the newer version, when there is one. `skipped`: true when the owner went back from
   it (or skipped it): it is then not installed automatically.
-* `canInstall`: false for Architect run from source and for the portable copy; they only say that a
-  new version is out (`message` says what to do instead).
+* `canInstall`: false for Architect run from source and for the portable copy, and on a Mac for an
+  Architect.app that can't change its own files (on the disk image, not yet moved to Applications,
+  or an account that may not change Applications); they only say that a new version is out
+  (`message` says what to do instead).
 * `mode`: the setting `appUpdates`: `"auto"` (download, and install once Architect has had nothing to
   do for 10 minutes), `"ask"` (download; install when asked) or `"off"` (no automatic checks).
 * `message`: the last problem in plain English (GitHub unreachable, a damaged download that was
-  deleted, an update that didn't finish).
+  deleted, an update that didn't finish, or (0.2) GitHub not showing the releases because the
+  project is private).
 * `updatedFrom`, `updatedAt`, `updateKind` (`"update"` or `"rollback"`): set after Architect was
   updated (or went back), so a page can say so once and offer to go back.
 
@@ -392,7 +400,7 @@ in `features`):
 |---|---|---|
 | GET | `/api/app-update` | The status above plus `notes` (the new version's release notes, Markdown), `url` (its page on GitHub), `publishedAt`, `size` (bytes) and `releasesUrl`. |
 | POST | `/api/app-update/check` | `{}` → as GET, after asking GitHub now. |
-| POST | `/api/app-update/install` | PC only. `{}` → 202 once Setup has started (it downloads and checks the installer first if needed). 409 when there is nothing to install or this Architect can't install updates. |
+| POST | `/api/app-update/install` | PC only. `{}` → 202 once Setup (Mac: the update helper) has started (it downloads and checks the file first if needed: `Architect-Setup-v<version>.exe`, or `Architect-v<version>-macOS.zip` on a Mac). 409 when there is nothing to install or this Architect can't install updates. |
 | POST | `/api/app-update/rollback` | PC only. `{}` → 202 `{"ok":true,"version":"2.1.1"}`: installs the version Architect was updated from; the version left is skipped. |
 | POST | `/api/app-update/skip` | PC only. `{"version":"2.2.0"}` → as GET: that version isn't installed automatically. Installing it by hand undoes this. |
 
@@ -471,6 +479,54 @@ being written it does so whatever the setting says.
 A value of the wrong kind or outside its range gets 400 with a plain sentence. An old page sends
 the whole settings object back with its revision, so keys it echoes unchanged are harmless, and it
 does not send keys it doesn't know.
+
+## Machines (0.2)
+
+The user's other computers, which lend their memory so that bigger models fit
+(`architect/cluster.py`; how it works: [docs/dev/MACHINES.md](dev/MACHINES.md)). `Status.machines`:
+
+```json
+"machines": { "lending": false, "usedBy": [], "paired": 2, "ready": 2, "lentBytes": 34359738368,
+              "pairing": false }
+```
+
+`lending`: this machine lends itself (setting `lendMachine`); `usedBy`: names of the machines using
+it now; `paired` / `ready`: machines this one may use, and how many a model can use now;
+`lentBytes`: the memory they lend; `pairing`: a pairing code is showing.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/machines` | The Machines page: `this` (`id`, `name`, `os` `"windows"`/`"macos"`/`"linux"`, `memory` `{bytes, kind, label}`, `lending`, `lendingError`, `usedBy`, `port`, `addresses`, `cacheBytes`, `canLendMemory`, `lendMemory`, `ramBytes`), `machines` (each: `id`, `name`, `os`, `address`, `enabled`, `online`, `state` `ready`/`working`/`busy`/`installing`/`problem`/`off`/`paused`/`offline`/`waiting` with `stateText`, `rttMs`, `memory`, `installing` `{tag, progress}`, `version`, `pairedAt`, `lastSeen`), `users` (machines that may use this one: `id`, `name`, `os`, `pairedAt`, `active`), `found` (machines answering on the network, not paired yet), `pool` `{bytes, thisBytes, lentBytes, ready}`, `tag` (this machine's llama.cpp build) and, on the machine itself only, `pairing` (`open`, and while open `code` and `secondsLeft`). |
+| POST | `/api/machines/search` | → `found` after asking the network (about 2 s). |
+| POST | `/api/machines` | `{"address":"192.168.1.20","code":"123456"}` → 201, the new machine. 409 with a plain reason when it doesn't lend itself or shows no code, 403 for a wrong code, 502 when it can't be reached. |
+| PATCH | `/api/machines/{id}` | `{"enabled":false}`: stop (or start again) using it, without forgetting it. |
+| DELETE | `/api/machines/{id}` | Forget it (it is asked to forget this one too). |
+| POST / DELETE | `/api/machines/pairing` | Show a new six-digit code for 10 minutes / hide it. |
+| DELETE | `/api/machines/users/{id}` | Stop that machine using this one (it must pair again). |
+| DELETE | `/api/machines/cache` | Delete the model parts other machines sent this one. |
+
+Settings: `lendMachine` (bool), `machineName` (`""` = the computer's name), `lendMemory` (bool; a
+PC with an NVIDIA card also lends its RAM). Per model, `ModelSettings.placement`: `"auto"` (default:
+across the machines only when the model wouldn't run well on this one alone), `"local"` or `"pool"`.
+Models get the fit verdicts `"pool"` and `"pool-partial"` when the machines together hold them.
+
+## The council (0.2)
+
+Several models answer a message one after another, then the chat's model writes the reply with
+their answers in front of it (`architect/council.py`).
+
+* Setting `councilModels`: up to 4 model ids (400 for more, or for a value that isn't a list of ids).
+  The chat's own model is left out of its council; models that are gone are skipped.
+* `Chat.council: true` switches it on for a chat: `POST /api/chats` and `PATCH /api/chats/{id}`
+  take `"council": true|false`. Absent = off.
+* A council reply's `Message.council` lists what each member answered: `modelId`, `modelName`,
+  `status` (`waiting`, `loading`, `thinking`, `writing`, `done`, `error` or `stopped`), `content`
+  (at most 16,000 characters), `error` (a plain sentence) and `ms` (loading included).
+* The stream sends `{"type":"council","messageId":"...","council":[...]}` (every member) or
+  `{"type":"council","messageId":"...","at":1,"answer":{...}}` (one member changed), at most four
+  times a second, before the reply's own `delta`s.
+* With no members chosen, or none that could answer, the reply comes from the chat's model alone
+  and carries a notice saying so. The council sits out while screen control runs in the chat.
 
 ## Projects
 

@@ -647,6 +647,30 @@ write 12 replies by itself and the project chat may start 6 threads between two 
 person. "Stop" wins also when it arrives just as a thread's turn begins. A finished thread's
 summary is saved in the project's memory under "Thread results".
 
+## architect/cluster.py  (0.2)
+
+Machines: other computers that lend this one their memory ([MACHINES.md](MACHINES.md)).
+`Cluster(store_path, *, data_dir, version, hardware, settings, engine: EngineHooks, ...)`:
+`start()` / `stop()`, `apply_settings()` (lending on or off, `lendMemory`), `open_pairing()` /
+`close_pairing()`, `add(address, code)` (SPAKE2 pairing), `remove(id)`, `set_enabled(id, on)`,
+`remove_user(id)`, `search()` (UDP discovery), `clear_cache()`, `endpoints()` (the `--rpc` list for
+presets.ini), `lent_bytes()`, `summary()` (Status.machines), `view(from_pc=)` (GET /api/machines).
+`HelperLink`: one per paired machine: polls it (signed `/cluster/status`), keeps the local relay
+llama-server connects to. `RpcServer`: llama.cpp's `rpc-server` on 127.0.0.1. Pure helpers:
+`spake_half`, `spake_shared`, `pair_keys`, `sign_request`, `sign_reply`, `Sealer`,
+`tunnel_sealers`, `model_memory`, `parse_address`, `code_digits`. Pairings are kept in
+`<data>/machines.json`.
+
+## architect/council.py  (0.2)
+
+The council: `clean_members` / `check_members` (Settings.councilModels, at most `MAX_MEMBERS`),
+`clean_answers` / `finish_answers` (Message.council), `chair_prompt(answers, budget_ctx=, tags=)`
+(the text the chosen model reads: each answer in a `<council_answer>` block, shortened to fit
+`PROMPT_SHARE` of its context), the `Council` hooks the chat manager calls (members, load, session,
+plan, sits_out), and `ModelGate`: while a council sits, other chats' requests wait instead of
+loading another model in between (`request(model_id)`, `council(chat_id)`, `wait_free()`). The
+members run in `ChatManager._run_council` (chats.py) before the reply.
+
 ## architect/voice.py  (2.2)
 
 Voice typing. `Voice(root, temp_dir, settings=, hardware=, changed=, log_sink=, ...)`:
@@ -920,11 +944,15 @@ rename to `engine_dir/<tag>-<backend>/`. On failure keep the old install and rai
 ## architect/selfupdate.py  (2.1.1)
 
 `AppUpdater(data_dir, logs_dir, *, current, repo, api_base, session_factory, can_install, on_change,
-launcher, trusted_hosts)`: Architect's own updates from its GitHub releases. `check()` (never raises;
-problems go to the status), `download(rel)`, `install(relaunch="window"|"tray")`, `rollback()`,
-`skip(v)` / `unskip(v)`, `startup()` (reads `update.json` after Setup), `status(mode)` (Status.appUpdate)
-and `info(mode)` (plus the release notes). `can_install_here()` is true only for an installed
-Architect.exe (Setup's `unins*.exe` beside it). The policy (when to look and install) is in
+launcher, trusted_hosts, platform, quit_app)`: Architect's own updates from its GitHub releases.
+`check()` (never raises; problems go to the status), `download(rel)`, `install(relaunch="window"|"tray")`,
+`rollback()`, `skip(v)` / `unskip(v)`, `startup()` (reads `update.json` after Setup or the Mac
+helper), `status(mode)` (Status.appUpdate) and `info(mode)` (plus the release notes).
+`installer_name(version, platform)`: Setup on Windows, `Architect-v<version>-macOS.zip` on a Mac.
+`install_problem(platform)` is `""` only for an installed Architect.exe (Setup's `unins*.exe` beside
+it) or an Architect.app that may replace itself (`mac_bundle_problem`: not on the disk image, not
+translocated, a folder the account may change). On a Mac, `launch_mac_update` starts `MAC_HELPER`
+(/bin/sh) and the updater then calls `quit_app`. The policy (when to look and install) is in
 `App._app_update_round`. Design and the recipe for other apps: [SELF_UPDATE.md](SELF_UPDATE.md).
 
 ## architect/gguf.py
