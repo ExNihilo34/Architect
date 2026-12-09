@@ -735,12 +735,16 @@ def _run_script(step: str) -> str:
     return "".join(ln[10:] if ln.strip() else "\n" for ln in m.group(1).splitlines(keepends=True))
 
 
-def test_ci_also_runs_every_day_because_architect_installs_the_newest_llama_cpp():
+def test_windows_and_mac_builds_run_only_for_releases_tags_and_by_hand():
+    """A private repository pays double for Windows minutes and ten times for macOS minutes: no
+    daily schedule, and the two costly jobs run only when a release is built or someone asks."""
     text = _ci_text()
-    assert re.search(r'^  schedule:\n    - cron: "\d+ \d+ \* \* \*"', _triggers(text), re.M)
+    assert "schedule:" not in _triggers(text)
     jobs = _ci_jobs(text)
-    # The scheduled run reaches the real end-to-end test: only pull requests skip the Windows job.
-    assert re.search(r"^    if: github\.event_name != 'pull_request'$", jobs["windows"], re.M)
+    want = ("    if: needs.linux.outputs.publish == 'true' || github.event_name == 'workflow_dispatch' "
+            "|| github.ref_type == 'tag'")
+    for name in ("windows", "mac"):
+        assert want in jobs[name].splitlines(), name
     assert "tools/e2e_real.py --check-builds" in jobs["windows"]
     assert not re.search(r"^    if: ", jobs["linux"], re.M)
 
@@ -780,10 +784,10 @@ def test_ci_tag_check_fails_unless_the_tag_is_v_plus_the_version(tag, ok):
                                       f'"{architect.__version__}". A release must be tagged "v{architect.__version__}".')
 
 
-def test_release_job_waits_for_windows_and_the_iphone_app_and_keeps_its_token_to_itself():
+def test_release_job_waits_for_windows_the_mac_and_the_iphone_app_and_keeps_its_token_to_itself():
     jobs = _ci_jobs(_ci_text())
     release_job = jobs["release"]
-    assert re.search(r"^    needs: \[linux, windows, ios\]$", release_job, re.M)
+    assert re.search(r"^    needs: \[linux, windows, mac, ios\]$", release_job, re.M)
     assert re.search(r"^    timeout-minutes: \d+$", release_job, re.M)
     # A run publishes for a version tag, or for a push to main whose version has no release yet.
     assert re.search(r"^    if: needs\.linux\.outputs\.publish == 'true'$", release_job, re.M)
@@ -895,7 +899,7 @@ def test_every_requirement_has_an_exact_version_in_the_lock_file():
     wanted = [r for f in ("requirements.txt", "requirements-dev.txt") for r in _requirements(f) if not r.startswith("-")]
     assert len(wanted) >= 8
     for req in wanted:
-        m = re.fullmatch(r"([A-Za-z0-9._-]+)>=(\d+(?:\.\d+)*)", req)
+        m = re.fullmatch(r'([A-Za-z0-9._-]+)>=(\d+(?:\.\d+)*)(?:; sys_platform == "darwin")?', req)
         assert m, f"{req!r}: expected name>=oldest version"
         name, oldest = _norm(m.group(1)), tuple(int(x) for x in m.group(2).split("."))
         assert name in pins, f"{m.group(1)} is not pinned in requirements-lock.txt"
@@ -919,15 +923,17 @@ def test_pdf_reading_is_pinned_and_bundled():
 
 def test_pyproject_and_requirements_name_the_same_dependencies():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    deps = re.search(r"^dependencies = \[\n(.*?)^\]", pyproject, re.M | re.S)
-    assert deps and re.findall(r'"([^"]+)"', deps.group(1)) == _requirements("requirements.txt")
+    import tomllib
+
+    deps = tomllib.loads(pyproject)["project"]["dependencies"]
+    assert [d.replace(" ", "") for d in deps] == [r.replace(" ", "") for r in _requirements("requirements.txt")]
     assert _requirements("requirements-dev.txt")[0] == "-r requirements.txt"
 
 
 def test_ci_installs_only_pinned_versions():
     text = _ci_text()
     installs = re.findall(r"^.*\bpip install\b.*$", text, re.M)
-    assert len(installs) == 2  # the Linux tests and the Windows release build
+    assert len(installs) == 3  # the Linux tests, the Windows and the Mac release builds
     for line in installs:
         assert line.strip().endswith("pip install -r requirements-dev.txt -c requirements-lock.txt"), line
     assert text.count("requirements-lock.txt\n      ") >= 2  # part of each pip cache key

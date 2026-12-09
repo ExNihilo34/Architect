@@ -28,6 +28,13 @@ pypdf==7.2.0  # reads the PDFs added to projects (pure Python, no dependencies h
 truststore==0.10.5  # web tools check certificates the way Windows does (pure Python)
 sherpa-onnx==1.13.8  # Architect's voice (Kokoro); 2.0.x lacks the espeak frontend the voices need
 sherpa-onnx-core==1.13.8
+# Mac only (installed on macOS, ignored elsewhere)
+pyobjc-core==12.2.2
+pyobjc-framework-Cocoa==12.2.2
+pyobjc-framework-Quartz==12.2.2
+pyobjc-framework-ApplicationServices==12.2.2
+pyobjc-framework-CoreText==12.2.2
+macholib==1.16.4
 
 # Building Architect.exe
 pyinstaller==6.22.3

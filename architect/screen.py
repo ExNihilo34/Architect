@@ -221,7 +221,7 @@ ARM_PC_ONLY = "Screen control can only be switched on at the PC itself."
 
 # Why screen control can't run on this PC right now (ScreenController.available): clauses,
 # so the app can say "Screen control was skipped: {reason}."
-WHY_NOT_WINDOWS = "screen control works only on Windows"
+WHY_NOT_WINDOWS = "screen control works only on Windows and macOS"
 WHY_ADMIN = "Architect was started as administrator"
 WHY_LOCKED = "the PC is locked"
 MSG_RUN_ACTIVE = "Screen control is running right now. Stop it first (press Esc), then try again."
@@ -640,6 +640,11 @@ BLOCKED_PROGRAMS: dict[str, tuple[str, ...]] = {
                                    "anydesk", "rustdesk"),
     "Architect": ("architect", "llama-server"),
 }
+BLOCKED_PROGRAMS["Mac apps"] = (  # owner names of Mac windows, lower case (architect.macscreen.MAC_BLOCKED)
+    "terminal", "iterm2", "warp", "ghostty", "kitty", "wezterm", "keychain access", "passwords", "system settings",
+    "system preferences", "securityagent", "loginwindow", "screensaverengine", "activity monitor", "script editor",
+    "automator", "shortcuts", "installer", "disk utility", "migration assistant", "screen sharing", "console",
+    "directory utility")
 BLOCKED = frozenset(name for group in BLOCKED_PROGRAMS.values() for name in group)
 BLOCKED_PARTS = ("setup", "install", "uninst")  # any program name containing one: an installer
 BLOCKED_CLASSES = frozenset({"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty",
@@ -2957,5 +2962,9 @@ def make_backend(environ: Mapping[str, str] | None = None) -> ScreenBackend | No
         from architect.winscreen import WinScreen
 
         return WinScreen()
+    if sys.platform == "darwin":
+        from architect.macscreen import MacScreen
+
+        return MacScreen()
     return None
 

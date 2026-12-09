@@ -32,7 +32,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.exnihilo34.architect
         PRODUCT_NAME: Architect
-        MARKETING_VERSION: "2.2.0"
+        MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "4"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"

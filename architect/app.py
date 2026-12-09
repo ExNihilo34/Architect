@@ -2877,8 +2877,8 @@ class App:
                 raise UserError("no model is loaded. Load one, then save the report again.")
 
         async def pc_check() -> list[str]:
-            if sys.platform != "win32" and not self.screen_testing:
-                raise UserError("screen control works on Windows only.")
+            if sys.platform not in ("win32", "darwin") and not self.screen_testing:
+                raise UserError("screen control works on Windows and macOS only.")
             result = await self.screen.check_pc()
             found["scaling"] = result.get("scaling") or 0
             return [result.get("message") or ("Pass" if result.get("ok") else "Fail"),
@@ -2886,8 +2886,8 @@ class App:
 
         async def model_test() -> list[str]:
             need_model()
-            if sys.platform != "win32" and not self.screen_testing:
-                raise UserError("screen control works on Windows only.")
+            if sys.platform not in ("win32", "darwin") and not self.screen_testing:
+                raise UserError("screen control works on Windows and macOS only.")
             result = await self.screen_test()
             return [str(result.get("message") or ""),
                     f"Hits: {result.get('hits', 0)} of {result.get('total', 0)} · "

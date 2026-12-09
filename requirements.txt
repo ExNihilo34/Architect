@@ -5,3 +5,5 @@ segno>=1.6
 pypdf>=6.0
 truststore>=0.10
 sherpa-onnx>=1.13.8  # Architect's voice; the lock file keeps it on 1.13.x (2.0.x lacks what the voices need)
+pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"  # Mac: menu bar icon, screen control (Quartz + AppKit)
+pyobjc-framework-ApplicationServices>=10.0; sys_platform == "darwin"  # Mac: screen control (Accessibility)

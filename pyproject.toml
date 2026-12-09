@@ -12,6 +12,8 @@ dependencies = [
   "pypdf>=6.0",
   "truststore>=0.10",
   "sherpa-onnx>=1.13.8",
+  'pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"',
+  'pyobjc-framework-ApplicationServices>=10.0; sys_platform == "darwin"',
 ]
 
 [project.optional-dependencies]
