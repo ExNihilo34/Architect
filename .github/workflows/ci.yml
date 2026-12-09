@@ -132,6 +132,7 @@ jobs:
           ARCHITECT_SHOTS: ${{ runner.temp }}/architect-shots/webkit
       - uses: actions/upload-artifact@v7
         if: always()
+        continue-on-error: true
         with:
           name: ui-screenshots
           path: ${{ runner.temp }}/architect-shots/
@@ -149,7 +150,7 @@ jobs:
     # minutes) for GitHub's API rate limit to reset.
     timeout-minutes: 120
     permissions:
-      contents: read
+      contents: write  # only for the preview pre-release of a manual run
     steps:
       - uses: actions/checkout@v7
         with:
@@ -183,6 +184,7 @@ jobs:
         env:
           ARCHITECT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v7
+        continue-on-error: true  # the account's artifact storage may be full
         if: always()
         with:
           name: e2e-logs
@@ -225,6 +227,7 @@ jobs:
         env:
           ARCHITECT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v7
+        continue-on-error: true  # the account's artifact storage may be full
         if: always()
         with:
           name: installer-logs
@@ -234,12 +237,27 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path dist\Architect\* -DestinationPath "dist\Architect-v${{ steps.ver.outputs.version }}-portable.zip"
       - uses: actions/upload-artifact@v7
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: Architect-v${{ steps.ver.outputs.version }}-windows
           path: |
             dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe
             dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip
           if-no-files-found: error
+      # GitHub's artifact storage of this account can be full (it is shared with other projects):
+      # a manual run therefore also puts the build on a pre-release named "v<version>-preview",
+      # which doesn't count against that storage, so the owner can always download it.
+      - name: Share the build as a preview pre-release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ steps.ver.outputs.version }}-preview
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
+          gh release upload "$TAG" "dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe" "dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip" --clobber
 
   mac:
     name: macOS (tests, Architect.app)
@@ -248,7 +266,7 @@ jobs:
     runs-on: macos-15  # Apple silicon
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write  # only for the preview pre-release of a manual run
     env:
       WHISPER_TAG: v1.9.6  # whisper.cpp release built into the app for voice typing (Metal)
     steps:
@@ -300,10 +318,25 @@ jobs:
       - name: Zip
         run: ditto -c -k --keepParent dist/Architect.app "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip"
       - uses: actions/upload-artifact@v7
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: Architect-v${{ steps.ver.outputs.version }}-macos
           path: dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip
           if-no-files-found: error
+      # GitHub's artifact storage of this account can be full (it is shared with other projects):
+      # a manual run therefore also puts the build on a pre-release named "v<version>-preview",
+      # which doesn't count against that storage, so the owner can always download it.
+      - name: Share the build as a preview pre-release (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ steps.ver.outputs.version }}-preview
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
+          gh release upload "$TAG" "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip" --clobber
 
   # The iPhone app in ios/ is part of a release (owners build it with Xcode from the tagged
   # source), so a run that publishes also builds it, and the release waits for the result.
