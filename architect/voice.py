@@ -148,7 +148,25 @@ def resolve_device(setting: str, hw: Hardware) -> str:
         return "cpu"
     if setting == "gpu":
         return "gpu"
+    if any(isinstance(g, dict) and g.get("vendor") == "apple" for g in (hw or {}).get("gpus") or []):
+        return "gpu"  # Apple silicon: whisper.cpp's Metal build
     return "gpu" if has_nvidia(hw) else "cpu"
+
+
+def mac_bundled_server(executable: str = sys.executable) -> Optional[Path]:
+    """whisper-server on a Mac: the one inside Architect.app (``Contents/Resources/whisper``,
+    built by CI with Metal), else one from Homebrew (``brew install whisper-cpp``)."""
+    exe = Path(executable)
+    for parent in exe.parents:
+        if parent.suffix == ".app":
+            p = parent / "Contents" / "Resources" / "whisper" / "whisper-server"
+            if p.is_file():
+                return p
+            break
+    for p in (Path("/opt/homebrew/bin/whisper-server"), Path("/usr/local/bin/whisper-server")):
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
+    return None
 
 
 def resolve_quality(setting: str, device: str, hw: Hardware) -> str:
@@ -764,6 +782,9 @@ class Voice(Downloads):
         o = self._override()
         if o is not None:
             return (o, "custom") if o.is_file() else None
+        if self.platform == "darwin":
+            mac = mac_bundled_server()
+            return (mac, "metal") if mac is not None else None
         builds = self.installed_builds()
         if device == "gpu":
             for _tag, kind, prog in builds:
@@ -784,6 +805,8 @@ class Voice(Downloads):
         """"" or why voice typing can't be installed on this computer."""
         if self._override() is not None or self.server_command:
             return ""
+        if self.platform == "darwin":
+            return "" if mac_bundled_server() is not None else MSG_UNAVAILABLE
         os_key, arch = _os_arch(self.platform, self.machine)
         if not os_key or not arch:
             return MSG_UNAVAILABLE
@@ -1012,7 +1035,7 @@ class Voice(Downloads):
             if found is None or not model.is_file():
                 raise UserError(MSG_NOT_READY, 409)
             program, kind = found
-            gpu = device == "gpu" and kind in ("cuda", "custom") and not self._cpu_only
+            gpu = device == "gpu" and kind in ("cuda", "metal", "custom") and not self._cpu_only
             key = (str(program), str(model), gpu)
             if self._server is not None and self._server.alive and self._server_key == key:
                 return self._server
