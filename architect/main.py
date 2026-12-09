@@ -209,7 +209,7 @@ def _first_launch_setup(paths: Paths) -> None:
     cfg = store.get()
     if cfg.get("installedVersion") == __version__:
         return
-    if winsys.is_frozen() and sys.platform == "win32":
+    if winsys.is_frozen() and sys.platform in ("win32", "darwin"):
         try:
             enabled = bool(cfg["settings"].get("startAtLogin", True))
             winsys.set_start_at_login(enabled, winsys.app_command(autostart=True))
@@ -283,10 +283,23 @@ ES_SYSTEM_REQUIRED = 0x00000001
 ES_DISPLAY_REQUIRED = 0x00000002
 
 
+def _mac_display() -> Any:
+    from architect import macsys
+    return macsys.Caffeinate("-d", "-i")
+
+
+_MAC_DISPLAY: Any = _mac_display()
+
+
 def keep_display_on(on: bool) -> bool:
     """Ask Windows to keep the display on (and the PC awake), or let it go again. The request
     belongs to the calling thread: call it from the one thread that keeps it (the event loop's).
     Does nothing on other systems."""
+    if sys.platform == "darwin":
+        if on:
+            return _MAC_DISPLAY.start()
+        _MAC_DISPLAY.stop()
+        return True
     if sys.platform != "win32":
         return False
     import ctypes

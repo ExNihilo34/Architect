@@ -733,6 +733,34 @@ def _linux_listener_owner(port: int, pid: int) -> str:
     return LISTENER_OURS if wanted <= mine else LISTENER_OTHER
 
 
+def parse_lsof_listeners(text: str) -> list[tuple[int, int]]:
+    """``lsof -nP -iTCP:<port> -sTCP:LISTEN -Fpg`` output -> [(pid, process group), ...]."""
+    out: list[tuple[int, int]] = []
+    pid = pgid = None
+    for line in (text or "").splitlines():
+        if line[:1] == "p" and line[1:].isdigit():
+            if pid is not None:
+                out.append((pid, pgid if pgid is not None else -1))
+            pid, pgid = int(line[1:]), None
+        elif line[:1] == "g" and line[1:].isdigit():
+            pgid = int(line[1:])
+    if pid is not None:
+        out.append((pid, pgid if pgid is not None else -1))
+    return out
+
+
+def _mac_listener_owner(port: int, pid: int) -> str:
+    try:
+        res = procutil.run(["lsof", "-nP", f"-iTCP@127.0.0.1:{port}", "-sTCP:LISTEN", "-Fpg"], timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return LISTENER_UNKNOWN
+    found = parse_lsof_listeners(res.stdout)
+    if not found:
+        return LISTENER_NONE if res.returncode in (0, 1) else LISTENER_UNKNOWN
+    # llama-server is started in a session of its own: its process group id is its pid.
+    return LISTENER_OURS if all(p == pid or g == pid for p, g in found) else LISTENER_OTHER
+
+
 def listener_owner(port: int, pid: int, job: Any = None) -> str:
     """Who listens on 127.0.0.1:``port``: LISTENER_OURS when it is process ``pid`` (the
     llama-server Architect started; on Windows also a process in the job object ``job``),
@@ -744,6 +772,8 @@ def listener_owner(port: int, pid: int, job: Any = None) -> str:
             return _windows_listener_owner(port, pid, job)
         if sys.platform.startswith("linux"):
             return _linux_listener_owner(port, pid)
+        if sys.platform == "darwin":
+            return _mac_listener_owner(port, pid)
     except Exception:  # noqa: BLE001 - ctypes or API trouble: this system can't tell
         if not _listener_warned:
             _listener_warned = True

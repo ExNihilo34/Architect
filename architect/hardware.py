@@ -662,7 +662,23 @@ def _system_info_macos() -> dict[str, Any]:
         # Apple silicon: the GPU shares memory with the CPU; Metal can use about 3/4 of it.
         gpus.append({"name": f"{cpu or 'Apple silicon'} GPU", "vendor": "apple",
                      "vramBytes": ram * 3 // 4, "freeBytes": 0, "integrated": True})
-    return {"cpu": cpu, "cores": cores, "ramBytes": ram, "ramFreeBytes": 0, "gpus": gpus}
+    free = _try("free memory", lambda: parse_vm_stat(procutil.run(["vm_stat"], timeout=5).stdout), 0)
+    return {"cpu": cpu, "cores": cores, "ramBytes": ram, "ramFreeBytes": free, "gpus": gpus}
+
+
+def parse_vm_stat(text: str) -> int:
+    """Bytes macOS could hand out now (free + inactive + speculative + purgeable pages) from
+    ``vm_stat``'s output; 0 when it can't be read."""
+    m = re.search(r"page size of (\d+) bytes", text or "")
+    if not m:
+        return 0
+    page = int(m.group(1))
+    total = 0
+    for key in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+        v = re.search(rf"^{key}:\s+(\d+)\.?\s*$", text, re.M)
+        if v:
+            total += int(v.group(1))
+    return total * page
 
 
 def _read_sysfs(path: Path) -> str:

@@ -31,12 +31,13 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from architect import APP_NAME, procutil
+from architect import APP_NAME, macsys, procutil
 from architect.schema import UserError
 
 log = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 # Task Manager's "Startup apps" switch: a REG_BINARY whose first byte is odd when disabled.
@@ -176,8 +177,16 @@ def set_start_at_login(enabled: bool, command: str) -> None:
     """
     if enabled:
         command = _check_command(command)
+    if IS_MAC:
+        try:
+            macsys.set_start_at_login(enabled, command)
+        except (OSError, ValueError) as e:
+            log.warning("could not change start at login: %s", e)
+            raise UserError("Architect couldn't change the \"open at login\" setting. Try again, or use "
+                            "System Settings → General → Login Items.", 500) from e
+        return
     if not IS_WINDOWS:
-        log.debug("start at login is only supported on Windows (asked: %s)", enabled)
+        log.debug("start at login is only supported on Windows and macOS (asked: %s)", enabled)
         return
     try:
         if enabled:
@@ -199,7 +208,9 @@ def set_start_at_login(enabled: bool, command: str) -> None:
 
 def start_at_login_enabled() -> bool:
     """True if Architect is registered to start at login (and not switched off in
-    Task Manager's Startup page). Always False on other systems."""
+    Task Manager's Startup page; on macOS: its LaunchAgent exists). False on other systems."""
+    if IS_MAC:
+        return macsys.agent_command() is not None
     if not IS_WINDOWS:
         return False
     return _run_value() is not None and not _startup_disabled_by_user()
@@ -215,6 +226,17 @@ def refresh_start_at_login(command: str) -> bool:
     switched off in Task Manager. Returns start_at_login_enabled(). Call it at
     start-up in the packaged app. False elsewhere."""
     command = _check_command(command)
+    if IS_MAC:
+        value = macsys.agent_command()
+        if value is None:
+            return False
+        if not macsys.same_command(value, command):
+            log.info("open at login pointed at another program (%s); now %s", value, command)
+            try:
+                macsys.set_start_at_login(True, command)
+            except (OSError, ValueError) as e:
+                log.warning("could not update start at login: %s", e)
+        return True
     if not IS_WINDOWS:
         return False
     value = _run_value()
@@ -310,6 +332,12 @@ def app_command(autostart: bool = True) -> str:
     source form needs the ``architect`` package importable (pip install -e .).
     """
     exe = sys.executable or ("python.exe" if IS_WINDOWS else "python3")
+    if IS_MAC:
+        import shlex
+        parts = [exe] if is_frozen() else [exe, "-m", "architect"]
+        if autostart:
+            parts.append("--autostart")
+        return shlex.join(parts)
     if is_frozen():
         parts = [_quote(exe)]
     else:
@@ -426,6 +454,18 @@ def open_ui(url: str, as_app: bool = True) -> None:
                 log.warning("could not start Edge (%s); using the default browser", e)
         else:
             log.info("Microsoft Edge not found; using the default browser")
+    if IS_MAC:
+        browser = macsys.find_app_browser() if as_app else None
+        if browser:
+            try:
+                proc = macsys.open_app_window(browser, app_window_url(url))
+                _CHILDREN[:] = [p for p in _CHILDREN if p.poll() is None]
+                _CHILDREN.append(proc)
+                return
+            except OSError as e:
+                log.warning("could not start %s (%s); using the default browser", browser, e)
+        if macsys.open_default(url):
+            return
     try:
         if not webbrowser.open(url, new=2):
             log.warning("no web browser could be opened for %s", url)
@@ -469,13 +509,17 @@ def _single_instance_windows(name: str) -> bool:
     return True
 
 
+def _lock_path(name: str) -> Path:
+    from architect.config import Paths
+
+    return Paths.default().data_dir / f"{name}.lock"
+
+
 def _single_instance_lockfile(name: str) -> bool:
     import errno
     import fcntl
 
-    from architect.config import Paths
-
-    path = Paths.default().data_dir / f"{name}.lock"
+    path = _lock_path(name)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -518,6 +562,9 @@ def on_quit_request(name: str, callback: Callable[[], None]) -> bool:
     True if it is listening. Windows only: does nothing and returns False elsewhere."""
     if not isinstance(name, str) or not _INSTANCE_NAME_RE.match(name):
         raise ValueError("instance name may only contain letters, digits, '.', '_' and '-'")
+    if IS_MAC:
+        macsys.watch_quit_file(macsys.quit_file(_lock_path(name)), callback)
+        return True
     if not IS_WINDOWS:
         return False
     try:
@@ -549,6 +596,8 @@ def instance_running(name: str = "ArchitectLocalAI") -> bool:
     single-instance mutex exists). Always False on other systems."""
     if not isinstance(name, str) or not _INSTANCE_NAME_RE.match(name):
         raise ValueError("instance name may only contain letters, digits, '.', '_' and '-'")
+    if IS_MAC:
+        return macsys.lock_held(_lock_path(name))
     if not IS_WINDOWS:
         return False
     try:
@@ -569,6 +618,20 @@ def request_quit(name: str = "ArchitectLocalAI", timeout: float = QUIT_WAIT_SECO
     Windows. Call from another process, never from the running Architect itself."""
     if not isinstance(name, str) or not _INSTANCE_NAME_RE.match(name):
         raise ValueError("instance name may only contain letters, digits, '.', '_' and '-'")
+    if IS_MAC:
+        if not instance_running(name):
+            return True
+        try:
+            macsys.quit_file(_lock_path(name)).touch()
+        except OSError:
+            log.debug("could not ask the running Architect to quit", exc_info=True)
+            return False
+        deadline = time.monotonic() + max(0.0, timeout)
+        while instance_running(name):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.1)
+        return True
     if not IS_WINDOWS:
         return False
     try:
@@ -639,6 +702,8 @@ class _SystemPowerStatus(ctypes.Structure):  # SYSTEM_POWER_STATUS
 def on_battery() -> bool:
     """True when the PC runs on battery right now. False when it is plugged in, has no
     battery, Windows can't tell, and on other systems."""
+    if IS_MAC:
+        return macsys.on_battery()
     if not IS_WINDOWS:
         return False
     try:
@@ -669,6 +734,7 @@ class KeepAwake:
         self._handle: Any = None
         self._failed = False  # Windows refused once: don't ask again every few seconds
         self._on = False
+        self._caffeinate = macsys.Caffeinate()
 
     @property
     def active(self) -> bool:
@@ -680,7 +746,18 @@ class KeepAwake:
         Returns ``active``: False when off, when Windows refused, and on other systems."""
         on = bool(on)
         with self._lock:
-            if on == self._on or not IS_WINDOWS or (on and self._failed):
+            if on == self._on or not (IS_WINDOWS or IS_MAC) or (on and self._failed):
+                return self._on
+            if IS_MAC:
+                if on:
+                    self._on = self._caffeinate.start()
+                    self._failed = not self._on
+                    if self._on:
+                        log.info("keeping this Mac awake (%s)", self._reason)
+                else:
+                    self._caffeinate.stop()
+                    self._on = False
+                    log.info("no longer keeping this Mac awake")
                 return self._on
             try:
                 if on:
@@ -734,7 +811,9 @@ def taskbar_is_light() -> bool:
     """True when Windows shows a light taskbar (``SystemUsesLightTheme`` = 1 under
     ``HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize``).
     False (dark, Windows' default) on other systems, when the value is missing,
-    and on any error. Quick: a single registry read."""
+    and on any error. Quick: a single registry read. On macOS: the Light appearance."""
+    if IS_MAC:
+        return macsys.menu_bar_is_light()
     if not IS_WINDOWS:
         return False
     try:
@@ -773,6 +852,8 @@ def _message_box(title: str, message: str, icon: int) -> None:
             return
         except Exception:  # noqa: BLE001 - fall back to stderr
             log.exception("could not show a message box")
+    if IS_MAC and macsys.alert(title, message, critical=icon == MB_ICONERROR):
+        return
     stream = sys.stderr
     if stream is not None:
         try:
@@ -821,6 +902,8 @@ def ask_yes_no(title: str, message: str, *, timeout: float = QUESTION_SECONDS) -
 
 
 def _ask(title: str, message: str, timeout: float) -> bool:
+    if IS_MAC:
+        return macsys.ask_yes_no(title, message, timeout)
     if not IS_WINDOWS or _user32 is None:
         return False
     ms = int(max(1.0, min(float(timeout), 24 * 3600.0)) * 1000)
