@@ -1922,6 +1922,10 @@ FIT_TEXT = {
     "cpu-slow": "Runs on your CPU, but slowly",
     "cpu-moe": "Runs on your CPU, fairly quick",
     "too-big": "Too big for this PC",
+    # With machines that lend their memory (architect.cluster):
+    "pool": "Runs across your machines",
+    "pool-partial": "Runs across your machines, partly on the CPU (slower)",
+    "too-big-pool": "Too big even for all your machines together",
 }
 _CPU_QUICK_LIMIT = 5 * GiB  # dense models up to this size are still pleasant on a CPU
 
@@ -1934,14 +1938,21 @@ def _num(v: Any) -> int:
 
 
 def _best_gpu_vram(hw: Hardware) -> int:
+    """The memory of the best graphics card; on a Mac with Apple silicon, the share of the unified
+    memory its GPU can use (hardware.detect reports it as the GPU's memory)."""
     gpus = hw.get("gpus")
     if not isinstance(gpus, list):
         return 0
     best = 0
     for g in gpus:
-        if isinstance(g, dict) and not g.get("integrated"):
+        if isinstance(g, dict) and (not g.get("integrated") or g.get("vendor") == "apple"):
             best = max(best, _num(g.get("vramBytes")))
     return best
+
+
+def _is_mac(hw: Hardware) -> bool:
+    gpus = hw.get("gpus") if isinstance(hw, dict) else None
+    return isinstance(gpus, list) and any(isinstance(g, dict) and g.get("vendor") == "apple" for g in gpus)
 
 
 def needed_bytes(size_bytes: int) -> int:
@@ -1949,32 +1960,47 @@ def needed_bytes(size_bytes: int) -> int:
     return int(size_bytes * 1.15) + GiB
 
 
-def fit_verdict(size_bytes: int, moe: bool, hw: Hardware) -> tuple[str, str]:
-    """Will a model of ``size_bytes`` run well on this PC?
+def fit_verdict(size_bytes: int, moe: bool, hw: Hardware, lent_bytes: int = 0) -> tuple[str, str]:
+    """Will a model of ``size_bytes`` run well on this machine (with the memory the user's other
+    machines lend it, ``lent_bytes``)?
 
-    Returns (fit, text): "gpu" if the best (non-integrated) GPU's memory holds
-    it; "partial" if GPU memory + 70% of RAM does (MoE models get a friendlier
-    text because their experts run fine on the CPU); "cpu" when there is no
-    usable GPU but RAM is enough; "too-big" otherwise; "unknown" (empty text)
-    when the size or the hardware is unknown."""
+    Returns (fit, text): "gpu" if the best graphics card's memory holds it (on a Mac: the GPU's
+    share of the unified memory); "pool" if this machine's GPU (or 70% of its RAM without one)
+    plus the lent memory does, "pool-partial" if that plus 70% of RAM does; "partial" if GPU
+    memory + 70% of RAM does (MoE models get a friendlier text because their experts run fine
+    on the CPU); "cpu" when there is no usable GPU but RAM is enough; "too-big" otherwise;
+    "unknown" (empty text) when the size or the hardware is unknown."""
     if not _num(size_bytes) or not isinstance(hw, dict) or not hw:
         return "unknown", ""
     need = needed_bytes(size_bytes)
     vram = _best_gpu_vram(hw)
     ram = _num(hw.get("ramBytes"))
+    lent = _num(lent_bytes)
+    mac = _is_mac(hw)
     if vram and vram >= need:
         return "gpu", FIT_TEXT["gpu"]
-    if not ram:
+    if not ram and not lent:
         return "unknown", ""
+    # On a Mac the CPU uses the same memory as the GPU: only what the GPU's share leaves over.
+    spill = max(0.0, 0.85 * ram - vram) if mac else 0.7 * ram
+    if lent:
+        own = vram if vram else 0.7 * ram
+        if own + lent >= need:
+            return "pool", FIT_TEXT["pool"]
+        if vram and vram + lent + spill >= need:
+            return "pool-partial", FIT_TEXT["pool-partial"]
+    too_big = FIT_TEXT["too-big-pool"] if lent else FIT_TEXT["too-big"].replace("PC", "Mac" if mac else "PC")
+    if not ram:
+        return "too-big", too_big
     if vram:
-        if vram + 0.7 * ram >= need:
+        if vram + spill >= need:
             return "partial", FIT_TEXT["partial-moe" if moe else "partial"]
-        return "too-big", FIT_TEXT["too-big"]
+        return "too-big", too_big
     if 0.7 * ram >= need:
         if moe:
             return "cpu", FIT_TEXT["cpu-moe"]
         return "cpu", FIT_TEXT["cpu" if size_bytes <= _CPU_QUICK_LIMIT else "cpu-slow"]
-    return "too-big", FIT_TEXT["too-big"]
+    return "too-big", too_big
 
 
 _BIG_RAM = 28 * GiB  # PCs sold as "32 GB" report a little less (reserved / shared graphics memory)
@@ -2104,8 +2130,9 @@ def _is_installed(entry_id: str, installed: set[str]) -> bool:
     return False
 
 
-def catalog_for(hw: Hardware, installed_ids: set[str]) -> list[CatalogEntry]:
-    """The catalog (curated order) with ``fit``/``fitText`` for this PC and
+def catalog_for(hw: Hardware, installed_ids: set[str], lent_bytes: int = 0) -> list[CatalogEntry]:
+    """The catalog (curated order) with ``fit``/``fitText`` for this machine (with the memory
+    its paired machines lend it, ``lent_bytes``) and
     ``installed`` set when a model with the same repo and quant is already
     downloaded (router id) or the same file is in a model folder (folder id).
     Returns copies; ``CATALOG`` itself is never changed."""
@@ -2114,7 +2141,7 @@ def catalog_for(hw: Hardware, installed_ids: set[str]) -> list[CatalogEntry]:
     out: list[CatalogEntry] = []
     for entry in CATALOG:
         e: CatalogEntry = copy.deepcopy(entry)
-        fit, text = fit_verdict(e.get("sizeBytes", 0), "moe" in e.get("tags", []), hw)
+        fit, text = fit_verdict(e.get("sizeBytes", 0), "moe" in e.get("tags", []), hw, lent_bytes)
         e["fit"] = fit  # type: ignore[typeddict-item]
         e["fitText"] = text
         e["installed"] = _is_installed(e["id"], installed)

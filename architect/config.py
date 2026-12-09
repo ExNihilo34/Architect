@@ -196,6 +196,10 @@ def default_settings() -> dict[str, Any]:
         "screenMaxActions": 15,
         "screenMaxMinutes": 10,
         "screenKeepDays": 1,  # how long screenshots of screen runs are kept: 0 (until the run ends), 1 or 7
+        # Machines (Architect 0.2): this machine lends its memory to the user's other machines that
+        # paired with it (architect.cluster), and the name they see it under ("" = the computer's name).
+        "lendMachine": False,
+        "machineName": "",
     }
 
 

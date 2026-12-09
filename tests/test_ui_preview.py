@@ -59,7 +59,7 @@ def test_the_preview_uses_the_gateways_words():
     assert preview.MSG_SETTINGS_STALE == MSG_SETTINGS_STALE
     assert preview.PC_ONLY_SETTINGS == server_mod.PC_ONLY_SETTINGS
     for name in ("MSG_PC_ONLY_CODES", "MSG_PC_ONLY_DEVICES", "MSG_PC_ONLY_REMOTE", "MSG_PC_ONLY_ENGINE",
-                 "MSG_PC_ONLY_FOLDERS", "MSG_REMOTE_RESOLVE"):
+                 "MSG_PC_ONLY_FOLDERS", "MSG_REMOTE_RESOLVE", "MSG_PC_ONLY_MACHINES"):
         assert getattr(preview, name) == getattr(server_mod, name), name
 
 

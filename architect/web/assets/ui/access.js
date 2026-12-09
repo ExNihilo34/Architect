@@ -13,7 +13,7 @@ export const PC_ONLY_SETTINGS = Object.freeze([
   'enginePath', 'engineBackend', 'remoteMode', 'requireLoginOnPC', 'startAtLogin', 'appUpdates',
   'webSearch', 'webSearchDefault', 'searxngUrl',
   'screenControl', 'screenConfirm', 'screenMaxActions', 'screenMaxMinutes', 'screenKeepDays',
-  'voiceDevice',
+  'voiceDevice', 'lendMachine', 'machineName',
 ]);
 
 /** The one line shown where a PC-only control would be. */

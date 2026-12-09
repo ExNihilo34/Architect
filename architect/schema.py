@@ -168,6 +168,18 @@ class Status(_StatusBase, total=False):
     voice: VoiceStatus  # voice typing (Architect 2.2)
     speech: SpeechStatus  # Architect's own voice, for voice conversations (Architect 2.2)
     appUpdate: AppUpdateStatus  # Architect's own updates (Architect 2.1.1)
+    machines: MachinesSummary  # the machines feature (Architect 0.2): counts for the menus and badges
+
+
+class MachinesSummary(TypedDict, total=False):
+    """Status.machines: enough for a badge; GET /api/machines has the rest."""
+
+    lending: bool  # Settings.lendMachine: this machine lends itself to the user's other machines
+    usedBy: list[str]  # names of the machines using this one right now
+    paired: int  # machines this one may use
+    ready: int  # of those, the ones a model can use now
+    lentBytes: int  # memory those lend (what they report)
+    pairing: bool  # a pairing code is showing
 
 
 # Voice typing (Architect 2.2): Settings.voiceQuality, voiceDevice and voiceLanguage.
@@ -252,6 +264,7 @@ class Hardware(TypedDict, total=False):
 class ModelSettings(TypedDict, total=False):
     """Per-model knobs. Missing keys mean "let Architect / llama.cpp decide"."""
 
+    placement: str  # "auto" | "local" | "pool": this machine only, or across the paired machines
     contextSize: int  # 0 = Auto, -1 = model maximum, >0 = exact
     gpuLayers: str  # "" | "auto" | "all" | "<number>"
     thinking: str  # "" | "auto" | "on" | "off"
@@ -801,6 +814,8 @@ SCREEN_KEEP_DAYS = (0, 1, 7)  # Settings.screenKeepDays
 
 
 class Settings(TypedDict, total=False):
+    lendMachine: bool  # this machine lends its memory to the user's paired machines (architect.cluster)
+    machineName: str  # how the other machines name this one ("" = the computer's own name)
     userName: str  # used in the greeting ("Good evening, Alex")
     startAtLogin: bool
     openChatOnStartup: bool
@@ -1097,6 +1112,18 @@ class Backend(Protocol):
         """Settle a RemoteStatus.conflict as the person at the PC chose: ``"replace"`` (remove the
         share named by ``target`` and put Architect there) or ``"keep-both"`` (Architect gets its own port)."""
     async def remote_urls(self) -> list[str]: ...
+
+    # Machines (architect.cluster): the user's other computers that lend this one their memory.
+    def machines(self, *, from_pc: bool) -> dict[str, Any]:
+        """Everything Settings → Machines shows; the pairing code only for the PC itself."""
+    async def search_machines(self, *, from_pc: bool) -> dict[str, Any]: ...
+    async def add_machine(self, address: str, code: str) -> dict[str, Any]: ...
+    async def remove_machine(self, machine_id: str) -> dict[str, Any]: ...
+    async def set_machine_enabled(self, machine_id: str, enabled: bool) -> dict[str, Any]: ...
+    async def open_machine_pairing(self) -> dict[str, Any]: ...
+    async def close_machine_pairing(self) -> dict[str, Any]: ...
+    async def forget_machine_user(self, machine_id: str) -> dict[str, Any]: ...
+    async def clear_machine_cache(self) -> dict[str, Any]: ...
 
     def logs(self, source: str, tail: int) -> str: ...
 

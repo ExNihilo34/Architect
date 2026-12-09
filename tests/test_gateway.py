@@ -4437,3 +4437,71 @@ async def test_message_actions(client, backend):
     for path in (f"/api/chats/{cid}/messages/bad%20id", f"/api/chats/{cid}/messages/{'x' * 65}"):
         r = await client.delete(path, headers=bearer(token, **JSON_TYPE), data=b"{}")
         assert r.status == 404, path
+
+
+# -- machines (Architect 0.2, architect.cluster) ----------------------------------------
+
+
+def json_local(c: TestClient) -> dict[str, str]:
+    return local(c, **{"Content-Type": "application/json"})
+
+
+async def test_machines_are_changed_only_on_the_pc_and_only_it_sees_the_pairing_code(client, backend):
+    """A paired phone may look at Settings → Machines, but adding, removing, switching machines on
+    and off, showing a pairing code and deleting the cache are for the person at the machine; the
+    code itself and this machine's addresses never leave it."""
+    backend._settings["lendMachine"] = True
+    token, _ = await paired(client, name="Phone")
+    r = await client.post("/api/machines/pairing", headers=json_local(client))
+    assert r.status == 200 and (await r.json())["pairing"] == {"open": True, "code": "123 456", "secondsLeft": 600}
+    mine = await (await client.get("/api/machines", headers=local(client))).json()
+    assert mine["pairing"]["code"] == "123 456" and mine["this"]["addresses"] == ["192.168.1.10"]
+    theirs = await (await client.get("/api/machines", headers=bearer(token))).json()
+    assert "pairing" not in theirs and theirs["this"]["addresses"] == []
+    assert "123" not in json.dumps(theirs)
+
+    m = backend.add_fake_machine()
+    phone = bearer(token, **{"Content-Type": "application/json"})
+    for method, path, body in (("POST", "/api/machines", {"address": "192.168.1.30", "code": "123456"}),
+                               ("POST", "/api/machines/search", {}),
+                               ("POST", "/api/machines/pairing", {}),
+                               ("DELETE", "/api/machines/pairing", None),
+                               ("DELETE", "/api/machines/cache", None),
+                               ("DELETE", f"/api/machines/users/{'c' * 32}", None),
+                               ("PATCH", f"/api/machines/{m['id']}", {"enabled": False}),
+                               ("DELETE", f"/api/machines/{m['id']}", None)):
+        r = await client.request(method, path, json=body, headers=phone)
+        assert r.status == 403, (method, path)
+        assert (await r.json())["error"] == server_mod.MSG_PC_ONLY_MACHINES
+    for name in ("add_machine", "search_machines", "remove_machine", "set_machine_enabled", "close_machine_pairing",
+                 "forget_machine_user", "clear_machine_cache"):
+        assert not backend.called(name), name
+
+
+async def test_adding_a_machine_needs_its_address_and_the_right_code(client, backend):
+    r = await client.post("/api/machines", json={"code": "123456"}, headers=local(client))
+    assert r.status == 400 and "address" in (await r.json())["error"]
+    r = await client.post("/api/machines", json={"address": "192.168.1.30", "code": "111111"}, headers=local(client))
+    assert r.status == 403 and "code isn't right" in (await r.json())["error"]
+    r = await client.post("/api/machines", json={"address": "not an address!", "code": "123456"},
+                          headers=local(client))
+    assert r.status == 400 and "address" in (await r.json())["error"]
+    r = await client.post("/api/machines", json={"address": "192.168.1.30", "code": "123 456"}, headers=local(client))
+    assert r.status == 201
+    view = await r.json()
+    assert [m["name"] for m in view["machines"]] == ["Mac mini"]
+    assert view["pool"]["bytes"] == (8 << 30) + (48 << 30)
+    status = await (await client.get("/api/status", headers=local(client))).json()
+    assert status["machines"]["paired"] == 1 and status["machines"]["ready"] == 1
+
+    mid = view["machines"][0]["id"]
+    r = await client.patch(f"/api/machines/{mid}", json={"enabled": "no"}, headers=local(client))
+    assert r.status == 400
+    r = await client.patch(f"/api/machines/{mid}", json={"enabled": False}, headers=local(client))
+    assert r.status == 200 and (await r.json())["machines"][0]["state"] == "paused"
+    r = await client.delete(f"/api/machines/{mid}", headers=json_local(client))
+    assert r.status == 200 and (await r.json())["machines"] == []
+    r = await client.delete(f"/api/machines/{mid}", headers=json_local(client))
+    assert r.status == 404
+    r = await client.delete(f"/api/machines/users/{'c' * 32}", headers=json_local(client))
+    assert r.status == 404

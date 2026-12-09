@@ -134,6 +134,8 @@ PC_ONLY_SETTINGS = {
     "webSearch": "Web search",
     "webSearchDefault": "“Web search in new chats”",
     "searxngUrl": "The address of your own search service",
+    "lendMachine": "Lending this machine to your other machines",
+    "machineName": "This machine's name",
     "screenControl": "Screen control",
     "screenConfirm": "How screen control asks",
     "screenMaxActions": "The limits of screen control",
@@ -152,6 +154,9 @@ MSG_PC_ONLY_CODES = ("For your security, pairing codes can only be made on the P
 MSG_PC_ONLY_DEVICES = ("For your security, other devices can only be renamed or removed on the PC itself. "
                        "You can sign out this device here.")
 MSG_PC_ONLY_REMOTE = "For your security, remote access can only be changed on the PC itself."
+MSG_PC_ONLY_MACHINES = ("For your security, machines can only be added, removed or switched on and off on the "
+                        "machine itself.")
+MAX_MACHINE_ADDRESS = 300
 MSG_REMOTE_RESOLVE = ("“resolve” must be “replace” (with the “target” the status shows) or “keep-both” "
                       "(without a target), and “mode” must be “tailscale”.")
 REMOTE_TARGET_MAX = 300  # characters of a "replace" target (the status never shows more than 200)
@@ -1521,6 +1526,55 @@ class _Api:
             await self._confirm("remote")
         return json_response(await self.backend.set_remote_mode(mode))
 
+    # -- machines (architect.cluster) ---------------------------------------
+    #
+    # A paired device may look; only the PC itself may change anything (it decides what the
+    # machine runs and who may use it), and only it sees the pairing code.
+
+    async def machines(self, request: web.Request) -> web.Response:
+        return json_response(self.backend.machines(from_pc=request[AUTH_RESULT].from_pc))
+
+    async def search_machines(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.search_machines(from_pc=True))
+
+    async def add_machine(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        body = await read_json_object(request, MAX_JSON_BODY)
+        address = _opt_str(body, "address", MAX_MACHINE_ADDRESS) or ""
+        code = _opt_str(body, "code", 20) or ""
+        if not address.strip():
+            raise UserError("Type the other machine's address, or pick it from the list.", 400)
+        return json_response(await self.backend.add_machine(address, code), status=201)
+
+    async def update_machine(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        body = await read_json_object(request, MAX_JSON_BODY)
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise UserError("“enabled” must be true or false.", 400)
+        return json_response(await self.backend.set_machine_enabled(request.match_info["id"], enabled))
+
+    async def remove_machine(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.remove_machine(request.match_info["id"]))
+
+    async def machine_pairing(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.open_machine_pairing())
+
+    async def end_machine_pairing(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.close_machine_pairing())
+
+    async def forget_machine_user(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.forget_machine_user(request.match_info["id"]))
+
+    async def clear_machine_cache(self, request: web.Request) -> web.Response:
+        _require_pc(request[AUTH_RESULT], MSG_PC_ONLY_MACHINES)
+        return json_response(await self.backend.clear_machine_cache())
+
     # -- projects ----------------------------------------------------------
     #
     # Paired devices may do everything here (docs/API.md says why). Who did it is passed on:
@@ -2029,6 +2083,15 @@ def create_app(backend: Backend, *, port: int, devices_path: Path, web_dir: Path
     r.add_post("/api/app-update/skip", api.skip_app_update)
     r.add_get("/api/remote", api.remote)
     r.add_post("/api/remote", api.set_remote)
+    r.add_get("/api/machines", api.machines)
+    r.add_post("/api/machines", api.add_machine)
+    r.add_post("/api/machines/search", api.search_machines)
+    r.add_post("/api/machines/pairing", api.machine_pairing)
+    r.add_delete("/api/machines/pairing", api.end_machine_pairing)
+    r.add_delete("/api/machines/cache", api.clear_machine_cache)
+    r.add_delete("/api/machines/users/{id}", api.forget_machine_user)
+    r.add_patch("/api/machines/{id}", api.update_machine)
+    r.add_delete("/api/machines/{id}", api.remove_machine)
 
     r.add_route("*", "/api", api.not_found)
     r.add_route("*", "/api/{tail:.*}", api.not_found)

@@ -206,6 +206,15 @@ class FakeBackend:
                         "gender": v.gender} for v in _speech.SPEAK_VOICES]}
         self.spoken: list[dict[str, Any]] = []  # {"text", "voice", "language", "speed"} per /api/speech
         self.speak_seconds_per_word = 0.12
+        # Machines (Architect 0.2, architect.cluster): what Settings → Machines shows.
+        self.machine_code = "123456"  # the pairing code the fake "other machine" shows
+        self.machines_view: dict[str, Any] = {
+            "this": {"id": "a" * 32, "name": "Mock PC", "os": "windows",
+                     "memory": {"bytes": 8 << 30, "kind": "gpu", "label": "Mock GPU", "ramBytes": 32 << 30},
+                     "lendingError": "", "usedBy": [], "port": 8688, "addresses": ["192.168.1.10"],
+                     "cacheBytes": 3 << 30},
+            "machines": [], "users": [], "found": [], "tag": "b12939", "models": [],
+            "pairing": {"open": False}}
         self.web_providers: list[dict[str, Any]] = [
             {"id": "duckduckgo", "name": "DuckDuckGo", "state": "ok", "message": "DuckDuckGo: working", "until": ""},
             {"id": "mojeek", "name": "Mojeek", "state": "unknown", "message": "Mojeek: not tried yet", "until": ""}]
@@ -268,6 +277,7 @@ class FakeBackend:
                        "active": self.locked or bool(self.screen.get("active"))},
             "voice": {**copy.deepcopy(self.voice), "enabled": self._settings.get("voice") is not False,
                       "sessions": len(self.dictations)},
+            "machines": self._machines_summary(),
             "speech": {**copy.deepcopy(self.speech), "enabled": self._settings.get("talk") is not False,
                        "voice": self._settings.get("speakVoice") or "af_heart",
                        "speed": self._settings.get("speakSpeed") or "unhurried"},
@@ -1307,6 +1317,124 @@ class FakeBackend:
     async def remote_urls(self) -> list[str]:
         self._call("remote_urls")
         return list(self.remote_urls_value)
+
+    # -- machines (architect.cluster) ------------------------------------------
+
+    def _ready_machines(self) -> list[dict[str, Any]]:
+        return [m for m in self.machines_view["machines"] if m["state"] in ("ready", "working")]
+
+    def _machines_summary(self) -> dict[str, Any]:
+        mv = self.machines_view
+        return {"lending": self._settings.get("lendMachine") is True, "usedBy": list(mv["this"]["usedBy"]),
+                "paired": len(mv["machines"]), "ready": len(self._ready_machines()),
+                "lentBytes": sum(m["memory"]["bytes"] for m in self._ready_machines()),
+                "pairing": bool(mv["pairing"].get("open"))}
+
+    def _machines_out(self, from_pc: bool) -> dict[str, Any]:
+        out = copy.deepcopy(self.machines_view)
+        out["this"]["lending"] = self._settings.get("lendMachine") is True
+        out["this"]["name"] = self._settings.get("machineName") or out["this"]["name"]
+        lent = sum(m["memory"]["bytes"] for m in self._ready_machines())
+        mine = out["this"]["memory"]["bytes"]
+        out["pool"] = {"bytes": mine + lent, "thisBytes": mine, "lentBytes": lent,
+                       "ready": len(self._ready_machines())}
+        if not from_pc:
+            out.pop("pairing", None)
+            out["this"]["addresses"] = []
+        return out
+
+    def _machine(self, machine_id: str) -> dict[str, Any]:
+        for m in self.machines_view["machines"]:
+            if m["id"] == machine_id:
+                return m
+        raise UserError("That machine isn't paired any more.", 404)
+
+    def add_fake_machine(self, name: str = "Mac mini", *, state: str = "ready", gb: int = 48,
+                         address: str = "192.168.1.20") -> dict[str, Any]:
+        """A paired machine, as if it had been added (for tests and the UI preview)."""
+        m = {"id": uuid.uuid4().hex, "name": name, "os": "macos", "address": address, "enabled": True,
+             "online": state != "offline", "state": state,
+             "stateText": {"ready": "Ready", "offline": f"{name} doesn't answer.",
+                           "working": "Working on a model for this machine."}.get(state, state.capitalize()),
+             "rttMs": 1.4, "memory": {"bytes": gb << 30, "kind": "apple", "label": "Apple M5 Pro",
+                                      "ramBytes": 64 << 30},
+             "installing": None, "version": "0.2.0", "pairedAt": _now(), "lastSeen": 0.0}
+        self.machines_view["machines"].append(m)
+        self.publish()
+        return m
+
+    def machines(self, *, from_pc: bool) -> dict[str, Any]:
+        self._call("machines", from_pc=from_pc)
+        return self._machines_out(from_pc)
+
+    async def search_machines(self, *, from_pc: bool) -> dict[str, Any]:
+        self._call("search_machines", from_pc=from_pc)
+        paired = {m["address"] for m in self.machines_view["machines"]}
+        self.machines_view["found"] = [
+            f for f in ({"id": "b" * 32, "name": "MacBook Air", "os": "macos", "address": "192.168.1.30",
+                         "pairing": True},) if f["address"] not in paired]
+        return self._machines_out(from_pc)
+
+    async def add_machine(self, address: str, code: str) -> dict[str, Any]:
+        self._call("add_machine", address, code)
+        from architect import cluster as cluster_mod
+
+        host, port = cluster_mod.parse_address(address)
+        digits = cluster_mod.code_digits(code)
+        if not digits:
+            raise UserError("Type the six-digit code shown on the other machine.")
+        if digits != self.machine_code:
+            raise UserError("That code isn't right. Check the code shown on MacBook Air and try again.", 403)
+        found = next((f for f in self.machines_view["found"] if f["address"] == host), None)
+        self.add_fake_machine(found["name"] if found else "Mac mini", address=host)
+        self.machines_view["found"] = [f for f in self.machines_view["found"] if f["address"] != host]
+        return self._machines_out(True)
+
+    async def remove_machine(self, machine_id: str) -> dict[str, Any]:
+        self._call("remove_machine", machine_id)
+        m = self._machine(machine_id)
+        self.machines_view["machines"].remove(m)
+        self.publish()
+        return self._machines_out(True)
+
+    async def set_machine_enabled(self, machine_id: str, enabled: bool) -> dict[str, Any]:
+        self._call("set_machine_enabled", machine_id, enabled)
+        m = self._machine(machine_id)
+        m["enabled"] = bool(enabled)
+        m["state"], m["stateText"] = ("ready", "Ready") if enabled else ("paused", "Not used: switched off here.")
+        self.publish()
+        return self._machines_out(True)
+
+    async def open_machine_pairing(self) -> dict[str, Any]:
+        self._call("open_machine_pairing")
+        if self._settings.get("lendMachine") is not True:
+            raise UserError("Switch on “Let my other machines use this one” first.", 409)
+        self.machines_view["pairing"] = {"open": True, "code": f"{self.machine_code[:3]} {self.machine_code[3:]}",
+                                         "secondsLeft": 600}
+        self.publish()
+        return self._machines_out(True)
+
+    async def close_machine_pairing(self) -> dict[str, Any]:
+        self._call("close_machine_pairing")
+        self.machines_view["pairing"] = {"open": False}
+        self.publish()
+        return self._machines_out(True)
+
+    async def forget_machine_user(self, machine_id: str) -> dict[str, Any]:
+        self._call("forget_machine_user", machine_id)
+        users = self.machines_view["users"]
+        if not any(u["id"] == machine_id for u in users):
+            raise NotFound("That machine can't use this one any more.")
+        self.machines_view["users"] = [u for u in users if u["id"] != machine_id]
+        self.publish()
+        return self._machines_out(True)
+
+    async def clear_machine_cache(self) -> dict[str, Any]:
+        self._call("clear_machine_cache")
+        if self.machines_view["this"]["usedBy"]:
+            raise UserError("A machine is using this one right now. Try again when it is done.", 409)
+        self.machines_view["this"]["cacheBytes"] = 0
+        return self._machines_out(True)
 
     def logs(self, source: str, tail: int) -> str:
         self._call("logs", source, tail)

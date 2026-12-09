@@ -978,6 +978,14 @@ def _raw_ipv4s() -> tuple[Optional[str], list[str]]:
     return _primary_ipv4(), found
 
 
+def all_ipv4s() -> list[str]:
+    """Every IPv4 address of this machine except 127.x (link-local ones included, such as a
+    Thunderbolt cable between two Macs), the default-route one first. May block briefly."""
+    primary, others = _raw_ipv4s()
+    out = [ip for ip in ([primary] if primary else []) + others if ip and not ip.startswith("127.")]
+    return list(dict.fromkeys(out))
+
+
 def lan_addresses() -> list[str]:
     """Private IPv4 addresses of this PC (10/8, 172.16/12, 192.168/16), excluding
     Tailscale's 100.64/10, best first. May block briefly (name lookup): call it

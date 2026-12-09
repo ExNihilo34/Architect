@@ -178,6 +178,43 @@ class Installer:
             raise UserError("GitHub sent an answer Architect couldn't read. Please try again later.", 502) from e
         return pick_release(data, self.platform, self.machine)
 
+    async def release(self, tag: str) -> Release:
+        """The release ``tag`` ("b8492"), for installing exactly that build: a machine that lends
+        itself to another runs the other machine's llama.cpp build (their RPC protocol must match).
+
+        Raises UserError for network problems, an unknown tag and a release without a build for
+        this computer."""
+        _require_supported(self.platform, self.machine)
+        if not isinstance(tag, str) or not _TAG_RE.match(tag):
+            raise UserError(f"“{tag}” isn't a llama.cpp build name.", 400)
+        url = f"{self.api_base}/repos/{self.repo}/releases/tags/{tag}"
+        headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        token = os.environ.get(GITHUB_TOKEN_ENV, "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        try:
+            async with self._session_factory() as session, session.get(
+                    url, headers=headers, timeout=aiohttp.ClientTimeout(total=API_TIMEOUT)) as resp:
+                if resp.status == 404:
+                    raise UserError(f"llama.cpp {tag} isn't on GitHub any more.", 404)
+                if resp.status != 200:
+                    raise _github_error(resp.status, resp.headers)
+                data = await resp.json(content_type=None)
+        except UserError:
+            raise
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            detail = f"{type(e).__name__}: {e}"
+            log.info("release lookup failed: %s", detail.replace(token, "***") if token else detail)
+            raise UserError("Architect couldn't reach GitHub to get llama.cpp. Check your internet "
+                            "connection and try again.", 503) from e
+        except ValueError as e:
+            raise UserError("GitHub sent an answer Architect couldn't read. Please try again later.", 502) from e
+        rel = pick_release([data] if isinstance(data, dict) else data, self.platform, self.machine)
+        if rel.tag != tag:
+            raise UserError(f"llama.cpp {tag} has no build for this computer.", 404)
+        return rel
+
     # -- install -------------------------------------------------------------
 
     async def install(self, rel: Release, backend: str, hw: Hardware,

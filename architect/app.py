@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from architect import APP_NAME, __version__
 from architect import artifacts as artifacts_mod
 from architect import chats as chats_mod
+from architect import cluster as cluster_mod
 from architect import diagnose as diagnose_mod
 from architect import engine as engine_mod
 from architect import hardware as hardware_mod
@@ -131,6 +132,7 @@ _SETTING_LABELS = {
     "searxngUrl": "The address of your own search service", "screenControl": "Screen control",
     "screenMaxActions": "Actions per screen run", "screenMaxMinutes": "Minutes per screen run",
     "screenKeepDays": "How long screenshots are kept",
+    "lendMachine": "Let my other machines use this one", "machineName": "This machine's name",
 }
 MSG_SCREEN_CONFIRM = "Architect 2.0 asks before every action."
 MSG_SEARXNG_URL = (f"The address of your own search service must start with http:// or https:// and have no "
@@ -163,8 +165,10 @@ SCREEN_TICK_SECONDS = 60.0  # how often switched-on chats are checked for their 
 SCREEN_PURGE_SECONDS = 24 * 3600.0  # screenshots past their keep-days are removed once a day
 _MODEL_SETTINGS_KEYS = {
     "contextSize", "gpuLayers", "thinking", "temperature", "topP", "topK", "minP",
-    "presencePenalty", "vision", "systemPrompt",
+    "presencePenalty", "vision", "systemPrompt", "placement",
 }
+PLACEMENTS = ("auto", "local", "pool")
+RPC_RETRY_SECONDS = 600.0  # a llama.cpp build a lending machine couldn't get is tried again after this
 
 
 async def _test_pointer(model_id: str, messages: list[dict], on_delta: Any, *, extra: Optional[dict] = None) -> dict:
@@ -375,6 +379,22 @@ class App:
         # recognised as Architect's own after the port changes (--port).
         self.remote = remote_mod.RemoteManager(remote_mod.Tailscale(), cfg["port"],
                                                state_path=self.paths.remote_state)
+        # Machines (Architect 0.2): the user's other machines lend this one their memory, or this
+        # one lends its memory to them. See architect/cluster.py.
+        self._rpc_task: Optional[asyncio.Task] = None
+        self._rpc_installing: Optional[dict[str, Any]] = None  # {"tag", "progress"} while getting a build
+        self._rpc_failed: dict[str, tuple[float, str]] = {}  # tag -> (when, why) for builds that failed
+        self._pool_sig = ""  # the --rpc values in presets.ini when it was last written
+        self._pooled: set[str] = set()  # models presets.ini lets use the other machines
+        self.cluster = cluster_mod.Cluster(
+            self.paths.data_dir / "machines.json", data_dir=self.paths.data_dir, version=__version__,
+            hardware=lambda: self._hw,
+            engine=cluster_mod.EngineHooks(tag=self._engine_tag, backend=self._engine_backend,
+                                           rpc_folder=self._rpc_folder, want_build=self._want_rpc_build,
+                                           installing=lambda: dict(self._rpc_installing)
+                                           if self._rpc_installing else None,
+                                           problem=self._rpc_problem),
+            settings=lambda: self.config.get()["settings"], on_change=self._pool_changed, on_status=self._emit)
         self.gateway = None  # created in start()
 
     # ------------------------------------------------------------------
@@ -415,6 +435,11 @@ class App:
         self._spawn(self._screen_loop())  # screenshots past their days go now and once a day
         self.threads.start()  # threads that were at work when Architect was closed go on
         self.keeper.start()
+        try:
+            await self.cluster.start()
+        except Exception:  # noqa: BLE001 - everything else works without the other machines
+            log.exception("starting the machines feature failed")
+        self._spawn(self.cluster.refresh_addresses())
         self._emit()
 
     async def stop(self) -> None:
@@ -461,6 +486,10 @@ class App:
         # begun to start again.
         await self._cancel_background(STOP_TASKS_SECONDS)
         await self._stop_supervisor(stopped)
+        try:
+            await asyncio.wait_for(self.cluster.stop(), 10)
+        except Exception:  # noqa: BLE001
+            log.exception("stopping the machines feature failed")
         if self._emit_handle is not None:
             self._emit_handle.cancel()
             self._emit_handle = None
@@ -569,6 +598,7 @@ class App:
             "voice": self.voice.status(),
             "speech": self.speech.status(),
             "appUpdate": self.updater.status(cfg["settings"].get("appUpdates", "auto")),
+            "machines": self.cluster.summary(),
         }
 
     def _features(self) -> list[str]:
@@ -995,7 +1025,7 @@ class App:
             self._engine_status = {}  # let refresh recompute details
             self._refresh_engine_status()
             try:
-                await asyncio.to_thread(self.installer.prune, 2)
+                await asyncio.to_thread(self.installer.prune, 2, protect=self._rpc_folders())
             except Exception:  # noqa: BLE001
                 log.warning("could not remove old llama.cpp builds", exc_info=True)
             await self._restart_server(load_last=True)
@@ -1268,6 +1298,17 @@ class App:
         has_gpu = backend not in ("cpu", "")
         entries: list[llamasrv.PresetEntry] = []
         seen: set[str] = set()
+        # The user's other machines (architect.cluster): a model that doesn't fit here well uses
+        # them through --rpc (or one the user put there, or kept here, by hand).
+        rpc = ",".join(self.cluster.endpoints())
+        lent = self.cluster.lent_bytes()
+        pooled: set[str] = set()
+
+        def pool(mid: str, s: ModelSettings, size: int, moe: bool, args: dict[str, str]) -> dict[str, str]:
+            if rpc and self._use_pool(s, size, moe, lent):
+                pooled.add(mid)
+                return {**args, "rpc": rpc}
+            return args
 
         def add(entry: llamasrv.PresetEntry) -> bool:
             try:
@@ -1284,6 +1325,7 @@ class App:
             s: ModelSettings = cfg["models"].get(m.id, {})
             args = llamasrv.build_args(s, backend, m.context_max, has_gpu,
                                        models_mod.auto_context(m.context_max, self._hw))
+            args = pool(m.id, s, m.size_bytes, m.moe, args)
             mmproj = m.mmproj if (m.mmproj and s.get("vision", True)) else ""
             # (llama.cpp finds the other shards of a split model itself from the first one's name.)
             if add(llamasrv.PresetEntry(id=m.id, model=m.path, mmproj=mmproj, args=args)):
@@ -1295,18 +1337,27 @@ class App:
                 m.usable = False
                 m.problem = ("llama.cpp can't read this model's file path. Rename the file or folder so the path "
                              "has no ; or # and no unusual characters, then rescan.")
-        for mid, s in cfg["models"].items():
-            if mid in seen or not _is_download_id(mid):
-                continue
+        downloads = [mid for mid in dict.fromkeys([*cfg["models"], *cfg.get("downloaded", []),
+                                                   *self._router_models])
+                     if mid not in seen and _is_download_id(mid)]
+        for mid in downloads:
+            s = cfg["models"].get(mid, {})
             # A downloaded model gets a section only for settings that must be set when it loads.
             # Such a section makes llama.cpp list it as a "preset" model from its next start on
             # (delete_model copes with that); sampling settings are sent with each request instead.
             args = _cache_load_args(s, backend, has_gpu, models_mod.auto_context(0, self._hw))
+            if rpc:
+                cat = models_mod.catalog_entry(mid)
+                hit = self._sizes.get(mid)
+                size = hit[1] if hit else int(cat.get("sizeBytes", 0)) if cat else 0
+                moe = "a3b" in mid.lower() or "moe" in mid.lower() or bool(cat and "moe" in cat.get("tags", []))
+                args = pool(mid, s, size, moe, args)
             if args:
                 add(llamasrv.PresetEntry(id=mid, args=args))
         global_args = self._global_preset_args(backend, has_gpu)
         sig = repr((sorted(global_args.items()), [(e.id, e.model, e.mmproj, sorted(e.args.items()))
                                                   for e in entries]))
+        self._pooled = {e.id for e in entries if e.id in pooled}
         try:
             llamasrv.write_preset(str(self.paths.preset), global_args, entries)
         except ValueError as e:
@@ -1576,9 +1627,11 @@ class App:
     async def models(self) -> list[Model]:
         cfg = self.config.get()
         current = cfg["lastModelId"]
+        lent = self.cluster.lent_bytes()
         out: dict[str, Model] = {}
         for m in self._local:
-            fit, fit_text = models_mod.fit_verdict(m.size_bytes, m.moe, self._hw) if self._hw else ("unknown", "")
+            fit, fit_text = (models_mod.fit_verdict(m.size_bytes, m.moe, self._hw, lent) if self._hw
+                             else ("unknown", ""))
             out[m.id] = {
                 "id": m.id, "name": m.name, "quant": m.quant, "params": m.params, "arch": m.arch,
                 "sizeBytes": m.size_bytes, "contextMax": m.context_max, "vision": bool(m.mmproj),
@@ -1595,7 +1648,8 @@ class App:
                 size = _file_size(rm.path) or await self._download_size(mid)
                 cat = models_mod.catalog_entry(mid)
                 moe = "a3b" in mid.lower() or "moe" in mid.lower() or bool(cat and "moe" in cat.get("tags", []))
-                fit, fit_text = models_mod.fit_verdict(size, moe, self._hw) if (self._hw and size) else ("unknown", "")
+                fit, fit_text = (models_mod.fit_verdict(size, moe, self._hw, lent) if (self._hw and size)
+                                 else ("unknown", ""))
                 # Downloads are "cache" models whatever the router's source says: a preset section
                 # with the same name (a setting that applies when the model loads) makes llama.cpp
                 # call it "preset", but it is still Architect's download.
@@ -1615,6 +1669,7 @@ class App:
             if rm.context_length and not entry.get("contextMax"):
                 entry["contextMax"] = rm.context_length
         for mid, entry in out.items():
+            entry["pooled"] = mid in self._pooled  # type: ignore[typeddict-unknown-key]
             tools = self.caps.known_tools(mid)
             if tools is not None:
                 entry["tools"] = tools
@@ -1816,6 +1871,10 @@ class App:
                 log.warning("loading %s: the models before it didn't unload in time", model_id)
                 return False, None
             self._dismissed.pop(model_id, None)  # from here on, a failure of this model is a real one
+            # The other machines may have come or gone since presets.ini was written (it is not
+            # rewritten while a model runs: llama.cpp would unload it). Nothing runs now.
+            if await asyncio.to_thread(self._write_presets):
+                await self._refresh_router_models(reload=True)
             try:
                 started = await client.load(model_id)
             except llamasrv.ModelLimitReached:
@@ -2004,9 +2063,155 @@ class App:
                 await self._refresh_router_models(reload=True)
             self._emit()
 
+    # ------------------------------------------------------------------
+    # machines (architect.cluster)
+    # ------------------------------------------------------------------
+
+    def _use_pool(self, s: ModelSettings, size: int, moe: bool, lent: int) -> bool:
+        """Does a model run across the other machines? "pool" and "local" say so; "auto" (the
+        default) uses them when it wouldn't run well on this machine alone. An MoE model that
+        fits here with its experts on the CPU stays here: that is quick, the network is not."""
+        placement = (s or {}).get("placement") or "auto"
+        if placement in ("local", "pool"):
+            return placement == "pool"
+        if not size or not self._hw or not lent:
+            return False
+        here, _ = models_mod.fit_verdict(size, moe, self._hw)
+        return not (here == "gpu" or (moe and here in ("partial", "cpu")))
+
+    def _pool_changed(self) -> None:
+        """The machines a model can use changed: write presets.ini again now, unless a model is
+        running (llama.cpp would unload one whose section changed); then it is done right before
+        the next load (_switch_to)."""
+        if not self._stopping:
+            self._spawn(self._apply_pool())
+
+    async def _apply_pool(self) -> None:
+        if any(rm.status in _RUNNING for rm in self._router_models.values()):
+            self._emit()
+            return
+        if await asyncio.to_thread(self._write_presets) and self._router_client() is not None:
+            await self._refresh_router_models(reload=True)
+        self._emit()
+
+    def _engine_tag(self) -> str:
+        """The llama.cpp build this machine runs ("b8492"), "" for a program chosen by hand."""
+        cfg = self.config.get()
+        if cfg["settings"].get("engineBackend") == "custom":
+            return ""
+        tag = str(cfg["engine"].get("tag") or "")
+        return tag if re.fullmatch(r"b\d+", tag) else ""
+
+    def _engine_backend(self) -> str:
+        return str(self.config.get()["engine"].get("backend") or "")
+
+    def _rpc_folder(self, tag: str) -> Optional[Path]:
+        """A folder of llama.cpp build ``tag`` here (one with rpc-server first, then this machine's
+        own build type), or None."""
+        try:
+            builds = [i for i in self.installer.list_installed() if i.tag == tag]
+        except OSError:
+            return None
+        backend = self._engine_backend()
+        builds.sort(key=lambda i: (cluster_mod.find_rpc_server(i.dir) is None, i.backend != backend))
+        return builds[0].dir if builds else None
+
+    def _rpc_folders(self) -> list[Path]:
+        """Builds the machines that use this one need (prune must keep them)."""
+        out = []
+        for tag in set(self.cluster.user_tags.values()):
+            folder = self._rpc_folder(tag)
+            if folder is not None:
+                out.append(folder)
+        return out
+
+    def _rpc_problem(self, tag: str) -> str:
+        failed = self._rpc_failed.get(tag)
+        if failed and time.monotonic() - failed[0] < RPC_RETRY_SECONDS:
+            return failed[1]
+        return ""
+
+    def _want_rpc_build(self, tag: str) -> None:
+        """A machine that uses this one runs llama.cpp ``tag``: get the same build (in the
+        background; this machine's own llama.cpp stays as it is)."""
+        if self._stopping or (self._rpc_task is not None and not self._rpc_task.done()):
+            return
+        if self._install_task is not None and not self._install_task.done():
+            return  # (this machine is installing its own llama.cpp: asked again in a few seconds)
+        if self._rpc_problem(tag):
+            return
+        self._rpc_task = self._spawn(self._get_rpc_build(tag))
+
+    async def _get_rpc_build(self, tag: str) -> None:
+        self._rpc_installing = {"tag": tag, "progress": 0.0}
+        self._emit()
+        try:
+            if not self._hw:
+                await self._detect_hardware()
+            rel = await self.installer.release(tag)
+
+            def progress(done: int, total: int, _msg: str) -> None:
+                self._rpc_installing = {"tag": tag, "progress": round(done / total, 3) if total else 0.0}
+                self._emit()
+
+            inst = await self.installer.install(rel, self._engine_backend() or "auto", self._hw, progress)
+            if cluster_mod.find_rpc_server(inst.dir) is None:
+                self._rpc_failed[tag] = (time.monotonic(), f"llama.cpp {tag} for this computer has no RPC helper "
+                                                           "program (rpc-server).")
+            log.info("llama.cpp %s is ready for the machines that use this one", tag)
+        except UserError as e:
+            self._rpc_failed[tag] = (time.monotonic(), e.message)
+            log.warning("getting llama.cpp %s for another machine failed: %s", tag, e.message)
+        except Exception:  # noqa: BLE001
+            log.exception("getting llama.cpp %s for another machine failed", tag)
+            self._rpc_failed[tag] = (time.monotonic(), "Getting llama.cpp failed. Details are in Settings → Logs.")
+        finally:
+            self._rpc_installing = None
+            self._emit()
+
+    def machines(self, *, from_pc: bool) -> dict[str, Any]:
+        out = self.cluster.view(from_pc=from_pc)
+        out["models"] = sorted(self._pooled)
+        return out
+
+    async def search_machines(self, *, from_pc: bool) -> dict[str, Any]:
+        await asyncio.gather(self.cluster.search(), self.cluster.refresh_addresses())
+        return self.machines(from_pc=from_pc)
+
+    async def add_machine(self, address: str, code: str) -> dict[str, Any]:
+        await self.cluster.add(address, code)
+        return self.machines(from_pc=True)
+
+    async def remove_machine(self, machine_id: str) -> dict[str, Any]:
+        await self.cluster.remove(machine_id)
+        return self.machines(from_pc=True)
+
+    async def set_machine_enabled(self, machine_id: str, enabled: bool) -> dict[str, Any]:
+        await self.cluster.set_enabled(machine_id, enabled)
+        return self.machines(from_pc=True)
+
+    async def open_machine_pairing(self) -> dict[str, Any]:
+        await self.cluster.refresh_addresses()
+        await self.cluster.open_pairing()
+        return self.machines(from_pc=True)
+
+    async def close_machine_pairing(self) -> dict[str, Any]:
+        self.cluster.close_pairing()
+        return self.machines(from_pc=True)
+
+    async def forget_machine_user(self, machine_id: str) -> dict[str, Any]:
+        if machine_id not in self.cluster.store.users:
+            raise NotFound("That machine can't use this one any more.")
+        await self.cluster.remove_user(machine_id)
+        return self.machines(from_pc=True)
+
+    async def clear_machine_cache(self) -> dict[str, Any]:
+        await self.cluster.clear_cache()
+        return self.machines(from_pc=True)
+
     async def catalog(self) -> list[CatalogEntry]:
         installed = {m["id"] for m in await self.models()}
-        return models_mod.catalog_for(self._hw, installed)
+        return models_mod.catalog_for(self._hw, installed, self.cluster.lent_bytes())
 
     async def download_model(self, model_id: str) -> None:
         model_id = (model_id or "").strip()
@@ -3012,6 +3217,10 @@ class App:
             self.voice.settings_changed()
         if any(new.get(k) != old.get(k) for k in ("talk", "speakVoice", "speakSpeed")):
             self.speech.settings_changed()
+        if any(new.get(k) != old.get(k) for k in ("lendMachine", "machineName")):
+            await self.cluster.apply_settings()
+            for link in self.cluster.links.values():
+                link.poke()  # (the other machines learn the new name with the next question)
         if (new["idleUnloadMinutes"] != old["idleUnloadMinutes"]
                 or (new["engineBackend"] == "custom") != (old["engineBackend"] == "custom")
                 or new.get("enginePath") != old.get("enginePath")):
@@ -3080,6 +3289,10 @@ class App:
                 if not isinstance(v, str):
                     raise UserError("Your name must be text.")
                 v = v[:40]
+            elif key == "machineName":
+                if not isinstance(v, str):
+                    raise UserError("This machine's name must be text.")
+                v = cluster_mod.clean_name(v)
             elif key == "enginePath":
                 if not isinstance(v, str):
                     raise UserError("The llama.cpp program path must be text.")
@@ -3345,5 +3558,11 @@ def _clean_model_settings(s: dict) -> ModelSettings:
             v = bool(v)
         elif k == "systemPrompt":
             v = str(v)[:20000]
+        elif k == "placement":
+            v = str(v).lower()
+            if v not in PLACEMENTS:
+                raise UserError('Where the model runs must be "auto", "local" or "pool".')
+            if v == "auto":
+                continue  # (the default)
         out[k] = v
     return out  # type: ignore[return-value]

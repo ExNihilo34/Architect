@@ -1296,6 +1296,40 @@ ul, ol { margin: 0; padding: 0; }
 .url-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .url-row code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-13); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Settings → Machines (ui/settings.js machinesPage) */
+.pool-card { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s2); }
+.pool-total { font-size: var(--fs-24); font-weight: 600; color: var(--text); font-feature-settings: "tnum"; line-height: 1.2; }
+.pool-bar { display: flex; gap: 2px; height: 10px; border-radius: var(--r-pill); overflow: hidden; margin-top: var(--s2); background: var(--surface); }
+.pool-seg { min-width: 4px; }
+.pool-c0 { background: var(--accent); }
+.pool-c1 { background: #5aa9e6; }
+.pool-c2 { background: #c792ea; }
+.pool-c3 { background: var(--warning); }
+.pool-c4 { background: #7fd1c7; }
+.pool-keys { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); font-size: var(--fs-12); color: var(--text-secondary); font-feature-settings: "tnum"; }
+.pool-key { display: inline-flex; align-items: center; gap: var(--s2); }
+.pool-swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.machine-state { display: flex; align-items: center; gap: var(--s2); }
+.row-actions { display: flex; align-items: center; gap: var(--s2); }
+.machine-pairing { align-items: flex-start; }
+.machine-pairing .row-text { display: flex; flex-direction: column; gap: var(--s2); }
+.add-machine { width: min(480px, calc(100vw - 32px)); }
+.add-machine-steps { margin: var(--s2) 0 0 var(--s5); display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-14); color: var(--text-secondary); line-height: 1.5; }
+.found-list { display: flex; flex-direction: column; gap: var(--s2); align-items: stretch; }
+.found-list > .btn { align-self: flex-start; }
+.found-list .row-desc { margin: 0; }
+.found-machine {
+  display: grid; grid-template-columns: auto 1fr; column-gap: var(--s3); align-items: center; text-align: left;
+  padding: var(--s3); border-radius: var(--r-md); background: transparent; color: var(--text); cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--border); font: inherit;
+}
+.found-machine svg { grid-row: span 2; color: var(--text-secondary); }
+.found-machine .found-name { font-size: var(--fs-14); font-weight: 500; }
+.found-machine:hover { background: var(--hover); }
+.found-machine[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-subtle); }
+.found-machine:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.form-error { margin-top: var(--s3); color: var(--danger) !important; font-size: var(--fs-13) !important; }
+
 .status-card { display: flex; gap: var(--s3); padding: var(--s4); align-items: flex-start; }
 .status-card .dot { margin-top: var(--s2); }
 .status-card > .icon { color: var(--accent); margin-top: 1px; }
