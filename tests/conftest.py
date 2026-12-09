@@ -26,3 +26,14 @@ def _plain_system_message(request, monkeypatch):
     it, so the text is empty unless a test asks for it with ``@pytest.mark.artifact_guide``."""
     if request.node.get_closest_marker("artifact_guide") is None:
         monkeypatch.setattr(_artifacts, "GUIDE", "")
+
+
+@pytest.fixture(autouse=True)
+def _not_a_mac_unless_asked(monkeypatch):
+    """winsys takes its macOS branches when ``IS_MAC`` is True. The tests that are about the Mac
+    set it themselves (tests/test_macsys.py); every other test describes Windows or the plain
+    fallback, the same on a Mac as on Linux, and must never put up a real Mac dialog or write a
+    real LaunchAgent."""
+    from architect import winsys
+
+    monkeypatch.setattr(winsys, "IS_MAC", False)

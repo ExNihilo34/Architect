@@ -592,6 +592,24 @@ def run_extract(argv: list[str]) -> int:
     return extract.main(argv)
 
 
+def use_system_certificates(platform: str = sys.platform) -> bool:
+    """On a Mac, check every download's certificate against the Mac's own list of trusted
+    certificates (the Keychain), through ``truststore``. Python on macOS doesn't read that list
+    by itself, so a packaged Architect.app would call every site untrusted (llama.cpp, models,
+    voices, web search). True when it is in use. Windows and Linux keep Python's default, which
+    already reads the system's list (the web tools use truststore on Windows: netguard)."""
+    if platform != "darwin":
+        return False
+    try:
+        import truststore
+
+        truststore.inject_into_ssl()
+    except Exception:  # noqa: BLE001 - never worse than Python's default
+        log.warning("could not use the Mac's certificate list", exc_info=True)
+        return False
+    return True
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw[:1] == [EXTRACT_FLAG]:  # before argparse: the mode has arguments of its own
@@ -604,6 +622,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     from architect import winsys
 
     winsys.quiet_error_boxes()  # before any helper program is started: they inherit it
+    use_system_certificates()
     if args.home:
         os.environ[ENV_HOME] = str(Path(args.home).expanduser().resolve())
     if args.server_path:

@@ -48,6 +48,7 @@ def test_same_command():
     assert not macsys.same_command("'unclosed", "/a/b")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Mac paths")
 def test_app_bundle():
     assert macsys.app_bundle("/Applications/Architect.app/Contents/MacOS/Architect") == "/Applications/Architect.app"
     assert macsys.app_bundle("/usr/bin/python3") is None
@@ -90,6 +91,7 @@ def test_quit_file_is_watched_and_removed(tmp_path):
     assert called == [1] and not q.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="flock is for Linux and macOS")
 def test_lock_held(tmp_path):
     import fcntl
     import os
@@ -209,3 +211,16 @@ def test_vm_stat_free_memory():
             "Pages purgeable:                            5.\n")
     assert hardware.parse_vm_stat(text) == 165 * 16384
     assert hardware.parse_vm_stat("") == 0
+
+
+def test_system_certificates_only_on_a_mac(monkeypatch):
+    import truststore
+
+    from architect import main
+
+    calls = []
+    monkeypatch.setattr(truststore, "inject_into_ssl", lambda: calls.append(1))
+    assert main.use_system_certificates("linux") is False
+    assert main.use_system_certificates("win32") is False
+    assert main.use_system_certificates("darwin") is True
+    assert calls == [1]

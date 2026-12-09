@@ -3103,8 +3103,9 @@ class App:
         """Show the real "start with Windows" state (the user can also switch it
         off in Task Manager → Startup apps, which Architect must respect). When it is on but
         starts another copy of Architect (e.g. one that was moved or deleted), it is pointed
-        at the command this copy registers."""
-        if sys.platform == "win32":
+        at the command this copy registers. On a Mac: the LaunchAgent, which the person can
+        also remove in System Settings → General → Login Items."""
+        if sys.platform in ("win32", "darwin"):
             from architect import winsys
             try:
                 if winsys.is_frozen():
@@ -3117,7 +3118,7 @@ class App:
             self.tray.set_start_at_login(bool(self.config.get()["settings"]["startAtLogin"]))
 
     def _apply_start_at_login(self, enabled: bool) -> None:
-        if sys.platform != "win32":
+        if sys.platform not in ("win32", "darwin"):
             return
         from architect import winsys
         try:

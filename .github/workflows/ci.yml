@@ -281,8 +281,12 @@ jobs:
             requirements-dev.txt
             requirements-lock.txt
       - run: pip install -r requirements-dev.txt -c requirements-lock.txt
+      # A test that hangs prints where it waits (faulthandler) after 90 seconds. A manual run goes on
+      # to build the app even when a test fails, so there is a test build to try; a release doesn't.
       - name: Python tests (macOS code paths)
-        run: pytest -q
+        timeout-minutes: 20
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
+        run: pytest -q -o faulthandler_timeout=90 --durations=15
       - name: Read version
         id: ver
         run: echo "version=$(python -c 'import architect; print(architect.__version__)')" >> "$GITHUB_OUTPUT"
