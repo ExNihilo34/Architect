@@ -313,10 +313,10 @@ def mac_bundle_problem(executable: str) -> str:
     bundle = mac_bundle(executable)
     if bundle is None:
         return MSG_SOURCE_MAC
-    translocated = "/AppTranslocation/" in str(bundle)
+    translocated = "AppTranslocation" in bundle.parts
     if not translocated and os.access(bundle.parent, os.W_OK) and os.access(bundle, os.W_OK):
         return ""
-    if not translocated and str(bundle.parent) == "/Applications":
+    if not translocated and bundle.parent.as_posix() == "/Applications":
         return MSG_MAC_ADMIN
     return MSG_MAC_MOVE
 
