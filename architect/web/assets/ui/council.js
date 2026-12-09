@@ -214,9 +214,10 @@ const shownAnswers = new Set(); // "<message id>/<index>" of answers shown in fu
 
 /** The council row of an assistant message: {el, update(message, live)}. */
 export function councilBlock() {
-  const label = h('span', { class: 'thinking-label council-label' });
-  const toggle = h('button', { type: 'button', class: 'thinking-toggle council-toggle', 'aria-expanded': 'false' },
-    h('span', { class: 'thinking-icon' }, icon('council', 16)), label, icon('chevronRight', 14, 'chev'));
+  // (Classes of its own, styled like the Thinking row: a reply can have both rows.)
+  const label = h('span', { class: 'council-label' });
+  const toggle = h('button', { type: 'button', class: 'council-toggle', 'aria-expanded': 'false' },
+    h('span', { class: 'council-icon' }, icon('council', 16)), label, icon('chevronRight', 14, 'chev'));
   const list = h('div', { class: 'council-list', hidden: true });
   const el = h('div', { class: 'council', hidden: true }, toggle, list);
   let msg = null;

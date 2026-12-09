@@ -884,17 +884,17 @@ ul, ol { margin: 0; padding: 0; }
 .msg-model::before { content: ""; width: 12px; height: 1px; background: var(--border-strong); }
 
 .thinking { margin-bottom: var(--s3); }
-.thinking-toggle {
+.thinking-toggle, .council-toggle {
   display: inline-flex; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s2); margin-left: calc(-1 * var(--s2));
   border-radius: var(--r-md); font-size: var(--fs-14); color: var(--text-secondary);
   transition: background-color var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
 }
 @media (hover: hover) {
-  .thinking-toggle:hover { background: var(--hover); color: var(--text); }
+  .thinking-toggle:hover, .council-toggle:hover { background: var(--hover); color: var(--text); }
 }
-.thinking-toggle .icon { color: var(--text-tertiary); transition: transform var(--t-menu) var(--ease); }
-.thinking-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
-.thinking-label.is-live {
+.thinking-toggle .icon, .council-toggle .icon { color: var(--text-tertiary); transition: transform var(--t-menu) var(--ease); }
+.thinking-toggle[aria-expanded="true"] .chev, .council-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.thinking-label.is-live, .council-label.is-live {
   background: linear-gradient(90deg, var(--text-tertiary) 0%, var(--text-tertiary) 35%, var(--text) 50%, var(--text-tertiary) 65%, var(--text-tertiary) 100%);
   background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: shimmer-text 2.2s linear infinite;
@@ -1819,7 +1819,7 @@ ul, ol { margin: 0; padding: 0; }
     animation-duration: 1ms !important; animation-iteration-count: 1 !important;
     transition-duration: 1ms !important; scroll-behavior: auto !important;
   }
-  .thinking-label.is-live { animation: none; color: var(--text-secondary); background: none; }
+  .thinking-label.is-live, .council-label.is-live { animation: none; color: var(--text-secondary); background: none; }
   .stream-dot, .dot.pulse { animation: none; }
 }
 
@@ -1934,12 +1934,12 @@ ul, ol { margin: 0; padding: 0; }
 
 /* The work row: a reply that used tools. The same row as Thinking, with the tool's icon in front.
    A summary longer than the column wraps under itself (left-aligned) instead of overflowing. */
-.thinking-toggle { height: auto; min-height: 28px; max-width: 100%; padding-top: 4px; padding-bottom: 4px; text-align: left; }
-.thinking-label { min-width: 0; line-height: 20px; }
-.thinking-toggle > .icon, .thinking-icon { align-self: flex-start; }
-.thinking-icon { margin-top: 2px; }
-.thinking-toggle > .chev { margin-top: 3px; }
-.thinking-icon { display: inline-flex; }
+.thinking-toggle, .council-toggle { height: auto; min-height: 28px; max-width: 100%; padding-top: 4px; padding-bottom: 4px; text-align: left; }
+.thinking-label, .council-label { min-width: 0; line-height: 20px; }
+.thinking-toggle > .icon, .thinking-icon, .council-toggle > .icon, .council-icon { align-self: flex-start; }
+.thinking-icon, .council-icon { margin-top: 2px; }
+.thinking-toggle > .chev, .council-toggle > .chev { margin-top: 3px; }
+.thinking-icon, .council-icon { display: inline-flex; }
 .thinking-icon[hidden] { display: none; }
 .thinking-icon .icon { width: 16px; height: 16px; }
 .thinking-label .is-failed { color: var(--warning); }
@@ -2056,7 +2056,7 @@ a.src-item { transition: background-color var(--t-hover) var(--ease); }
   .src-item { min-height: 44px; align-items: center; }
   /* On a phone the row stays one line, its chevron beside it; what doesn't fit ends in an
      ellipsis (the whole summary is still the button's name, and opening it shows every step). */
-  .thinking-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thinking-label, .council-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A step line on a narrow screen: the result goes under the title, so the detail keeps its room. */
   .step-head { flex-wrap: wrap; column-gap: var(--s2); row-gap: 0; padding: var(--s1) 0; }
   .step-result { flex-basis: 100%; margin-left: calc(16px + var(--s2)); padding-left: 0; }
@@ -3045,7 +3045,7 @@ a.src-item { transition: background-color var(--t-hover) var(--ease); }
 
 /* The council (Architect 0.2, ui/council.js): the row above a council reply, its members, the dialog */
 .council { margin-bottom: var(--s3); }
-.council-toggle .thinking-icon .icon { color: var(--text-tertiary); }
+.council-icon .icon { width: 16px; height: 16px; color: var(--text-tertiary); }
 .council-list { margin: var(--s2) 0 0 var(--s2); padding-left: var(--s3); border-left: 1px solid var(--border); display: grid; gap: var(--s1); }
 .council-member-head {
   display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 32px; padding: var(--s1) var(--s2);
