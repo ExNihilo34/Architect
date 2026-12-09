@@ -1,0 +1,43 @@
+[
+  {
+    "type": "snapshot",
+    "messageId": "a2",
+    "message": {"id": "a2", "role": "assistant", "content": "Monday: ", "pending": true},
+    "queue": [
+      {"id": "q1a2b3c4", "content": "And what about Sunday?", "via": "pc"},
+      {"id": "q5e6f7a8", "content": "", "images": ["data:image/jpeg;base64,/9j/4AAQ"], "effort": "high"}
+    ]
+  },
+  {
+    "type": "queue",
+    "queue": [
+      {"id": "q5e6f7a8", "content": "", "images": ["data:image/jpeg;base64,/9j/4AAQ"], "effort": "high"}
+    ]
+  },
+  {
+    "type": "queue",
+    "queue": "not a list"
+  },
+  {
+    "type": "queue"
+  },
+  {
+    "type": "done",
+    "messageId": "a2",
+    "message": {"id": "a2", "role": "assistant", "content": "Monday: groceries."},
+    "next": {"messageId": "u3", "assistantId": "a3"}
+  },
+  {
+    "type": "error",
+    "messageId": "a3",
+    "error": "No model is selected yet. Pick one with the model button next to Send.",
+    "queue": [{"id": "q9", "content": "Still waiting"}]
+  },
+  {
+    "type": "idle"
+  },
+  {
+    "type": "something-new",
+    "messageId": "a3"
+  }
+]

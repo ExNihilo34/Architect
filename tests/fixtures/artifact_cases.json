@@ -1,0 +1,216 @@
+[
+ {
+  "name": "plain html artifact",
+  "text": "Here is the page.\n\nArtifact: Landing page\n```html\n<h1>Hi</h1>\n```\n\nTell me what to change.",
+  "found": [
+   {
+    "title": "Landing page",
+    "language": "html",
+    "content": "<h1>Hi</h1>",
+    "closed": true,
+    "kind": "html"
+   }
+  ]
+ },
+ {
+  "name": "one empty line between title and block",
+  "text": "Artifact: Notes\n\n```markdown\n# Notes\n- a\n```",
+  "found": [
+   {
+    "title": "Notes",
+    "language": "markdown",
+    "content": "# Notes\n- a",
+    "closed": true,
+    "kind": "markdown"
+   }
+  ]
+ },
+ {
+  "name": "two empty lines: not an artifact",
+  "text": "Artifact: Notes\n\n\n```markdown\n# Notes\n```",
+  "found": []
+ },
+ {
+  "name": "bold title line",
+  "text": "**Artifact: Budget plan**\n```markdown\nx\n```",
+  "found": [
+   {
+    "title": "Budget plan",
+    "language": "markdown",
+    "content": "x",
+    "closed": true,
+    "kind": "markdown"
+   }
+  ]
+ },
+ {
+  "name": "heading title line, upper case word, quoted title",
+  "text": "### ARTIFACT: \"Snake game\"\n```python\nprint(1)\n```",
+  "found": [
+   {
+    "title": "Snake game",
+    "language": "python",
+    "content": "print(1)",
+    "closed": true,
+    "kind": "code"
+   }
+  ]
+ },
+ {
+  "name": "title inside an ordinary code block does not count",
+  "text": "Like this:\n```\nArtifact: Example\n```\nand then the block.\n",
+  "found": []
+ },
+ {
+  "name": "example block followed by a real one",
+  "text": "```text\nArtifact: Fake\n```html\n```\n\nArtifact: Real\n```svg\n<svg></svg>\n```",
+  "found": [
+   {
+    "title": "Real",
+    "language": "svg",
+    "content": "<svg></svg>",
+    "closed": true,
+    "kind": "svg"
+   }
+  ]
+ },
+ {
+  "name": "markdown document with code blocks of its own",
+  "text": "Artifact: Guide\n```markdown\n# Guide\n```python\nprint('x')\n```\nMore text.\n```bash\nls\n```\nThe end.\n```\nAfter.",
+  "found": [
+   {
+    "title": "Guide",
+    "language": "markdown",
+    "content": "# Guide\n```python\nprint('x')\n```\nMore text.\n```bash\nls\n```\nThe end.",
+    "closed": true,
+    "kind": "markdown"
+   }
+  ]
+ },
+ {
+  "name": "longer fence holds shorter ones",
+  "text": "Artifact: Readme\n````md\nUse:\n```\ncode\n```\n````\n",
+  "found": [
+   {
+    "title": "Readme",
+    "language": "md",
+    "content": "Use:\n```\ncode\n```",
+    "closed": true,
+    "kind": "markdown"
+   }
+  ]
+ },
+ {
+  "name": "still being written: unclosed",
+  "text": "Artifact: App\n```html\n<!doctype html>\n<p>half",
+  "found": [
+   {
+    "title": "App",
+    "language": "html",
+    "content": "<!doctype html>\n<p>half",
+    "closed": false,
+    "kind": "html"
+   }
+  ]
+ },
+ {
+  "name": "title alone, block not there yet",
+  "text": "Sure.\n\nArtifact: App\n",
+  "found": []
+ },
+ {
+  "name": "two artifacts and tilde fences",
+  "text": "Artifact: A\n~~~css\na{}\n~~~\ntext\nArtifact: B\n```\nplain words\n```\n",
+  "found": [
+   {
+    "title": "A",
+    "language": "css",
+    "content": "a{}",
+    "closed": true,
+    "kind": "code"
+   },
+   {
+    "title": "B",
+    "language": "",
+    "content": "plain words",
+    "closed": true,
+    "kind": "text"
+   }
+  ]
+ },
+ {
+  "name": "no language but a whole page",
+  "text": "Artifact: Page\n```\n<!DOCTYPE html>\n<html></html>\n```",
+  "found": [
+   {
+    "title": "Page",
+    "language": "",
+    "content": "<!DOCTYPE html>\n<html></html>",
+    "closed": true,
+    "kind": "html"
+   }
+  ]
+ },
+ {
+  "name": "xml that is a drawing",
+  "text": "Artifact: Logo\n```xml\n<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n```",
+  "found": [
+   {
+    "title": "Logo",
+    "language": "xml",
+    "content": "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+    "closed": true,
+    "kind": "svg"
+   }
+  ]
+ },
+ {
+  "name": "windows line ends and an empty title",
+  "text": "Artifact:\r\n```json\r\n{}\r\n```\r\n",
+  "found": [
+   {
+    "title": "Untitled",
+    "language": "json",
+    "content": "{}",
+    "closed": true,
+    "kind": "code"
+   }
+  ]
+ },
+ {
+  "name": "the word in a sentence is not a title line",
+  "text": "I made an artifact: see below\n```html\n<p></p>\n```",
+  "found": []
+ },
+ {
+  "name": "indented four spaces is code, not a title",
+  "text": "    Artifact: X\n```html\n<p></p>\n```",
+  "found": []
+ },
+ {
+  "name": "title ends a paragraph",
+  "text": "First line of a paragraph\nArtifact: Poem\n```text\nroses\n```",
+  "found": [
+   {
+    "title": "Poem",
+    "language": "text",
+    "content": "roses",
+    "closed": true,
+    "kind": "text"
+   }
+  ]
+ },
+ {
+  "name": "closing fence with trailing spaces, bold closed title",
+  "text": "**Artifact:** **Plan**\n```md\nx\n```   \nrest",
+  "found": [
+   {
+    "title": "Plan",
+    "language": "md",
+    "content": "x",
+    "closed": true,
+    "kind": "markdown"
+   }
+  ]
+ }
+]

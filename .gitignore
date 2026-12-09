@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv*/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+Thumbs.db
+.pytest-oracle-home/

@@ -1,0 +1,7 @@
+aiohttp>=3.9
+pystray>=0.19
+Pillow>=10.0
+segno>=1.6
+pypdf>=6.0
+truststore>=0.10
+sherpa-onnx>=1.13.8  # Oracle's voice; the lock file keeps it on 1.13.x (2.0.x lacks what the voices need)

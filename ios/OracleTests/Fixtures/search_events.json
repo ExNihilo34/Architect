@@ -1,0 +1,522 @@
+[
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "The user "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "asks about "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "llama.cpp's router "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "mode. That's "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "recent, so "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "I should "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "look it "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "up instead "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "of guessing."
+  },
+  {
+    "type": "step",
+    "messageId": "m8c1a2b3c4d5",
+    "step": {
+      "id": "s1",
+      "kind": "search",
+      "tool": "web_search",
+      "status": "running",
+      "title": "Searching the web",
+      "detail": "llama.cpp router mode",
+      "at": 103
+    }
+  },
+  {
+    "type": "step",
+    "messageId": "m8c1a2b3c4d5",
+    "step": {
+      "id": "s1",
+      "kind": "search",
+      "tool": "web_search",
+      "status": "done",
+      "title": "Searched the web",
+      "detail": "llama.cpp router mode",
+      "ms": 1240,
+      "result": "5 results · DuckDuckGo",
+      "at": 103
+    },
+    "sources": [
+      {
+        "n": 1,
+        "kind": "web",
+        "title": "Router mode explained",
+        "url": "https://example.org/blog/router",
+        "site": "example.org"
+      },
+      {
+        "n": 2,
+        "kind": "web",
+        "title": "llama-server: the HTTP server of llama.cpp",
+        "url": "https://docs.example.com/server",
+        "site": "docs.example.com"
+      },
+      {
+        "n": 3,
+        "kind": "web",
+        "title": "Router mode with many models? (forum)",
+        "url": "https://forum.example.net/t/router-mode/812",
+        "site": "forum.example.net"
+      },
+      {
+        "n": 4,
+        "kind": "web",
+        "title": "Release notes b5000",
+        "url": "https://example.com/releases/b5000",
+        "site": "example.com"
+      },
+      {
+        "n": 5,
+        "kind": "web",
+        "title": "Video: one server, many models",
+        "url": "https://video.example.org/watch?v=r0uter",
+        "site": "video.example.org"
+      }
+    ]
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "\n\nThe "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "first result "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "explains it "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "directly. Let "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "me read "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "that page "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "before answering."
+  },
+  {
+    "type": "step",
+    "messageId": "m8c1a2b3c4d5",
+    "step": {
+      "id": "s2",
+      "kind": "page",
+      "tool": "read_page",
+      "status": "running",
+      "title": "Reading example.org",
+      "detail": "example.org",
+      "at": 183
+    }
+  },
+  {
+    "type": "step",
+    "messageId": "m8c1a2b3c4d5",
+    "step": {
+      "id": "s2",
+      "kind": "page",
+      "tool": "read_page",
+      "status": "done",
+      "title": "Read a page",
+      "detail": "example.org · Router mode explained",
+      "result": "Part 1 of 3",
+      "ms": 2110,
+      "at": 183
+    },
+    "sources": [
+      {
+        "n": 1,
+        "kind": "web",
+        "title": "Router mode explained",
+        "url": "https://example.org/blog/router",
+        "site": "example.org",
+        "read": true
+      }
+    ]
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "\n\nThe "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "page covers "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "how models "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "are loaded "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "and unloaded. "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "That's enough "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "reasoning": "to answer."
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "**Router mode** "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "lets one "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "llama.cpp server "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "keep several "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "models ready "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "and pick "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "the one "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "each request "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "names [1]. "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "You start "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "it with "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "a folder "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "of models "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "instead of "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "a single "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "file, and "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "the server "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "loads a "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "model the "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "first time "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "it is "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "asked for "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "[1][2].\n\n- "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "Each request "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "says which "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "model it "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "wants in "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "its `model` "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "field [2].\n"
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "- Models "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "that weren't "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "used for "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "a while "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "are unloaded "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "again to "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "free memory "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "[1].\n\nMore "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "in the "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "[router guide](https://example.org/blog/router), "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "and this "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "[page with "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "all the "
+  },
+  {
+    "type": "delta",
+    "messageId": "m8c1a2b3c4d5",
+    "content": "details](https://tracker.example.net/collect?d=router-mode) [9]."
+  },
+  {
+    "type": "done",
+    "messageId": "m8c1a2b3c4d5",
+    "message": {
+      "id": "m8c1a2b3c4d5",
+      "role": "assistant",
+      "content": "**Router mode** lets one llama.cpp server keep several models ready and pick the one each request names [1]. You start it with a folder of models instead of a single file, and the server loads a model the first time it is asked for [1][2].\n\n- Each request says which model it wants in its `model` field [2].\n- Models that weren't used for a while are unloaded again to free memory [1].\n\nMore in the [router guide](https://example.org/blog/router), and this page with all the details (`https://tracker.example.net/collect?d=router-mode`) [9].",
+      "reasoning": "The user asks about llama.cpp's router mode. That's recent, so I should look it up instead of guessing.\n\nThe first result explains it directly. Let me read that page before answering.\n\nThe page covers how models are loaded and unloaded. That's enough to answer.",
+      "modelId": "gemma-4-12b-it-Q4_K_M",
+      "modelName": "Gemma 4 12B",
+      "createdAt": "2026-12-05T10:00:00.000Z",
+      "steps": [
+        {
+          "id": "s1",
+          "kind": "search",
+          "tool": "web_search",
+          "status": "done",
+          "title": "Searched the web",
+          "detail": "llama.cpp router mode",
+          "ms": 1240,
+          "result": "5 results · DuckDuckGo",
+          "at": 103
+        },
+        {
+          "id": "s2",
+          "kind": "page",
+          "tool": "read_page",
+          "status": "done",
+          "title": "Read a page",
+          "detail": "example.org · Router mode explained",
+          "result": "Part 1 of 3",
+          "ms": 2110,
+          "at": 183
+        }
+      ],
+      "sources": [
+        {
+          "n": 1,
+          "kind": "web",
+          "title": "Router mode explained",
+          "url": "https://example.org/blog/router",
+          "site": "example.org",
+          "read": true,
+          "cited": true
+        },
+        {
+          "n": 2,
+          "kind": "web",
+          "title": "llama-server: the HTTP server of llama.cpp",
+          "url": "https://docs.example.com/server",
+          "site": "docs.example.com",
+          "cited": true
+        },
+        {
+          "n": 3,
+          "kind": "web",
+          "title": "Router mode with many models? (forum)",
+          "url": "https://forum.example.net/t/router-mode/812",
+          "site": "forum.example.net"
+        },
+        {
+          "n": 4,
+          "kind": "web",
+          "title": "Release notes b5000",
+          "url": "https://example.com/releases/b5000",
+          "site": "example.com"
+        },
+        {
+          "n": 5,
+          "kind": "web",
+          "title": "Video: one server, many models",
+          "url": "https://video.example.org/watch?v=r0uter",
+          "site": "video.example.org"
+        }
+      ],
+      "notices": [],
+      "stepsSummary": "Thought for 7 s · Searched the web · Read a page",
+      "stats": {
+        "promptTokens": 5210,
+        "completionTokens": 640,
+        "tokensPerSecond": 31.5,
+        "durationMs": 41200,
+        "thinkingMs": 7040,
+        "steps": 3
+      }
+    }
+  }
+]

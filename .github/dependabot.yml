@@ -1,0 +1,15 @@
+# Dependabot opens a pull request when a pinned dependency has a newer version, so pins move
+# through CI (the tests run with the new version before a release is built with it):
+# * Python packages: requirements-lock.txt holds the versions that end up inside Oracle.exe.
+# * GitHub Actions used by the workflows.
+# Playwright and Inno Setup are pinned in .github/workflows/ci.yml and are moved by hand.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: monthly
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

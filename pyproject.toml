@@ -1,0 +1,46 @@
+[project]
+name = "oracle-local-ai"
+version = "2.2.0"
+description = "Oracle: a private, local AI app for llama.cpp on Windows, with an iPhone companion."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "aiohttp>=3.9",
+  "pystray>=0.19",
+  "Pillow>=10.0",
+  "segno>=1.6",
+  "pypdf>=6.0",
+  "truststore>=0.10",
+  "sherpa-onnx>=1.13.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
+
+[project.scripts]
+oracle = "oracle.main:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["oracle*"]
+
+[tool.setuptools.package-data]
+oracle = ["web/**/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning:pystray.*"]
+markers = ["artifact_guide: the reply's system message carries the real artifact guide (tests/conftest.py)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "ASYNC"]
+ignore = ["E501", "UP007", "UP045", "SIM105", "SIM108", "B008"]

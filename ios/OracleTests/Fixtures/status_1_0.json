@@ -1,0 +1,33 @@
+{
+  "app": {
+    "name": "Oracle",
+    "version": "1.0.1",
+    "os": "win32"
+  },
+  "engine": {
+    "state": "ready",
+    "version": "b12939",
+    "backend": "cuda",
+    "path": "C:\\Users\\Alex\\AppData\\Local\\Oracle\\engine\\b12939-cuda\\llama-server.exe",
+    "updateAvailable": "b13020"
+  },
+  "server": {
+    "state": "running"
+  },
+  "model": {
+    "id": "gemma-4-12b-it-Q4_K_M",
+    "name": "Gemma 4 12B",
+    "state": "loaded",
+    "vision": true
+  },
+  "downloads": [],
+  "remote": {
+    "mode": "off",
+    "state": "off",
+    "message": "Only this PC can use Oracle."
+  },
+  "hardware": {
+    "text": "NVIDIA GeForce RTX 4070 (12 GB) · 32 GB RAM"
+  },
+  "firstRun": false
+}

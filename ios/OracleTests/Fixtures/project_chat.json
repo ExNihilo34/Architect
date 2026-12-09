@@ -1,0 +1,52 @@
+{
+  "id": "453d0d91c7c54243",
+  "title": "Compare the roof offers",
+  "systemPrompt": "",
+  "createdAt": "2026-12-06T01:42:29.704Z",
+  "updatedAt": "2026-12-06T01:46:29.704Z",
+  "messages": [
+    {
+      "id": "885e03f04f3d",
+      "role": "user",
+      "content": "What does the roof offer cost, and is insulation included?",
+      "createdAt": "2026-12-06T01:42:29.704Z"
+    },
+    {
+      "id": "682c70303bdf",
+      "role": "assistant",
+      "content": "The offer from Example Roofing comes to **EUR 14,200 plus VAT** for the roof covering, the battens, the gutters and the scaffolding [1]. Insulation between the rafters is not included; your notes list wood fibre boards of 200 mm as the option that also keeps the attic cooler in summer [2].\n\nBefore you decide, ask the roofer whether the insulation can be done while the roof is open, as your notes suggest [2].",
+      "createdAt": "2026-12-06T01:44:29.704Z",
+      "modelId": "gemma-4-12b-it-Q4_K_M",
+      "modelName": "Gemma 4 12B",
+      "sources": [
+        {
+          "n": 1,
+          "kind": "file",
+          "title": "Offer roof.pdf",
+          "fileId": "9c64c04e37f0",
+          "where": "page 2",
+          "quote": "Price: roof covering and battens EUR 11,400",
+          "read": true
+        },
+        {
+          "n": 2,
+          "kind": "file",
+          "title": "Insulation notes.md",
+          "fileId": "0443298b2c7a",
+          "where": "Options",
+          "quote": "Wood fibre boards, 200 mm",
+          "read": true
+        }
+      ],
+      "stats": {
+        "promptTokens": 3120,
+        "completionTokens": 96,
+        "tokensPerSecond": 44.0,
+        "durationMs": 2200
+      }
+    }
+  ],
+  "generating": false,
+  "starred": false,
+  "projectId": "9f2c4e1ab07d4c11"
+}

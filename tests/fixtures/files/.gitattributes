@@ -1,0 +1,3 @@
+# Every file here is test data that must stay byte for byte as committed: no line-ending
+# conversion on Windows checkouts (a PDF whose line ends change has broken offsets).
+* -text

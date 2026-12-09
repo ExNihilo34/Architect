@@ -1,0 +1,22 @@
+{
+  "query": "llama.cpp router mode",
+  "number_of_results": 0,
+  "results": [
+    {"url": "https://example.org/blog/router-mode", "title": "llama-server router mode explained",
+     "content": "Start llama-server without -m and it lists models from a preset file.",
+     "engine": "duckduckgo", "engines": ["duckduckgo", "brave"], "score": 3.2, "category": "general"},
+    {"url": "https://docs.example.net/server", "title": "Server documentation",
+     "content": "The router starts without a model and serves several of them.",
+     "engine": "brave", "engines": ["brave"], "score": 1.5, "category": "general"},
+    {"url": "http://nas.local/share", "title": "A result in the home network", "content": "Never shown.",
+     "engine": "brave", "engines": ["brave"], "score": 1.0, "category": "general"},
+    {"title": "A result without an address", "content": "Left out."},
+    {"url": "https://forum.example.com/t/123", "title": null, "content": 7,
+     "engine": "mojeek", "engines": ["mojeek"], "score": 0.5, "category": "general"}
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": ["llama.cpp server"],
+  "unresponsive_engines": [["google", "timeout"]]
+}

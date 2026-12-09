@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Router mode explained &amp; measured - Example Blog</title>
+<meta property="og:title" content="Router mode explained">
+<style>body { font-family: sans-serif; } .hidden { display: none; }</style>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  var teaser = "<p>This text is inside a script and must never be read.</p>";
+</script>
+</head>
+<body>
+<header>
+  <nav><ul><li><a href="/">Home</a></li><li><a href="/blog">Blog</a></li><li><a href="/about">About us</a></li></ul></nav>
+</header>
+<aside class="sidebar"><h2>Popular posts</h2><ul><li><a href="/p/1">Ten tips for faster tokens</a></li></ul></aside>
+<main>
+  <article>
+    <h1>Router mode explained</h1>
+    <p class="byline">By the Example Blog team, 5 December 2026</p>
+    <p>Start <a href="https://tracker.example/click?to=llama-server&amp;uid=12345">llama-server</a> without
+       <code>-m</code> and it lists the models from a preset file. A model is loaded when the first request
+       names it, and it is put to sleep again after a while.</p>
+    <h2>What you need</h2>
+    <ul>
+      <li>A preset file with one section per model</li>
+      <li>Enough memory for the largest model
+      <li>A recent build
+    </ul>
+    <h2>Numbers</h2>
+    <table>
+      <tr><th>Model</th><th>Load time</th></tr>
+      <tr><td>Small</td><td>4 s</td></tr>
+      <tr><td>Large</td><td>21 s</td></tr>
+    </table>
+    <p>Second paragraph with a line<br>break, a non-breaking&nbsp;space and an entity: caf&eacute; &lt;tag&gt;.</p>
+    <pre><code>llama-server --models-preset presets.ini
+    --port 8080</code></pre>
+    <!-- A comment that must never be read. -->
+    <div hidden>Hidden with the hidden attribute.</div>
+    <div style="display:none">Hidden with a style.</div>
+    <span aria-hidden="true">Hidden from readers.</span>
+    <form action="/subscribe"><input name="email"><button>Subscribe to the newsletter</button></form>
+    <p>The last paragraph of the article says where the measurements come from: a desktop PC with one
+       graphics card, three runs each, the middle value taken.</p>
+  </article>
+</main>
+<footer><p>Copyright 2026 Example Blog. All rights reserved.</p></footer>
+<noscript><p>Please switch JavaScript on.</p></noscript>
+</body>
+</html>

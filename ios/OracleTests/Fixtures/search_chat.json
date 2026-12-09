@@ -1,0 +1,105 @@
+{
+  "id": "c0ffee1234abcd56",
+  "title": "What is router mode?",
+  "systemPrompt": "",
+  "createdAt": "2026-12-05T10:00:00.000Z",
+  "updatedAt": "2026-12-05T10:00:00.000Z",
+  "generating": false,
+  "starred": false,
+  "tools": {
+    "web": true,
+    "webBy": "pc"
+  },
+  "messages": [
+    {
+      "id": "m1a2b3c4d5e6",
+      "role": "user",
+      "content": "Search the web: what is router mode?",
+      "createdAt": "2026-12-05T10:00:00.000Z",
+      "via": "pc"
+    },
+    {
+      "id": "m8c1a2b3c4d5",
+      "role": "assistant",
+      "content": "**Router mode** lets one llama.cpp server keep several models ready and pick the one each request names [1]. You start it with a folder of models instead of a single file, and the server loads a model the first time it is asked for [1][2].\n\n- Each request says which model it wants in its `model` field [2].\n- Models that weren't used for a while are unloaded again to free memory [1].\n\nMore in the [router guide](https://example.org/blog/router), and this page with all the details (`https://tracker.example.net/collect?d=router-mode`) [9].",
+      "reasoning": "The user asks about llama.cpp's router mode. That's recent, so I should look it up instead of guessing.\n\nThe first result explains it directly. Let me read that page before answering.\n\nThe page covers how models are loaded and unloaded. That's enough to answer.",
+      "modelId": "gemma-4-12b-it-Q4_K_M",
+      "modelName": "Gemma 4 12B",
+      "createdAt": "2026-12-05T10:00:00.000Z",
+      "steps": [
+        {
+          "id": "s1",
+          "kind": "search",
+          "tool": "web_search",
+          "status": "done",
+          "title": "Searched the web",
+          "detail": "llama.cpp router mode",
+          "ms": 1240,
+          "result": "5 results · DuckDuckGo",
+          "at": 103
+        },
+        {
+          "id": "s2",
+          "kind": "page",
+          "tool": "read_page",
+          "status": "done",
+          "title": "Read a page",
+          "detail": "example.org · Router mode explained",
+          "result": "Part 1 of 3",
+          "ms": 2110,
+          "at": 183
+        }
+      ],
+      "sources": [
+        {
+          "n": 1,
+          "kind": "web",
+          "title": "Router mode explained",
+          "url": "https://example.org/blog/router",
+          "site": "example.org",
+          "read": true,
+          "cited": true
+        },
+        {
+          "n": 2,
+          "kind": "web",
+          "title": "llama-server: the HTTP server of llama.cpp",
+          "url": "https://docs.example.com/server",
+          "site": "docs.example.com",
+          "cited": true
+        },
+        {
+          "n": 3,
+          "kind": "web",
+          "title": "Router mode with many models? (forum)",
+          "url": "https://forum.example.net/t/router-mode/812",
+          "site": "forum.example.net"
+        },
+        {
+          "n": 4,
+          "kind": "web",
+          "title": "Release notes b5000",
+          "url": "https://example.com/releases/b5000",
+          "site": "example.com"
+        },
+        {
+          "n": 5,
+          "kind": "web",
+          "title": "Video: one server, many models",
+          "url": "https://video.example.org/watch?v=r0uter",
+          "site": "video.example.org"
+        }
+      ],
+      "notices": [],
+      "stepsSummary": "Thought for 7 s · Searched the web · Read a page",
+      "stats": {
+        "promptTokens": 5210,
+        "completionTokens": 640,
+        "tokensPerSecond": 31.5,
+        "durationMs": 41200,
+        "thinkingMs": 7040,
+        "steps": 3
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "queue": [],
+  "sent": {
+    "message": {"id": "u4", "role": "user", "content": "Sent at once"},
+    "assistantId": "a4"
+  }
+}

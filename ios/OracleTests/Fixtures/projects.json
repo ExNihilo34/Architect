@@ -1,0 +1,38 @@
+[
+  {
+    "id": "9f2c4e1ab07d4c11",
+    "name": "House renovation",
+    "description": "Offers and notes for the new roof and the attic insulation, so the decision is in one place.",
+    "starred": true,
+    "updatedAt": "2026-12-06T01:46:29.704Z",
+    "files": 3,
+    "chats": 2
+  },
+  {
+    "id": "77aa88bb99cc0011",
+    "name": "Book club",
+    "description": "Notes on what we read, and questions for the next meeting. We meet on the first Thursday of the month, and whoever hosts chooses the next book.",
+    "starred": true,
+    "updatedAt": "2026-11-22T03:46:29.705Z",
+    "files": 1,
+    "chats": 0
+  },
+  {
+    "id": "4b1d0c9e7a2f3e55",
+    "name": "Tax return 2026",
+    "description": "Receipts, bank statements and the forms for this year's return.",
+    "starred": false,
+    "updatedAt": "2026-12-01T03:46:29.704Z",
+    "files": 7,
+    "chats": 1
+  },
+  {
+    "id": "e1d2c3b4a5968778",
+    "name": "Garden plans",
+    "description": "",
+    "starred": false,
+    "updatedAt": "2026-11-27T03:46:29.705Z",
+    "files": 0,
+    "chats": 0
+  }
+]

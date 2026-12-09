@@ -1,0 +1,15 @@
+{
+  "batchcomplete": true,
+  "continue": {"sroffset": 5, "continue": "-||"},
+  "query": {
+    "searchinfo": {"totalhits": 123},
+    "search": [
+      {"ns": 0, "title": "Llama.cpp", "pageid": 1,
+       "snippet": "<span class=\"searchmatch\">llama.cpp</span> is an open source software library that performs inference on large language models &amp; more"},
+      {"ns": 0, "title": "Router (computing)", "pageid": 2,
+       "snippet": "A <span class=\"searchmatch\">router</span> is a computer &quot;networking&quot; device"},
+      {"ns": 0, "title": "C++", "pageid": 3, "snippet": ""},
+      {"ns": 0, "title": "Mode (statistics)/Übersicht?", "pageid": 4, "snippet": "the <span class=\"searchmatch\">mode</span>"}
+    ]
+  }
+}

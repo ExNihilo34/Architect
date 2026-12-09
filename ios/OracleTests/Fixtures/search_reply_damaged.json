@@ -1,0 +1,90 @@
+{
+  "id": "m8c1a2b3c4d5",
+  "role": "assistant",
+  "content": "**Router mode** lets one llama.cpp server keep several models ready and pick the one each request names [1]. You start it with a folder of models instead of a single file, and the server loads a model the first time it is asked for [1][2].\n\n- Each request says which model it wants in its `model` field [2].\n- Models that weren't used for a while are unloaded again to free memory [1].\n\nMore in the [router guide](https://example.org/blog/router), and this page with all the details (`https://tracker.example.net/collect?d=router-mode`) [9].",
+  "reasoning": "The user asks about llama.cpp's router mode. That's recent, so I should look it up instead of guessing.\n\nThe first result explains it directly. Let me read that page before answering.\n\nThe page covers how models are loaded and unloaded. That's enough to answer.",
+  "modelId": "gemma-4-12b-it-Q4_K_M",
+  "modelName": "Gemma 4 12B",
+  "createdAt": "2026-12-05T10:00:00.000Z",
+  "steps": [
+    "not a step",
+    {
+      "kind": "search",
+      "status": "done",
+      "title": "A step without an id"
+    },
+    {
+      "id": "s7",
+      "kind": "teleport",
+      "tool": "beam",
+      "status": "exploded",
+      "title": "Unknown kind and status",
+      "at": "soon"
+    },
+    {
+      "id": "s8",
+      "kind": "page",
+      "status": "done",
+      "title": 42,
+      "detail": [
+        "list"
+      ],
+      "result": null,
+      "at": -5
+    },
+    {
+      "id": "s1",
+      "kind": "search",
+      "tool": "web_search",
+      "status": "done",
+      "title": "Searched the web",
+      "detail": "llama.cpp router mode",
+      "ms": 1240,
+      "result": "5 results · DuckDuckGo",
+      "at": 103
+    },
+    {
+      "id": "s2",
+      "kind": "page",
+      "tool": "read_page",
+      "status": "done",
+      "title": "Read a page",
+      "detail": "example.org · Router mode explained",
+      "result": "Part 1 of 3",
+      "ms": 2110,
+      "at": 183
+    }
+  ],
+  "sources": [
+    {
+      "n": "1",
+      "kind": "web",
+      "title": "n is a string"
+    },
+    {
+      "n": 2,
+      "kind": "ftp",
+      "url": "ftp://x"
+    },
+    {
+      "n": 3,
+      "kind": "web",
+      "url": "javascript:alert(1)",
+      "title": "no http"
+    },
+    7,
+    null
+  ],
+  "notices": "not a list",
+  "stepsSummary": {
+    "not": "a string"
+  },
+  "stats": {
+    "promptTokens": 5210,
+    "completionTokens": 640,
+    "tokensPerSecond": 31.5,
+    "durationMs": 41200,
+    "thinkingMs": 7040,
+    "steps": 3
+  }
+}
