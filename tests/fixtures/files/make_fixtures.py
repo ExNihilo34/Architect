@@ -4,7 +4,7 @@
 
 Not run by the tests: the files it writes are committed. The Office files are made with the
 libraries people's programs use (python-docx, python-pptx, openpyxl) and the AES-protected PDF
-with pypdf and cryptography, none of which Oracle depends on, so run it with a Python that has
+with pypdf and cryptography, none of which Architect depends on, so run it with a Python that has
 them (``pip install python-docx python-pptx openpyxl pypdf cryptography``). Everything else is
 written by hand here.
 """

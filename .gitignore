@@ -13,4 +13,4 @@ ios/DerivedData/
 xcuserdata/
 .DS_Store
 Thumbs.db
-.pytest-oracle-home/
+.pytest-architect-home/

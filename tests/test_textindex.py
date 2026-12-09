@@ -1,4 +1,4 @@
-"""oracle.textindex: passages, search terms and BM25 ranking."""
+"""architect.textindex: passages, search terms and BM25 ranking."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from oracle import textindex
-from oracle.textindex import Index, chunks, parts, places, tokens
+from architect import textindex
+from architect.textindex import Index, chunks, parts, places, tokens
 
 # ---------------------------------------------------------------------------
 # Cutting into passages

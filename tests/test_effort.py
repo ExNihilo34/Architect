@@ -18,8 +18,8 @@ from typing import Any, Optional
 
 import pytest
 
-from oracle import llamasrv
-from oracle.chats import (
+from architect import llamasrv
+from architect.chats import (
     MSG_EFFORT,
     THOUGHT_TOO_LONG,
     THOUGHT_TOO_LONG_AUTO,
@@ -30,7 +30,7 @@ from oracle.chats import (
     ChatStore,
     _clean_chat,
 )
-from oracle.llamasrv import (
+from architect.llamasrv import (
     EFFORT_BUDGET_MESSAGE,
     ModelCaps,
     PresetEntry,
@@ -40,9 +40,9 @@ from oracle.llamasrv import (
     parse_caps,
     write_preset,
 )
-from oracle.schema import UserError
+from architect.schema import UserError
 from tests.fakes import CURRENT_MODEL
-from tests.test_app import local, loaded_in_oracle_and_llama, make_app, reply_of, wait_for, watching  # noqa: F401
+from tests.test_app import local, loaded_in_architect_and_llama, make_app, reply_of, wait_for, watching  # noqa: F401
 from tests.test_gateway import backend, client, clock, devices_path, make_client, web_dir  # noqa: F401
 from tests.test_gateway import local as local_headers
 from tests.test_llamasrv import collector, mock_router, mock_stats, mockllama  # noqa: F401
@@ -376,7 +376,7 @@ async def test_every_step_of_a_tool_run_gets_the_level_and_the_rescue_drops_it()
 
 
 async def test_a_level_is_not_overridden_by_the_tool_budget(monkeypatch: pytest.MonkeyPatch) -> None:
-    from oracle.tools import loop as loop_mod
+    from architect.tools import loop as loop_mod
 
     monkeypatch.setattr(loop_mod, "TOOL_REASONING_BUDGET", 1024)
     fields = effort_fields("low", LEVELS)
@@ -400,7 +400,7 @@ async def test_the_app_offers_the_levels_of_the_loaded_model_and_sends_them(make
     async with watching(app):
         # A budget model: four levels; the budget follows its context size.
         await app.select_model(budget)
-        await loaded_in_oracle_and_llama(ns, budget)
+        await loaded_in_architect_and_llama(ns, budget)
         model = await wait_for(lambda: "thinking" in app.status()["model"] and app.status()["model"], what="caps")
         assert model["thinking"] is True and model["effort"] == ["off", "low", "medium", "high"]
         chat = await app.create_chat()
@@ -418,7 +418,7 @@ async def test_the_app_offers_the_levels_of_the_loaded_model_and_sends_them(make
 
         # Trained levels: the template's own names.
         await app.select_model(levels)
-        await loaded_in_oracle_and_llama(ns, levels)
+        await loaded_in_architect_and_llama(ns, levels)
         await wait_for(lambda: app.status()["model"].get("thinking") is True, what="caps")
         await app.regenerate(chat["id"], effort="high")
         assert (await reply_of(app, chat["id"]))["type"] == "done"
@@ -426,7 +426,7 @@ async def test_the_app_offers_the_levels_of_the_loaded_model_and_sends_them(make
 
         # A model that can't think: the reason is known, nothing is sent.
         await app.select_model(plain)
-        await loaded_in_oracle_and_llama(ns, plain)
+        await loaded_in_architect_and_llama(ns, plain)
         model = await wait_for(lambda: "thinking" in app.status()["model"] and app.status()["model"], what="caps")
         assert model["thinking"] is False and model["effort"] == []
         await app.send_message(chat["id"], "Hello again")
@@ -447,7 +447,7 @@ async def test_a_budget_keeps_a_long_thought_from_eating_the_answer(make_app: An
     app, router = ns.app, ns.router
     async with watching(app):
         await app.select_model(mid)
-        await loaded_in_oracle_and_llama(ns, mid)
+        await loaded_in_architect_and_llama(ns, mid)
         await wait_for(lambda: app.status()["model"].get("thinking") is True, what="caps")
         chat = await app.create_chat()
         await app.send_message(chat["id"], "mock:ponder this", effort="low")

@@ -1,4 +1,4 @@
-"""Tests for oracle.screen: what the model sends, the rules of design 6.4, the questions on the
+"""Tests for architect.screen: what the model sends, the rules of design 6.4, the questions on the
 bar, the run (with tests/fakes_screen.py's FakeScreen instead of a desktop), the gate, the
 pointing test and the screenshots on disk. Nothing here touches a real screen."""
 
@@ -17,9 +17,9 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from oracle import screen
-from oracle.schema import UserError
-from oracle.screen import (
+from architect import screen
+from architect.schema import UserError
+from architect.screen import (
     Action,
     Answering,
     BarView,
@@ -38,8 +38,8 @@ from oracle.screen import (
     to_screen,
     typed_problem,
 )
-from oracle.tools import RunPlan, ToolResult
-from oracle.tools.loop import run_loop
+from architect.tools import RunPlan, ToolResult
+from architect.tools.loop import run_loop
 from tests.fakes_screen import (
     DESKTOP,
     GATE_OK,
@@ -273,9 +273,9 @@ def test_alt_f4_is_refused_only_on_the_desktop():
 
 
 @pytest.mark.parametrize("text", ["f13", "f24", "insert"])
-def test_keys_oracle_cannot_press(text):
+def test_keys_architect_cannot_press(text):
     kind, sentence = key_problem(parse_keys(text))
-    assert kind == "error" and sentence.startswith("Oracle can't press")
+    assert kind == "error" and sentence.startswith("Architect can't press")
 
 
 @pytest.mark.parametrize("text", ["enter", "ctrl+s", "ctrl+c", "ctrl+a", "ctrl+z", "alt+f", "shift+tab", "f5", "f11"])
@@ -296,10 +296,10 @@ def win(exe: str = "notepad", *, title: str = "Untitled - Notepad", cls: str = "
 @pytest.mark.parametrize("exe", sorted(screen.BLOCKED))
 def test_every_blocked_program_is_refused(exe):
     target = win(exe, title="A window")
-    assert classify(target) == ("own" if exe in ("oracle", "llama-server") else "blocked")
+    assert classify(target) == ("own" if exe in ("architect", "llama-server") else "blocked")
     verdict = decide(A("left_click", x=500, y=500), target, target, looked())
     assert verdict.kind == "refuse"
-    assert verdict.rule == ("8" if exe in ("oracle", "llama-server") else "10")
+    assert verdict.rule == ("8" if exe in ("architect", "llama-server") else "10")
     assert screen._masked(target, ())
 
 
@@ -334,7 +334,7 @@ def test_programs_are_matched_exactly_by_their_lower_case_name():
     assert classify(win("cmdlet-helper")) == "ok"  # not "cmd"
     assert classify(win("notcmd")) == "ok"
     # The backend gives the base name in lower case; winscreen._base_name does that.
-    from oracle.winscreen import _base_name
+    from architect.winscreen import _base_name
 
     assert _base_name(r"C:\Windows\System32\CMD.EXE") == "cmd"
     assert _base_name("C:/Program Files/KeePass/KeePass.exe") == "keepass"
@@ -380,11 +380,11 @@ def test_store_apps_resolved_and_not_resolved():
 
 
 @pytest.mark.parametrize("title", [
-    "Oracle", "Chat about cats \u2013 Oracle", "Chat about cats \u2013 Oracle - Microsoft\u200bEdge",
-    "Oracle - Microsoft Edge", "127.0.0.1:8484/#/settings", "localhost:8485 - Google Chrome",
-    "DevTools - localhost:8484/", "http://[::1]:9123/ - Firefox",
+    "Architect", "Chat about cats \u2013 Architect", "Chat about cats \u2013 Architect - Microsoft\u200bEdge",
+    "Architect - Microsoft Edge", "127.0.0.1:8686/#/settings", "localhost:8687 - Google Chrome",
+    "DevTools - localhost:8686/", "http://[::1]:9123/ - Firefox",
 ])
-def test_every_oracle_title_form_is_its_own_window(title):
+def test_every_architect_title_form_is_its_own_window(title):
     target = win("msedge", title=title)
     assert classify(target, ports=(9123,)) == "own"
     verdict = decide(A("left_click", x=5, y=5), target, target, looked(ports=(9123,)))
@@ -393,15 +393,15 @@ def test_every_oracle_title_form_is_its_own_window(title):
 
 
 def test_the_title_format_of_app_js_is_the_rules():
-    """app.js sets the page title; a chat title with the separator is Oracle's own window."""
-    source = (ROOT / "oracle" / "web" / "assets" / "app.js").read_text(encoding="utf-8")
-    line = next(line for line in source.splitlines() if "document.title" in line and "Oracle" in line)
+    """app.js sets the page title; a chat title with the separator is Architect's own window."""
+    source = (ROOT / "architect" / "web" / "assets" / "app.js").read_text(encoding="utf-8")
+    line = next(line for line in source.splitlines() if "document.title" in line and "Architect" in line)
     assert "`${title}" + screen.winsys.OWN_TITLE_SEPARATOR + screen.winsys.OWN_TITLE + "`" in line
     assert f"'{screen.winsys.OWN_TITLE}'" in line
-    assert classify(win("msedge", title="Plans" + screen.winsys.OWN_TITLE_SEPARATOR + "Oracle")) == "own"
+    assert classify(win("msedge", title="Plans" + screen.winsys.OWN_TITLE_SEPARATOR + "Architect")) == "own"
 
 
-def test_oracles_own_process_is_its_own_window_whatever_the_title():
+def test_architects_own_process_is_its_own_window_whatever_the_title():
     assert classify(win("python", own=True, title="Untitled")) == "own"
     assert classify(win("llama-server", title="")) == "own"
 
@@ -443,7 +443,7 @@ def test_rule_1_a_stop_ends_the_run():
 
 
 def test_rule_2_limits_are_the_loops():
-    # The action and round limits and the context guard live in oracle.tools.loop: see
+    # The action and round limits and the context guard live in architect.tools.loop: see
     # test_fifteen_actions_through_the_tool_loop below and tests/test_toolloop.py.
     assert screen.computer_spec().name == "computer"
 
@@ -473,7 +473,7 @@ def test_rule_7_first_look():
 
 
 def test_rule_8_own_window():
-    own = win("msedge", title="Oracle")
+    own = win("msedge", title="Architect")
     assert decide(CLICK, own, NP, looked()) == Verdict("refuse", screen.RULE_OWN, "8")
     # Typing and keys go to the active window.
     assert decide(TYPE, NP, own, looked(shot_foreground=101)).rule == "8"
@@ -487,13 +487,13 @@ def test_rule_9_cannot_be_inspected():
 
 def test_rule_10_blocked():
     keepass = win("keepass", title="Database.kdbx - KeePass")
-    assert decide(CLICK, keepass, NP, looked()) == Verdict("refuse", "Oracle doesn't control this app (KeePass).", "10")
+    assert decide(CLICK, keepass, NP, looked()) == Verdict("refuse", "Architect doesn't control this app (KeePass).", "10")
 
 
 def test_rule_11_refused_keys():
     keys = parse_keys("win+r")
     verdict = decide(A("key", keys=tuple(keys), label="Win+R"), NP, NP, looked())
-    assert verdict == Verdict("refuse", "Oracle doesn't press Win+R.", "11")
+    assert verdict == Verdict("refuse", "Architect doesn't press Win+R.", "11")
     f13 = A("key", keys=(0x7C,), label="F13")
     assert decide(f13, NP, NP, looked()).kind == "error"
     alt_f4 = A("key", keys=(0x12, 0x73), label="Alt+F4")
@@ -506,9 +506,9 @@ def test_rule_12_password_field_pauses():
 
 
 def test_rule_13_typed_text():
-    assert decide(A("type", text="localhost:8484"), NP, NP, looked()) == Verdict("refuse", screen.RULE_TYPED, "13")
+    assert decide(A("type", text="localhost:8686"), NP, NP, looked()) == Verdict("refuse", screen.RULE_TYPED, "13")
     # Typed in two halves since the active window changed.
-    assert decide(A("type", text="host:8484"), NP, NP, looked(typed="local")).rule == "13"
+    assert decide(A("type", text="host:8686"), NP, NP, looked(typed="local")).rule == "13"
     assert decide(A("type", text="Dear Alex"), NP, NP, looked(typed="Hello. ")).kind == "ask"
 
 
@@ -523,15 +523,15 @@ def test_rule_14_focus_changed_or_off_screen():
 def test_rule_15_open_app():
     verdict = decide(A("open_app", text="Notpad"), NP, NP, looked())
     assert verdict.kind == "error" and verdict.rule == "15"
-    assert verdict.text.startswith("There is no program called Notpad that Oracle can open. These can be opened: ")
+    assert verdict.text.startswith("There is no program called Notpad that Architect can open. These can be opened: ")
     assert "Notepad" in verdict.text
     assert decide(A("open_app", text="command prompt"), NP, NP, looked()) == \
-        Verdict("refuse", "Oracle doesn't control this app (Command Prompt).", "15")
+        Verdict("refuse", "Architect doesn't control this app (Command Prompt).", "15")
     assert decide(A("open_app", text="Example Setup"), NP, NP, looked()).kind == "refuse"
     assert decide(A("open_app", text="notepad"), NP, NP, looked()) == Verdict("ask", "", "17")
     assert decide(A("open_app", text="pa"), NP, NP, looked()).kind == "ask"  # the one name it starts
     assert decide(A("open_app", text="Paint"), NP, NP, looked(apps={})).text == \
-        "There is no program called Paint that Oracle can open."
+        "There is no program called Paint that Architect can open."
 
 
 def test_rule_16_going_in_circles():
@@ -604,16 +604,16 @@ NAMES = ("my-pc", "my-pc.tail1234.ts.net", "100.101.102.103")
 
 @pytest.mark.parametrize("text", [
     "javascript:alert(1)", "JavaScript:void(0)", "java script:x", "data:text/html,x", "file:///C:/", "view-source:x",
-    "chrome://settings", "edge://flags", "about:blank", "localhost", "LOCALHOST:8484", "http://127.0.0.1:8484",
-    "127.1", "http://[::1]:8484", "0.0.0.0:8484", "http://2130706433/", "0x7f.1", "http://my-pc:8484",
-    "MY-PC", "my-pc.tail1234.ts.net", "100.101.102.103", "http://100.101.102.103:8484/", "local host",
+    "chrome://settings", "edge://flags", "about:blank", "localhost", "LOCALHOST:8686", "http://127.0.0.1:8686",
+    "127.1", "http://[::1]:8686", "0.0.0.0:8686", "http://2130706433/", "0x7f.1", "http://my-pc:8686",
+    "MY-PC", "my-pc.tail1234.ts.net", "100.101.102.103", "http://100.101.102.103:8686/", "local host",
     "go to https://example.com then localhost",
     # The spellings a browser also reads as this PC (octal, one number, %-escapes, full-width
     # digits, other dots, IPv6 forms):
-    "0177.0.0.1:8484", "http://0177.1/", "017700000001:8484", "http://0x7F000001/", "127%2e0.0.1:8484",
-    "127%252e0.0.1", "１２７.０.０.１:8484", "127。0。0。1:8484", "http://[::ffff:7f00:1]:8484",
-    "http://[::ffff:127.0.0.1]/", "[0:0:0:0:0:0:0:1]:8484", "http://[::]:8484", "http://0x7f.0x0.0x0.0x1/",
-    "http://%6c%6f%63%61%6c%68%6f%73%74:8484", "ｌｏｃａｌｈｏｓｔ", "user@0177.1",
+    "0177.0.0.1:8686", "http://0177.1/", "017700000001:8686", "http://0x7F000001/", "127%2e0.0.1:8686",
+    "127%252e0.0.1", "１２７.０.０.１:8686", "127。0。0。1:8686", "http://[::ffff:7f00:1]:8686",
+    "http://[::ffff:127.0.0.1]/", "[0:0:0:0:0:0:0:1]:8686", "http://[::]:8686", "http://0x7f.0x0.0x0.0x1/",
+    "http://%6c%6f%63%61%6c%68%6f%73%74:8686", "ｌｏｃａｌｈｏｓｔ", "user@0177.1",
 ])
 def test_typed_problem_refuses_every_spelling_of_this_pc(text):
     assert typed_problem(text, NAMES) == screen.RULE_TYPED
@@ -632,7 +632,7 @@ def test_typed_problem_lets_ordinary_text_through(text):
 def test_typed_problem_over_two_calls():
     first = "http://local"
     assert typed_problem(first, NAMES) == ""
-    assert typed_problem(first + "host:8484", NAMES) == screen.RULE_TYPED
+    assert typed_problem(first + "host:8686", NAMES) == screen.RULE_TYPED
     assert typed_problem("javas" + "cript:", NAMES) == screen.RULE_TYPED
     assert typed_problem("127." + "0.0.1", NAMES) == screen.RULE_TYPED
 
@@ -1060,7 +1060,7 @@ async def test_a_mouse_answer_on_the_bar_does_not_pause(tmp_path):
     (_, first, second), _, _ = await run_steps(ctl, calls)
     assert first.acted and second.acted
     assert not [v for v in fake.views if v.phase == "paused"]
-    assert ("set_cursor", (960, 540)) in fake.calls  # the pointer went back where Oracle left it
+    assert ("set_cursor", (960, 540)) in fake.calls  # the pointer went back where Architect left it
     assert fake.typed == "hello there"
 
 
@@ -1130,13 +1130,13 @@ async def test_a_password_box_pauses(tmp_path):
 
 async def test_typing_an_address_in_two_halves_is_refused(tmp_path):
     fake, ctl = setup(tmp_path, ["allow"])
-    calls = [LOOK, {"action": "type", "text": "http://local"}, {"action": "type", "text": "host:8484"}]
+    calls = [LOOK, {"action": "type", "text": "http://local"}, {"action": "type", "text": "host:8686"}]
     (_, typed, refused), _, _ = await run_steps(ctl, calls)
     assert typed.acted
     assert refused.refused and refused.text == screen.REFUSED.format(sentence=screen.RULE_TYPED)
     assert fake.typed == "http://local"
     # The refused step still shows the typed text to the PC only.
-    assert refused.step["typed"] == len("host:8484") and refused.step["public"] == {"detail": "Type (9 characters)"}
+    assert refused.step["typed"] == len("host:8686") and refused.step["public"] == {"detail": "Type (9 characters)"}
 
 
 async def test_the_pc_name_from_the_backend_and_the_controller_is_refused(tmp_path):
@@ -1149,7 +1149,7 @@ async def test_the_pc_name_from_the_backend_and_the_controller_is_refused(tmp_pa
 async def test_a_refused_key_asks_nothing(tmp_path):
     fake, ctl = setup(tmp_path, ["allow"])
     (_, refused), _, _ = await run_steps(ctl, [LOOK, {"action": "key", "text": "win+r"}])
-    assert refused.refused and refused.text == "Refused: Oracle doesn't press Win+R. Do something else, or tell the user."
+    assert refused.refused and refused.text == "Refused: Architect doesn't press Win+R. Do something else, or tell the user."
     assert not [v for v in fake.views if v.phase == "asking"] and not fake.inputs
     assert fake.answers == ["allow"]
 
@@ -1222,7 +1222,7 @@ async def test_a_dead_ui_thread_ends_the_run_before_any_input(tmp_path):
     fake, ctl = setup(tmp_path, ["allow"])
     fake.heartbeat = math.inf
     (ended,), notices, _ = await run_steps(ctl, [LOOK])
-    assert ended.end_run == "Screen control stopped: Oracle's stop key stopped working."
+    assert ended.end_run == "Screen control stopped: Architect's stop key stopped working."
     assert not fake.inputs and "capture" not in fake.names_called()
 
 
@@ -1233,7 +1233,7 @@ async def test_a_ui_thread_that_dies_during_the_question_stops_the_input(tmp_pat
 
     fake, ctl = setup(tmp_path, [dies])
     (_, ended), _, _ = await run_steps(ctl, [LOOK, click_at()])
-    assert ended.end_run == "Screen control stopped: Oracle's stop key stopped working."
+    assert ended.end_run == "Screen control stopped: Architect's stop key stopped working."
     assert not fake.inputs
 
 
@@ -1354,7 +1354,7 @@ async def test_the_tool_works_only_for_its_chat_from_the_pc(tmp_path):
 # -- masking -------------------------------------------------------------------------------
 
 KEEPASS = WindowInfo(hwnd=7, title="Passwords.kdbx - KeePass", exe="keepass", cls="KeePass", rect=(90, 90, 510, 390))
-OWN = WindowInfo(hwnd=8, title="Chat about cats \u2013 Oracle - Microsoft Edge", exe="msedge", cls="Chrome_WidgetWin_1",
+OWN = WindowInfo(hwnd=8, title="Chat about cats \u2013 Architect - Microsoft Edge", exe="msedge", cls="Chrome_WidgetWin_1",
                  rect=(1500, 90, 1900, 510))
 
 
@@ -1373,7 +1373,7 @@ async def test_blocked_and_own_windows_are_black_in_every_copy(tmp_path):
     run_dir = next((tmp_path / "screens" / ctx.chat_id).iterdir())
     saved = Image.open(run_dir / "001.jpg").convert("RGB")
     assert dark(saved, 200, 160) and dark(saved, 1130, 200)
-    assert "A black box in the screenshot hides KeePass. Oracle doesn't show or control it." in look.text
+    assert "A black box in the screenshot hides KeePass. Architect doesn't show or control it." in look.text
     assert "A black box in the screenshot hides Edge." in look.text
     assert look.summary == "KeePass was hidden from the screenshot. Edge was hidden from the screenshot."
     assert look.step["shot"] == f"{run_dir.name}/1"
@@ -1694,7 +1694,7 @@ async def test_check_pc_passes_and_is_stored_with_the_display(tmp_path):
     (lambda f: setattr(f, "self_test_result", [screen.PROBLEM_TYPING, screen.PROBLEM_BAR]),
      "Screen control can't work on this PC yet: typing didn't arrive."),
     (lambda f: setattr(f, "problem_text", screen.WHY_ADMIN),
-     "Screen control can't work on this PC yet: Oracle was started as administrator."),
+     "Screen control can't work on this PC yet: Architect was started as administrator."),
     (lambda f: setattr(f, "self_test", lambda: 1 / 0),
      "Screen control can't work on this PC yet: the stop key couldn't be set up."),
 ])
@@ -1947,9 +1947,9 @@ def test_describe(tmp_path, args, running, done):
 
 
 def test_make_backend(monkeypatch):
-    assert isinstance(screen.make_backend({"ORACLE_TEST_SCREEN": "fake"}), screen.TestScreen)
+    assert isinstance(screen.make_backend({"ARCHITECT_TEST_SCREEN": "fake"}), screen.TestScreen)
     monkeypatch.setattr(screen.sys, "frozen", True, raising=False)
-    got = screen.make_backend({"ORACLE_TEST_SCREEN": "fake"})
+    got = screen.make_backend({"ARCHITECT_TEST_SCREEN": "fake"})
     assert not isinstance(got, screen.TestScreen)
     monkeypatch.setattr(screen.sys, "platform", "linux")
     assert screen.make_backend({}) is None
@@ -2059,4 +2059,4 @@ def test_ci_runs_the_probe_on_windows_and_only_reports_it():
     step = windows[windows.index("- name: Screen control probe"):]
     step = step[:step.index("\n      - ", 1)]
     assert "run: python tools/screen_probe.py" in step and "continue-on-error: true" in step
-    assert windows.index("Screen control probe") < windows.index("pyinstaller packaging/oracle.spec")
+    assert windows.index("Screen control probe") < windows.index("pyinstaller packaging/architect.spec")

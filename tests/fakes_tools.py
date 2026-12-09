@@ -1,7 +1,7 @@
 """Stand-ins for the tools, for tests that must not touch the network or a model.
 
-* ``FakeSearch`` and ``FakePages`` take the place of ``oracle.websearch.Search`` and
-  ``oracle.tools.web.PageReader`` (same methods, canned answers, every call recorded).
+* ``FakeSearch`` and ``FakePages`` take the place of ``architect.websearch.Search`` and
+  ``architect.tools.web.PageReader`` (same methods, canned answers, every call recorded).
 * ``ScriptedCompleter`` takes the place of the chat engine's completer: it answers with the
   results it was given, one per call, and records what it was asked.
 * ``FakeTool`` is a ``Tool`` with canned results.
@@ -26,10 +26,10 @@ import aiohttp
 from aiohttp import web
 from aiohttp.abc import AbstractResolver
 
-from oracle import netguard
-from oracle.tools import Source, ToolContext, ToolResult, ToolSpec
-from oracle.tools.web import PageError, PageText
-from oracle.websearch import Hit, SearchOutcome, SearchUnavailable
+from architect import netguard
+from architect.tools import Source, ToolContext, ToolResult, ToolSpec
+from architect.tools.web import PageError, PageText
+from architect.websearch import Hit, SearchOutcome, SearchUnavailable
 
 # ---------------------------------------------------------------------------
 # The network
@@ -78,7 +78,7 @@ class _Mixed(AbstractResolver):
         pass
 
 
-def local_session(port: int, *names: str, user_agent: str = "OracleLocalAI/test",
+def local_session(port: int, *names: str, user_agent: str = "ArchitectLocalAI/test",
                   extra: dict[str, Sequence[Any]] | None = None,
                   guarded: dict[str, Sequence[Any]] | None = None) -> aiohttp.ClientSession:
     """A session from ``netguard.make_session`` in which ``names`` (default ``public.example``)
@@ -138,7 +138,7 @@ class LocalSite:
         except asyncio.TimeoutError:
             pass
 
-    def session(self, *names: str, user_agent: str = "OracleLocalAI/test",
+    def session(self, *names: str, user_agent: str = "ArchitectLocalAI/test",
                 extra: dict[str, Sequence[Any]] | None = None,
                 guarded: dict[str, Sequence[Any]] | None = None) -> aiohttp.ClientSession:
         """A guarded session (``local_session``) that is closed with the site."""

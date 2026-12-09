@@ -1,4 +1,4 @@
-"""oracle.artifacts: finding artifacts in a reply's text and keeping them with their versions."""
+"""architect.artifacts: finding artifacts in a reply's text and keeping them with their versions."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from oracle import artifacts
-from oracle.artifacts import ArtifactStore, Found, parse
-from oracle.schema import NotFound, UserError
+from architect import artifacts
+from architect.artifacts import ArtifactStore, Found, parse
+from architect.schema import NotFound, UserError
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "artifact_cases.json").read_text(encoding="utf-8"))
 CHAT = "c0ffee0123456789"

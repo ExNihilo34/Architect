@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""mockllama: a fake llama.cpp ``llama-server`` in router mode, for Oracle's tests and UI work.
+"""mockllama: a fake llama.cpp ``llama-server`` in router mode, for Architect's tests and UI work.
 
 Usage::
 
     python tools/mockllama.py --models-preset presets.ini --port 18080 --api-key-file key.txt [...]
 
 Unknown flags are accepted and ignored, like a newer llama-server would accept flags this mock
-does not know. ``--version``, ``--list-devices`` and ``--help`` print what Oracle's engine module
+does not know. ``--version``, ``--list-devices`` and ``--help`` print what Architect's engine module
 parses. The behaviour mirrors llama-server b12939 started without a model (router mode):
 
 * Auth: ``Authorization: Bearer <key>`` (or ``X-Api-Key``) on every route except ``/health``,
@@ -116,7 +116,7 @@ Test hooks (mock only):
   ``mockllama-cache.json`` there, so a restarted mock lists them again (unfinished ones as
   "incomplete", like llama.cpp after a restart).
 * ``MOCKLLAMA_STRICT=1``: refuse command-line flags and preset keys this mock doesn't know (llama.cpp
-  b12939 knows them all, but this catches typos and flags Oracle should not rely on): the process
+  b12939 knows them all, but this catches typos and flags Architect should not rely on): the process
   exits with code 1 like llama-server given a bad argument or a bad preset file.
 * Prompt keywords: ``mock:long`` (long reply), ``mock:error`` (error event mid-stream),
   ``mock:drop`` (the stream ends without ``[DONE]``).
@@ -174,7 +174,7 @@ MSG_OUTPUT_MISMATCH = "The model produced output that does not match the expecte
 MSG_NOT_LOADED = "model is not loaded"
 
 # Chat template texts, as GET /props reports them. They are short imitations that keep what
-# Oracle reads from a template: the control tags, and where the tool list stands.
+# Architect reads from a template: the control tags, and where the tool list stands.
 TEMPLATE_GEMMA = """{{- bos_token -}}
 {%- if tools or messages[0]['role'] in ['system', 'developer'] -%}
     {{- '<|turn>system\n' -}}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mockwhisper: a fake whisper.cpp ``whisper-server``, for Oracle's tests and UI work.
+"""mockwhisper: a fake whisper.cpp ``whisper-server``, for Architect's tests and UI work.
 
 Usage::
 
@@ -12,7 +12,7 @@ Unknown flags are accepted and ignored. Like whisper-server it answers ``GET /he
 
 How it "hears": every loud stretch of audio (a burst of a sine tone, separated by quiet) is one
 word, and the tone's pitch says which: 300 Hz + 25 Hz × n is the word ``wN`` (``tone_word``). So a
-test can "say" ``w0 w1 w2 ...`` with ``tools/mockwhisper.py``'s ``speech()`` and check that Oracle
+test can "say" ``w0 w1 w2 ...`` with ``tools/mockwhisper.py``'s ``speech()`` and check that Architect
 wrote down every word exactly once, in order, however the audio was cut. Pure silence gives the
 classic invented "Thank you." (so a test can see it is never sent or kept).
 

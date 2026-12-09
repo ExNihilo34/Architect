@@ -1,4 +1,4 @@
-"""Tests for oracle.winsys. Windows paths run against fake winreg/ctypes objects;
+"""Tests for architect.winsys. Windows paths run against fake winreg/ctypes objects;
 the non-Windows fallbacks run for real."""
 
 from __future__ import annotations
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from oracle import procutil, winsys
-from oracle.config import ENV_HOME
-from oracle.schema import UserError
+from architect import procutil, winsys
+from architect.config import ENV_HOME
+from architect.schema import UserError
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -160,14 +160,14 @@ def fresh_instances(monkeypatch):
 # Start at login
 # ---------------------------------------------------------------------------
 
-CMD = r'"C:\Users\Alex\AppData\Local\Programs\Oracle\Oracle.exe" --autostart'
+CMD = r'"C:\Users\Alex\AppData\Local\Programs\Architect\Architect.exe" --autostart'
 
 
 def test_enable_writes_the_run_value(fake_reg):
     winsys.set_start_at_login(True, CMD)
     assert ("CreateKeyEx", FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, 0, FakeWinreg.KEY_SET_VALUE) in fake_reg.calls
-    assert ("SetValueEx", FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Oracle", 0, FakeWinreg.REG_SZ, CMD) in fake_reg.calls
-    assert fake_reg.values[(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY.lower(), "Oracle")] == (CMD, FakeWinreg.REG_SZ)
+    assert ("SetValueEx", FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Architect", 0, FakeWinreg.REG_SZ, CMD) in fake_reg.calls
+    assert fake_reg.values[(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY.lower(), "Architect")] == (CMD, FakeWinreg.REG_SZ)
     assert winsys.start_at_login_enabled() is True
     assert fake_reg.closed >= 2  # keys are closed again
 
@@ -175,7 +175,7 @@ def test_enable_writes_the_run_value(fake_reg):
 def test_disable_deletes_the_run_value(fake_reg):
     winsys.set_start_at_login(True, CMD)
     winsys.set_start_at_login(False, "")
-    assert ("DeleteValue", FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Oracle") in fake_reg.calls
+    assert ("DeleteValue", FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Architect") in fake_reg.calls
     assert winsys.start_at_login_enabled() is False
     winsys.set_start_at_login(False, "")  # already off: no error
 
@@ -187,17 +187,17 @@ def test_disable_when_key_missing_is_fine(fake_reg):
 
 def test_task_manager_disabled_switch_is_respected_and_cleared(fake_reg):
     hk = FakeWinreg.HKEY_CURRENT_USER
-    fake_reg.put(hk, RUN_KEY, "Oracle", CMD, FakeWinreg.REG_SZ)
-    fake_reg.put(hk, APPROVED_KEY, "Oracle", b"\x03" + b"\x00" * 11, FakeWinreg.REG_BINARY)
+    fake_reg.put(hk, RUN_KEY, "Architect", CMD, FakeWinreg.REG_SZ)
+    fake_reg.put(hk, APPROVED_KEY, "Architect", b"\x03" + b"\x00" * 11, FakeWinreg.REG_BINARY)
     assert winsys.start_at_login_enabled() is False
     winsys.set_start_at_login(True, CMD)
-    assert ("DeleteValue", hk, APPROVED_KEY, "Oracle") in fake_reg.calls
+    assert ("DeleteValue", hk, APPROVED_KEY, "Architect") in fake_reg.calls
     assert winsys.start_at_login_enabled() is True
 
 
 def test_task_manager_enabled_switch_is_left_alone(fake_reg):
     hk = FakeWinreg.HKEY_CURRENT_USER
-    fake_reg.put(hk, APPROVED_KEY, "Oracle", b"\x02" + b"\x00" * 11, FakeWinreg.REG_BINARY)
+    fake_reg.put(hk, APPROVED_KEY, "Architect", b"\x02" + b"\x00" * 11, FakeWinreg.REG_BINARY)
     winsys.set_start_at_login(True, CMD)
     assert not any(c[0] == "DeleteValue" for c in fake_reg.calls)
     assert winsys.start_at_login_enabled() is True
@@ -206,7 +206,7 @@ def test_task_manager_enabled_switch_is_left_alone(fake_reg):
 @pytest.mark.parametrize("value,kind", [(1, FakeWinreg.REG_DWORD), ("", FakeWinreg.REG_SZ),
                                         ("   ", FakeWinreg.REG_SZ), (b"x", FakeWinreg.REG_BINARY)])
 def test_odd_run_values_count_as_off(fake_reg, value, kind):
-    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Oracle", value, kind)
+    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Architect", value, kind)
     assert winsys.start_at_login_enabled() is False
 
 
@@ -216,7 +216,7 @@ def test_registry_errors_become_plain_english(fake_reg):
         winsys.set_start_at_login(True, CMD)
     assert "start with Windows" in ei.value.message
     fake_reg.fail_writes = None
-    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Oracle", CMD, FakeWinreg.REG_SZ)
+    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Architect", CMD, FakeWinreg.REG_SZ)
     fake_reg.fail_writes = PermissionError(5, "Access is denied")
     with pytest.raises(UserError):
         winsys.set_start_at_login(False, "")
@@ -229,17 +229,17 @@ def test_bad_commands_are_rejected_before_touching_the_registry(fake_reg, bad):
     assert not fake_reg.calls
 
 
-PORTABLE = r'"C:\Users\Alex\Downloads\Oracle-v1.0.0-portable\Oracle.exe" --autostart'
+PORTABLE = r'"C:\Users\Alex\Downloads\Architect-v1.0.0-portable\Architect.exe" --autostart'
 
 
 def test_refresh_repoints_a_run_value_left_by_another_copy(fake_reg):
     # The portable zip ran once (and registered itself), then the same version was installed:
-    # the Run value must follow the installed Oracle.exe, or Oracle won't start once the
+    # the Run value must follow the installed Architect.exe, or Architect won't start once the
     # Downloads folder is deleted while the setting still shows as on.
     hk = FakeWinreg.HKEY_CURRENT_USER
-    fake_reg.put(hk, RUN_KEY, "Oracle", PORTABLE, FakeWinreg.REG_SZ)
+    fake_reg.put(hk, RUN_KEY, "Architect", PORTABLE, FakeWinreg.REG_SZ)
     assert winsys.refresh_start_at_login(CMD) is True
-    assert fake_reg.values[(hk, RUN_KEY.lower(), "Oracle")] == (CMD, FakeWinreg.REG_SZ)
+    assert fake_reg.values[(hk, RUN_KEY.lower(), "Architect")] == (CMD, FakeWinreg.REG_SZ)
     fake_reg.calls.clear()
     assert winsys.refresh_start_at_login(CMD.upper().replace('"', "")) is True  # same program: no write
     assert not any(c[0] == "SetValueEx" for c in fake_reg.calls)
@@ -248,15 +248,15 @@ def test_refresh_repoints_a_run_value_left_by_another_copy(fake_reg):
 def test_refresh_leaves_start_at_login_off(fake_reg):
     hk = FakeWinreg.HKEY_CURRENT_USER
     assert winsys.refresh_start_at_login(CMD) is False  # not registered
-    fake_reg.put(hk, RUN_KEY, "Oracle", PORTABLE, FakeWinreg.REG_SZ)
-    fake_reg.put(hk, APPROVED_KEY, "Oracle", b"\x03" + b"\x00" * 11, FakeWinreg.REG_BINARY)
+    fake_reg.put(hk, RUN_KEY, "Architect", PORTABLE, FakeWinreg.REG_SZ)
+    fake_reg.put(hk, APPROVED_KEY, "Architect", b"\x03" + b"\x00" * 11, FakeWinreg.REG_BINARY)
     assert winsys.refresh_start_at_login(CMD) is False  # switched off in Task Manager: respected
-    assert fake_reg.values[(hk, RUN_KEY.lower(), "Oracle")] == (PORTABLE, FakeWinreg.REG_SZ)
+    assert fake_reg.values[(hk, RUN_KEY.lower(), "Architect")] == (PORTABLE, FakeWinreg.REG_SZ)
     assert not any(c[0] in ("SetValueEx", "DeleteValue") for c in fake_reg.calls)
 
 
 def test_refresh_survives_registry_errors(fake_reg):
-    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Oracle", PORTABLE, FakeWinreg.REG_SZ)
+    fake_reg.put(FakeWinreg.HKEY_CURRENT_USER, RUN_KEY, "Architect", PORTABLE, FakeWinreg.REG_SZ)
     fake_reg.fail_writes = PermissionError(5, "Access is denied")
     assert winsys.refresh_start_at_login(CMD) is True
 
@@ -270,10 +270,10 @@ def test_refresh_elsewhere_and_bad_commands(not_windows):
 @pytest.mark.parametrize("a,b,same", [
     (CMD, CMD, True),
     (CMD, CMD.lower(), True),
-    (CMD, r"C:\Users\Alex\AppData\Local\Programs\Oracle\Oracle.exe   --autostart", True),
-    (CMD, r'"C:\Users\Alex\AppData\Local\Programs\Oracle\.\Oracle.exe" --autostart', True),
+    (CMD, r"C:\Users\Alex\AppData\Local\Programs\Architect\Architect.exe   --autostart", True),
+    (CMD, r'"C:\Users\Alex\AppData\Local\Programs\Architect\.\Architect.exe" --autostart', True),
     (CMD, PORTABLE, False),
-    (CMD, r'"C:\Users\Alex\AppData\Local\Programs\Oracle\Oracle.exe"', False),
+    (CMD, r'"C:\Users\Alex\AppData\Local\Programs\Architect\Architect.exe"', False),
     (CMD, '""', False),
 ])
 def test_same_command(a, b, same):
@@ -292,7 +292,7 @@ def test_start_at_login_is_a_noop_elsewhere(not_windows):
 
 
 def test_app_command_frozen(monkeypatch):
-    exe = r"C:\Users\Alex\AppData\Local\Programs\Oracle\Oracle.exe"
+    exe = r"C:\Users\Alex\AppData\Local\Programs\Architect\Architect.exe"
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", exe)
     assert winsys.is_frozen() is True
@@ -307,14 +307,14 @@ def test_app_command_from_source_prefers_pythonw(monkeypatch, tmp_path):
     python.write_text("")
     monkeypatch.setattr(sys, "executable", str(python))
     assert winsys.is_frozen() is False
-    assert winsys.app_command() == f'"{python}" -m oracle --autostart'
+    assert winsys.app_command() == f'"{python}" -m architect --autostart'
     (python.parent / "pythonw.exe").write_text("")
-    assert winsys.app_command() == f'"{python.parent / "pythonw.exe"}" -m oracle --autostart'
-    assert winsys.app_command(False) == f'"{python.parent / "pythonw.exe"}" -m oracle'
+    assert winsys.app_command() == f'"{python.parent / "pythonw.exe"}" -m architect --autostart'
+    assert winsys.app_command(False) == f'"{python.parent / "pythonw.exe"}" -m architect'
 
 
 def test_quote_handles_awkward_paths():
-    assert winsys._quote(r"C:\Program Files\Oracle\Oracle.exe") == r'"C:\Program Files\Oracle\Oracle.exe"'
+    assert winsys._quote(r"C:\Program Files\Architect\Architect.exe") == r'"C:\Program Files\Architect\Architect.exe"'
     assert winsys._quote("C:\\odd dir\\") == subprocess.list2cmdline(["C:\\odd dir\\"])
     assert winsys._quote('a"b') == subprocess.list2cmdline(['a"b'])
 
@@ -348,7 +348,7 @@ def browser(monkeypatch):
     return opened
 
 
-URL = "http://127.0.0.1:8484/"
+URL = "http://127.0.0.1:8686/"
 
 
 def test_open_ui_uses_an_edge_app_window(monkeypatch, browser):
@@ -362,7 +362,7 @@ def test_open_ui_uses_an_edge_app_window(monkeypatch, browser):
     assert args == [edge, f"--app={URL}?w=app#/settings", "--new-window"]
     assert not any(a.startswith("--user-data-dir") for a in args)  # default profile
     assert kwargs["creationflags"] & procutil.CREATE_NO_WINDOW
-    # Edge may become the user's own browser process: it doesn't get Oracle's error mode.
+    # Edge may become the user's own browser process: it doesn't get Architect's error mode.
     assert kwargs["creationflags"] & procutil.CREATE_DEFAULT_ERROR_MODE == 0x04000000
     assert "startupinfo" not in kwargs  # SW_HIDE would hide Edge's window
     assert kwargs["stdin"] == subprocess.DEVNULL
@@ -466,8 +466,8 @@ def test_single_instance_windows_first(monkeypatch, fresh_instances):
     monkeypatch.setattr(winsys, "_kernel32", k32)
     monkeypatch.setattr(winsys, "_get_last_error", lambda: k32.last_error)
     assert winsys.single_instance() is True
-    assert k32.created == [(None, False, "Local\\OracleLocalAI")]
-    assert fresh_instances["OracleLocalAI"] == 0x1234 and not k32.closed
+    assert k32.created == [(None, False, "Local\\ArchitectLocalAI")]
+    assert fresh_instances["ArchitectLocalAI"] == 0x1234 and not k32.closed
     assert winsys.single_instance() is True  # already ours: no second mutex
     assert len(k32.created) == 1
 
@@ -477,12 +477,12 @@ def test_single_instance_windows_second(monkeypatch, fresh_instances):
     monkeypatch.setattr(winsys, "IS_WINDOWS", True)
     monkeypatch.setattr(winsys, "_kernel32", k32)
     monkeypatch.setattr(winsys, "_get_last_error", lambda: k32.last_error)
-    assert winsys.single_instance("OracleLocalAI-0123456789") is False
-    assert k32.created[0][2] == "Local\\OracleLocalAI-0123456789"
+    assert winsys.single_instance("ArchitectLocalAI-0123456789") is False
+    assert k32.created[0][2] == "Local\\ArchitectLocalAI-0123456789"
     assert k32.closed == [0x99] and not fresh_instances
 
 
-def test_single_instance_windows_failure_lets_oracle_start(monkeypatch, fresh_instances):
+def test_single_instance_windows_failure_lets_architect_start(monkeypatch, fresh_instances):
     k32 = FakeKernel32(handle=0, last_error=5)
     monkeypatch.setattr(winsys, "IS_WINDOWS", True)
     monkeypatch.setattr(winsys, "_kernel32", k32)
@@ -495,7 +495,7 @@ def _probe(home: Path, name: str) -> str:
     code = textwrap.dedent(f"""
         import sys
         sys.path.insert(0, {str(ROOT)!r})
-        from oracle import winsys
+        from architect import winsys
         print(winsys.single_instance({name!r}))
     """)
     env = dict(os.environ, **{ENV_HOME: str(home)})
@@ -509,14 +509,14 @@ def test_single_instance_lock_file_for_real(monkeypatch, tmp_path, fresh_instanc
     monkeypatch.setattr(winsys, "IS_WINDOWS", False)
     home = tmp_path / "home"
     monkeypatch.setenv(ENV_HOME, str(home))
-    assert winsys.single_instance("OracleTest") is True
-    lock = home / "OracleTest.lock"
+    assert winsys.single_instance("ArchitectTest") is True
+    lock = home / "ArchitectTest.lock"
     assert lock.exists() and lock.read_text().strip() == str(os.getpid())
-    assert winsys.single_instance("OracleTest") is True  # same process, already held
-    assert _probe(home, "OracleTest") == "False"  # a second Oracle
+    assert winsys.single_instance("ArchitectTest") is True  # same process, already held
+    assert _probe(home, "ArchitectTest") == "False"  # a second Architect
     assert _probe(home, "OtherName") == "True"
-    os.close(fresh_instances.pop("OracleTest"))  # we exit...
-    assert _probe(home, "OracleTest") == "True"  # ...and the next one may start
+    os.close(fresh_instances.pop("ArchitectTest"))  # we exit...
+    assert _probe(home, "ArchitectTest") == "True"  # ...and the next one may start
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="lock-file fallback is for Linux/macOS")
@@ -525,7 +525,7 @@ def test_single_instance_lock_problems_fail_open(monkeypatch, tmp_path, fresh_in
     blocker = tmp_path / "not-a-dir"
     blocker.write_text("")
     monkeypatch.setenv(ENV_HOME, str(blocker))  # data dir can't be created
-    assert winsys.single_instance("OracleTest") is True
+    assert winsys.single_instance("ArchitectTest") is True
 
 
 # ---------------------------------------------------------------------------
@@ -537,27 +537,27 @@ def test_show_error_uses_a_message_box_on_windows(monkeypatch):
     u32 = FakeUser32()
     monkeypatch.setattr(winsys, "IS_WINDOWS", True)
     monkeypatch.setattr(winsys, "_user32", u32)
-    winsys.show_error("Oracle", "Port 8484 is in use.\x00")
+    winsys.show_error("Architect", "Port 8686 is in use.\x00")
     (hwnd, text, caption, flags), = u32.boxes
-    assert hwnd is None and text == "Port 8484 is in use." and caption == "Oracle"
+    assert hwnd is None and text == "Port 8686 is in use." and caption == "Architect"
     assert flags & winsys.MB_ICONERROR
 
 
 def test_show_error_falls_back_to_stderr(monkeypatch, capsys):
     monkeypatch.setattr(winsys, "IS_WINDOWS", True)
     monkeypatch.setattr(winsys, "_user32", FakeUser32(fail=True))
-    winsys.show_error("Oracle", "Something broke")
-    assert "Oracle: Something broke" in capsys.readouterr().err
+    winsys.show_error("Architect", "Something broke")
+    assert "Architect: Something broke" in capsys.readouterr().err
 
 
 def test_show_error_elsewhere_prints(not_windows, capsys):
-    winsys.show_error("Oracle", "Something broke")
-    assert capsys.readouterr().err == "Oracle: Something broke\n"
+    winsys.show_error("Architect", "Something broke")
+    assert capsys.readouterr().err == "Architect: Something broke\n"
 
 
 def test_show_error_without_stderr(not_windows, monkeypatch):
     monkeypatch.setattr(sys, "stderr", None)  # pythonw.exe has no console
-    winsys.show_error("Oracle", "nobody sees this")
+    winsys.show_error("Architect", "nobody sees this")
 
 
 def test_show_info_uses_an_information_box_on_windows(monkeypatch):
@@ -586,7 +586,7 @@ def test_show_info_falls_back_to_stderr(monkeypatch, capsys):
 
 
 # ---------------------------------------------------------------------------
-# Asking a running Oracle to quit, error boxes, keeping the PC awake
+# Asking a running Architect to quit, error boxes, keeping the PC awake
 # ---------------------------------------------------------------------------
 
 
@@ -679,50 +679,50 @@ def _wait_until(condition, seconds: float = 5.0) -> bool:
     return True
 
 
-def test_a_quit_request_reaches_the_running_oracle_and_waits_until_it_has_gone(fake_system, fresh_instances):
-    fake_system.mutexes.add("Local\\OracleLocalAI")  # the running Oracle's single-instance mutex
+def test_a_quit_request_reaches_the_running_architect_and_waits_until_it_has_gone(fake_system, fresh_instances):
+    fake_system.mutexes.add("Local\\ArchitectLocalAI")  # the running Architect's single-instance mutex
     asked: list[str] = []
 
-    def quit_oracle():  # what "Quit Oracle" does; the mutex goes when the process has ended
+    def quit_architect():  # what "Quit Architect" does; the mutex goes when the process has ended
         asked.append(threading.current_thread().name)
         time.sleep(0.2)
-        fake_system.mutexes.discard("Local\\OracleLocalAI")
+        fake_system.mutexes.discard("Local\\ArchitectLocalAI")
 
-    assert winsys.on_quit_request("OracleLocalAI", quit_oracle) is True
-    assert list(fake_system.events) == ["Local\\OracleLocalAI-quit"]
-    assert "OracleLocalAI-quit" in fresh_instances  # the event stays open for the life of the process
+    assert winsys.on_quit_request("ArchitectLocalAI", quit_architect) is True
+    assert list(fake_system.events) == ["Local\\ArchitectLocalAI-quit"]
+    assert "ArchitectLocalAI-quit" in fresh_instances  # the event stays open for the life of the process
     time.sleep(0.05)
     assert asked == [] and winsys.instance_running() is True
     started = time.monotonic()
-    assert winsys.request_quit("OracleLocalAI", timeout=5) is True  # from another process: Oracle.exe --quit
-    assert asked == ["oracle-quit-request"]  # on a thread of its own, never the caller's
+    assert winsys.request_quit("ArchitectLocalAI", timeout=5) is True  # from another process: Architect.exe --quit
+    assert asked == ["architect-quit-request"]  # on a thread of its own, never the caller's
     assert 0.15 < time.monotonic() - started < 3  # waited until it had gone, no longer
     assert winsys.instance_running() is False
-    assert not fake_system.handles.keys() - {fresh_instances["OracleLocalAI-quit"]}  # no handle left open
+    assert not fake_system.handles.keys() - {fresh_instances["ArchitectLocalAI-quit"]}  # no handle left open
 
 
-def test_request_quit_gives_up_when_oracle_does_not_go(fake_system):
-    fake_system.mutexes.add("Local\\OracleLocalAI")
+def test_request_quit_gives_up_when_architect_does_not_go(fake_system):
+    fake_system.mutexes.add("Local\\ArchitectLocalAI")
     asked = threading.Event()
-    winsys.on_quit_request("OracleLocalAI", asked.set)
+    winsys.on_quit_request("ArchitectLocalAI", asked.set)
     started = time.monotonic()
     assert winsys.request_quit(timeout=0.3) is False
     assert asked.wait(5) and 0.25 < time.monotonic() - started < 3
 
 
-def test_request_quit_without_a_running_oracle_or_a_listening_one(fake_system):
+def test_request_quit_without_a_running_architect_or_a_listening_one(fake_system):
     assert winsys.request_quit(timeout=5) is True  # nothing runs: nothing to wait for
-    # Oracle 1.0.0 holds the mutex but doesn't listen: it can't be asked, and that is said at once.
-    fake_system.mutexes.add("Local\\OracleLocalAI")
+    # Architect 1.0.0 holds the mutex but doesn't listen: it can't be asked, and that is said at once.
+    fake_system.mutexes.add("Local\\ArchitectLocalAI")
     started = time.monotonic()
     assert winsys.request_quit(timeout=5) is False
     assert time.monotonic() - started < 1
-    # Each Oracle (data folder) has its own name.
-    assert winsys.request_quit("OracleLocalAI-0123456789", timeout=5) is True
+    # Each Architect (data folder) has its own name.
+    assert winsys.request_quit("ArchitectLocalAI-0123456789", timeout=5) is True
 
 
 def test_a_failing_quit_callback_is_logged_not_raised(fake_system, caplog):
-    winsys.on_quit_request("OracleLocalAI", lambda: 1 / 0)
+    winsys.on_quit_request("ArchitectLocalAI", lambda: 1 / 0)
     winsys.request_quit(timeout=0.1)
     assert _wait_until(lambda: "could not act on a request to quit" in caplog.text)
 
@@ -737,7 +737,7 @@ def test_quit_requests_reject_bad_names(fake_system, bad):
 
 
 def test_quit_requests_do_nothing_elsewhere(not_windows):
-    assert winsys.on_quit_request("OracleLocalAI", lambda: pytest.fail("called")) is False
+    assert winsys.on_quit_request("ArchitectLocalAI", lambda: pytest.fail("called")) is False
     assert winsys.instance_running() is False
     assert winsys.request_quit(timeout=5) is False
 
@@ -745,21 +745,21 @@ def test_quit_requests_do_nothing_elsewhere(not_windows):
 def test_quit_request_survives_api_errors(monkeypatch, fresh_instances):
     monkeypatch.setattr(winsys, "IS_WINDOWS", True)
     monkeypatch.setattr(winsys, "_kernel32", object())  # every call raises AttributeError
-    assert winsys.on_quit_request("OracleLocalAI", lambda: None) is False
+    assert winsys.on_quit_request("ArchitectLocalAI", lambda: None) is False
     assert winsys.instance_running() is False
     assert winsys.request_quit(timeout=0.1) is True  # nothing can be seen running
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the real Windows API")
 def test_quit_request_for_real_on_windows(fresh_instances):
-    name = f"OracleTest-{uuid.uuid4().hex[:12]}"
+    name = f"ArchitectTest-{uuid.uuid4().hex[:12]}"
     assert winsys.instance_running(name) is False
     assert winsys.request_quit(name, timeout=1) is True  # none running
     assert winsys.single_instance(name) is True
     assert winsys.instance_running(name) is True
     asked = threading.Event()
     assert winsys.on_quit_request(name, asked.set) is True
-    # This process is the "running Oracle" and doesn't end: the request arrives, the wait times out.
+    # This process is the "running Architect" and doesn't end: the request arrives, the wait times out.
     assert winsys.request_quit(name, timeout=0.5) is False
     assert asked.wait(5)
 
@@ -794,11 +794,11 @@ def test_quiet_error_boxes_for_real_on_windows():
 
 def test_keep_awake_holds_one_power_request_while_on(fake_system, caplog):
     caplog.set_level("INFO")
-    awake = winsys.KeepAwake("Oracle is answering")
+    awake = winsys.KeepAwake("Architect is answering")
     assert awake.active is False and not fake_system.power  # nothing is asked of Windows until needed
     assert awake.set(True) is True and awake.active is True
     (handle,) = [h for h, obj in fake_system.handles.items() if obj == "power"]
-    assert fake_system.reasons == [(0, 0x1, "Oracle is answering")]  # shown by `powercfg /requests`
+    assert fake_system.reasons == [(0, 0x1, "Architect is answering")]  # shown by `powercfg /requests`
     assert fake_system.power == [("set", handle, 1)]  # PowerRequestSystemRequired: the screen may turn off
     assert awake.set(True) is True and len(fake_system.power) == 1  # already on: nothing to do
     assert awake.set(False) is False and awake.active is False
@@ -840,7 +840,7 @@ def test_keep_awake_survives_api_errors_and_does_nothing_elsewhere(monkeypatch, 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the real Windows API")
 def test_keep_awake_for_real_on_windows():
-    awake = winsys.KeepAwake("Oracle test")
+    awake = winsys.KeepAwake("Architect test")
     try:
         assert awake.set(True) is awake.active  # a server or VM may refuse: it must not raise
         assert awake.set(False) is False
@@ -916,12 +916,12 @@ def test_taskbar_is_dark_elsewhere(not_windows):
 
 
 @pytest.mark.parametrize("url, want", [
-    ("http://127.0.0.1:8484/", "http://127.0.0.1:8484/?w=app"),
-    ("http://127.0.0.1:8484", "http://127.0.0.1:8484/?w=app"),
-    ("http://127.0.0.1:8484/#/chat/abc", "http://127.0.0.1:8484/?w=app#/chat/abc"),
-    ("http://127.0.0.1:8484/?x=1#/settings", "http://127.0.0.1:8484/?x=1&w=app#/settings"),
-    ("http://127.0.0.1:8484/?w=other&x=1", "http://127.0.0.1:8484/?x=1&w=app"),
-    ("http://127.0.0.1:8484/?w=app", "http://127.0.0.1:8484/?w=app"),
+    ("http://127.0.0.1:8686/", "http://127.0.0.1:8686/?w=app"),
+    ("http://127.0.0.1:8686", "http://127.0.0.1:8686/?w=app"),
+    ("http://127.0.0.1:8686/#/chat/abc", "http://127.0.0.1:8686/?w=app#/chat/abc"),
+    ("http://127.0.0.1:8686/?x=1#/settings", "http://127.0.0.1:8686/?x=1&w=app#/settings"),
+    ("http://127.0.0.1:8686/?w=other&x=1", "http://127.0.0.1:8686/?x=1&w=app"),
+    ("http://127.0.0.1:8686/?w=app", "http://127.0.0.1:8686/?w=app"),
 ])
 def test_app_window_url_marks_the_query_before_the_route(url, want):
     assert winsys.app_window_url(url) == want
@@ -967,37 +967,37 @@ def box(monkeypatch):
 
 def test_ask_yes_no_is_true_only_for_yes(box):
     fake = box(answer=winsys.IDYES)
-    assert winsys.ask_yes_no("Oracle", "Allow this?") is True
+    assert winsys.ask_yes_no("Architect", "Allow this?") is True
     (hwnd, text, caption, flags, lang, ms), = fake.calls
-    assert (hwnd, text, caption, lang, ms) == (None, "Allow this?", "Oracle", 0, 60_000)
+    assert (hwnd, text, caption, lang, ms) == (None, "Allow this?", "Architect", 0, 60_000)
     # Yes/No, No is the default button, on top of everything.
     assert flags & winsys.MB_YESNO and flags & winsys.MB_DEFBUTTON2 and flags & winsys.MB_TOPMOST
     for answer in (7, 0, winsys.MB_TIMEDOUT):  # IDNO, a failed box, the time ran out
         box(answer=answer)
-        assert winsys.ask_yes_no("Oracle", "Allow this?") is False
+        assert winsys.ask_yes_no("Architect", "Allow this?") is False
 
 
 def test_ask_yes_no_times_out_as_no_and_clamps_the_time(box):
     fake = box(answer=winsys.MB_TIMEDOUT)
-    assert winsys.ask_yes_no("Oracle", "Allow?", timeout=0.01) is False
-    assert winsys.ask_yes_no("Oracle", "Allow?", timeout=10**9) is False
+    assert winsys.ask_yes_no("Architect", "Allow?", timeout=0.01) is False
+    assert winsys.ask_yes_no("Architect", "Allow?", timeout=10**9) is False
     assert [c[5] for c in fake.calls] == [1000, 24 * 3600 * 1000]
 
 
 def test_ask_yes_no_strips_nul_characters(box):
     fake = box()
-    winsys.ask_yes_no("Ora\x00cle", "A\x00B")
-    assert fake.calls[0][1:3] == ("AB", "Oracle")
+    winsys.ask_yes_no("Archi\x00tect", "A\x00B")
+    assert fake.calls[0][1:3] == ("AB", "Architect")
 
 
 def test_ask_yes_no_errors_are_a_no(box, caplog):
     box(fail=OSError("no desktop"))
-    assert winsys.ask_yes_no("Oracle", "Allow?") is False
+    assert winsys.ask_yes_no("Architect", "Allow?") is False
     assert not winsys.question_open()
 
 
 def test_ask_yes_no_elsewhere_is_a_no(not_windows):
-    assert winsys.ask_yes_no("Oracle", "Allow?") is False
+    assert winsys.ask_yes_no("Architect", "Allow?") is False
     assert not winsys.question_open()
 
 
@@ -1005,13 +1005,13 @@ def test_ask_yes_no_one_at_a_time(box):
     release = threading.Event()
     fake = box(wait=release)
     answers: list[bool] = []
-    first = threading.Thread(target=lambda: answers.append(winsys.ask_yes_no("Oracle", "First?")))
+    first = threading.Thread(target=lambda: answers.append(winsys.ask_yes_no("Architect", "First?")))
     first.start()
     assert fake.entered.wait(5)
     try:
         assert winsys.question_open()
         with pytest.raises(winsys.QuestionOpen) as info:
-            winsys.ask_yes_no("Oracle", "Second?")
+            winsys.ask_yes_no("Architect", "Second?")
         assert info.value.status == 409
         assert str(info.value) == winsys.MSG_QUESTION_OPEN
     finally:
@@ -1020,7 +1020,7 @@ def test_ask_yes_no_one_at_a_time(box):
     assert answers == [True]
     assert len(fake.calls) == 1  # the second question was never shown
     assert not winsys.question_open()
-    assert winsys.ask_yes_no("Oracle", "Third?") is True  # free again
+    assert winsys.ask_yes_no("Architect", "Third?") is True  # free again
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
@@ -1030,13 +1030,13 @@ def test_message_box_timeout_has_its_prototype_on_windows():
 
 
 # ---------------------------------------------------------------------------
-# Oracle's own window titles (rule 8 of screen control)
+# Architect's own window titles (rule 8 of screen control)
 # ---------------------------------------------------------------------------
 
 
 def test_the_title_format_matches_app_js():
-    """app.js sets "{title} – Oracle" or "Oracle": the rule's constants must say the same."""
-    source = (ROOT / "oracle" / "web" / "assets" / "app.js").read_text(encoding="utf-8")
+    """app.js sets "{title} – Architect" or "Architect": the rule's constants must say the same."""
+    source = (ROOT / "architect" / "web" / "assets" / "app.js").read_text(encoding="utf-8")
     import re
 
     m = re.search(r"document\.title\s*=\s*title\s*\?\s*`\$\{title\}(.*?)`\s*:\s*'(.*?)'", source)
@@ -1049,20 +1049,20 @@ def test_the_title_format_matches_app_js():
 
 
 @pytest.mark.parametrize("title", [
-    "Oracle", "oracle", "  Oracle  ", "Oracle - Microsoft Edge", "Oracle - Microsoft\u200bEdge",
-    "Chat about cats \u2013 Oracle", "Chat about cats \u2013 Oracle - Microsoft Edge",
-    "Chat about cats - Oracle", "Chat about cats \u2014 Oracle - Personal - Google Chrome",
-    "Chat about cats \u2013 Oracle | Firefox",
-    "127.0.0.1:8484/#/settings - Microsoft Edge", "localhost:8485", "http://[::1]:8484/",
-    "LOCALHOST:8484 and more", "DevTools - 127.0.0.1:8484/", "devtools",
+    "Architect", "architect", "  Architect  ", "Architect - Microsoft Edge", "Architect - Microsoft\u200bEdge",
+    "Chat about cats \u2013 Architect", "Chat about cats \u2013 Architect - Microsoft Edge",
+    "Chat about cats - Architect", "Chat about cats \u2014 Architect - Personal - Google Chrome",
+    "Chat about cats \u2013 Architect | Firefox",
+    "127.0.0.1:8686/#/settings - Microsoft Edge", "localhost:8687", "http://[::1]:8686/",
+    "LOCALHOST:8686 and more", "DevTools - 127.0.0.1:8686/", "devtools",
 ])
 def test_own_titles(title):
     assert winsys.is_own_title(title)
 
 
 @pytest.mark.parametrize("title", [
-    "", "Untitled - Notepad", "Oracles of Delphi - Wikipedia", "Oracle Database - Microsoft Edge",
-    "localhost:84841", "127.0.0.1:9000", "Settings", "My Oracle notes.txt - Notepad",
+    "", "Untitled - Notepad", "Architects of Delphi - Wikipedia", "Architect Database - Microsoft Edge",
+    "localhost:86861", "127.0.0.1:9000", "Settings", "My Architect notes.txt - Notepad",
 ])
 def test_not_own_titles(title):
     assert not winsys.is_own_title(title)
@@ -1071,7 +1071,7 @@ def test_not_own_titles(title):
 def test_own_titles_take_extra_ports():
     assert not winsys.is_own_title("127.0.0.1:9000")
     assert winsys.is_own_title("127.0.0.1:9000", ports=[9000])
-    assert winsys.is_own_title("localhost:8484", ports=[9000])  # the fixed ones always count
+    assert winsys.is_own_title("localhost:8686", ports=[9000])  # the fixed ones always count
     assert not winsys.is_own_title("127.0.0.1:9000", ports=[True, -1, 70000, "9000"])  # junk is ignored
     assert not winsys.is_own_title(None)  # type: ignore[arg-type]
 

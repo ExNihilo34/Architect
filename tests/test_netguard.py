@@ -1,8 +1,8 @@
-"""Tests for oracle.netguard: which addresses Oracle's tools may open.
+"""Tests for architect.netguard: which addresses Architect's tools may open.
 
-The gateway trusts a request from a program of the same Windows user on this PC, and Oracle's
+The gateway trusts a request from a program of the same Windows user on this PC, and Architect's
 page reader is such a program: so these rules are what keeps a web page from sending the model
-to Oracle's own API, the home network or Tailscale. These tests must never be skipped."""
+to Architect's own API, the home network or Tailscale. These tests must never be skipped."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from yarl import URL
 
-from oracle import netguard
-from oracle.netguard import BlockedAddress, check_url, is_public_address
+from architect import netguard
+from architect.netguard import BlockedAddress, check_url, is_public_address
 
 PUBLIC = [
     "1.1.1.1", "8.8.8.8", "93.184.216.34", "151.101.1.69", "100.63.255.255", "100.128.0.0", "172.15.255.255",
@@ -90,7 +90,7 @@ ALLOWED_URLS = [
     ("http://[2606:4700:4700::1111]/x", "http://[2606:4700:4700::1111]/x"),
     ("https://1.example.com/", "https://1.example.com/"),
     ("https://example.com/a%20b?x=%26y", "https://example.com/a%20b?x=%26y"),
-    ("http://example.com:/x:8484", "http://example.com/x:8484"),  # an empty port is the default one
+    ("http://example.com:/x:8686", "http://example.com/x:8686"),  # an empty port is the default one
     ("https://localhost.example.com/", "https://localhost.example.com/"),
     ("https://internal.example.com/", "https://internal.example.com/"),
     ("https://example.local.com/", "https://example.local.com/"),
@@ -98,8 +98,8 @@ ALLOWED_URLS = [
 ]
 BLOCKED_URLS = [
     # this PC, by every name
-    "http://127.0.0.1/", "http://127.0.0.1:8484/api/chats", "http://localhost/", "http://localhost:8484/api/status",
-    "http://LOCALHOST/", "http://localhost./", "http://a.localhost/", "http://[::1]/", "http://[::1]:8484/",
+    "http://127.0.0.1/", "http://127.0.0.1:8686/api/chats", "http://localhost/", "http://localhost:8686/api/status",
+    "http://LOCALHOST/", "http://localhost./", "http://a.localhost/", "http://[::1]/", "http://[::1]:8686/",
     "http://0.0.0.0/", "http://0/", "http://[::]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:7f00:1]/",
     "http://[64:ff9b::7f00:1]/", "http://127.0.0.1.nip.io.localhost/",
     # numbers in disguise (a browser, curl or Windows would read them as 127.0.0.1)
@@ -112,10 +112,10 @@ BLOCKED_URLS = [
     "https://pc.tail1234.ts.net/", "https://my-pc.tail1234.ts.net:443/api/chats", "http://x.TS.NET/",
     "http://my-pc/", "http://nas/", "http://router/", "http://my-pc.local/", "http://printer.lan/",
     "http://nas.home.arpa/", "http://db.internal/", "http://server.INTERNAL./", "http://intranet/",
-    # ports other than the two web ports (Oracle's own are 8484 and 8485)
-    "http://example.com:8484/", "https://example.com:8443/", "http://example.com:8080/", "http://example.com:22/",
+    # ports other than the two web ports (Architect's own are 8686 and 8687)
+    "http://example.com:8686/", "https://example.com:8443/", "http://example.com:8080/", "http://example.com:22/",
     "http://example.com:0/", "http://example.com:65536/", "http://example.com:abc/",
-    "http://93.184.216.34:8484/", "http://example.com:-80/",
+    "http://93.184.216.34:8686/", "http://example.com:-80/",
     # a user name or password in the address
     "http://user@example.com/", "http://user:pw@example.com/", "http://@example.com/", "http://:@example.com/",
     "http://example.com@127.0.0.1/", "http://127.0.0.1@example.com/", "http://example.com%40127.0.0.1/",
@@ -167,7 +167,7 @@ def test_the_sentences_say_what_was_wrong() -> None:
 
     assert why("ftp://example.com/") == "only http and https addresses are opened"
     assert why("http://user:pw@example.com/") == "addresses with a user name or password are not opened"
-    assert why("http://example.com:8484/") == "only the standard web ports are opened"
+    assert why("http://example.com:8686/") == "only the standard web ports are opened"
     assert why("http://127.0.0.1/") == "127.0.0.1 is not a public internet address"
     assert why("http://my-pc/") == "my-pc is not a public internet name"
     assert why("http://pc.tail1234.ts.net/") == "pc.tail1234.ts.net is not a public internet name"
@@ -178,7 +178,7 @@ def test_the_sentences_say_what_was_wrong() -> None:
 def test_the_page_reader_names_itself() -> None:
     """Part of the honest User-Agent of every request the tools send; the gateway refuses a
     request that carries it (tests/test_gateway.py)."""
-    assert netguard.FETCH_UA_MARK == "OracleLocalAI/"
+    assert netguard.FETCH_UA_MARK == "ArchitectLocalAI/"
     assert netguard.ALLOWED_PORTS == (80, 443)
     for name in ("FETCH_UA_MARK", "BlockedAddress", "check_url", "is_public_address"):
         assert name in netguard.__all__
@@ -193,7 +193,7 @@ def test_the_address_rules_need_nothing_but_yarl() -> None:
             top |= {alias.name.split(".")[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             top.add((node.module or "").split(".")[0])
-    assert "oracle" not in top
+    assert "architect" not in top
 
 
 # ---------------------------------------------------------------------------
@@ -211,13 +211,13 @@ import aiohttp  # noqa: E402
 from aiohttp import web  # noqa: E402
 from aiohttp.abc import AbstractResolver  # noqa: E402
 
-from oracle.netguard import (  # noqa: E402
+from architect.netguard import (  # noqa: E402
     Fetched, ForeignRedirect, PrivateAddress, PublicOnlyResolver, TooManyRedirects, fetch, fetch_plain,
     make_plain_session, make_session,
 )
 from tests.fakes_tools import FakeResolver, local_session  # noqa: E402
 
-HONEST = "Mozilla/5.0 (compatible; OracleLocalAI/2.0; +https://example.com/oracle)"
+HONEST = "Mozilla/5.0 (compatible; ArchitectLocalAI/2.0; +https://example.com/architect)"
 
 
 class Site:
@@ -391,7 +391,7 @@ async def test_the_refusals_keep_their_kinds() -> None:
         check_url("http://192.168.1.1/")
     with pytest.raises(PrivateAddress):
         check_url("http://my-pc.local/")
-    for not_private in ("ftp://example.com/", "http://example.com:8484/", "http://user@example.com/"):
+    for not_private in ("ftp://example.com/", "http://example.com:8686/", "http://user@example.com/"):
         with pytest.raises(BlockedAddress) as refused:
             check_url(not_private)
         assert not isinstance(refused.value, PrivateAddress)
@@ -463,10 +463,10 @@ async def test_no_marker_header_is_sent_and_the_name_is_honest(site: Site) -> No
         await fetch(session, "http://public.example/form", method="POST", data={"q": "weather"})
     get, post = site.headers
     assert set(get) == {"Host", "User-Agent", "Accept", "Accept-Encoding", "Accept-Language"}
-    assert get["User-Agent"] == HONEST and "OracleLocalAI/" in get["User-Agent"]
+    assert get["User-Agent"] == HONEST and "ArchitectLocalAI/" in get["User-Agent"]
     assert set(post) - set(get) == {"Content-Type", "Content-Length"}
     for sent in site.headers:
-        assert not any(name.lower().startswith("x-") or "oracle" in name.lower() for name in sent)
+        assert not any(name.lower().startswith("x-") or "architect" in name.lower() for name in sent)
         assert "Cookie" not in sent and "Referer" not in sent and "Authorization" not in sent
 
 

@@ -19,11 +19,11 @@ from typing import Optional
 
 import pytest
 
-from oracle import main as m
-from oracle import winsys
-from oracle.config import ENV_HOME, ConfigStore, Paths
-from oracle.gateway import Gateway
-from oracle.schema import UserError
+from architect import main as m
+from architect import winsys
+from architect.config import ENV_HOME, ConfigStore, Paths
+from architect.gateway import Gateway
+from architect.schema import UserError
 from tests.fakes import FakeBackend
 
 
@@ -37,17 +37,17 @@ def test_parse_args_defaults_and_flags():
 
 
 def test_instance_name_default_vs_custom_home(tmp_path, monkeypatch):
-    assert m._instance_name(Paths.at(tmp_path)) == "OracleLocalAI"
+    assert m._instance_name(Paths.at(tmp_path)) == "ArchitectLocalAI"
     name_a = m._instance_name(Paths.at(tmp_path / "a"), custom_home=True)
     name_b = m._instance_name(Paths.at(tmp_path / "b"), custom_home=True)
-    assert name_a.startswith("OracleLocalAI-") and name_a != name_b
+    assert name_a.startswith("ArchitectLocalAI-") and name_a != name_b
     # --home pointing at the standard folder is the normal install: the installer must find it.
-    assert m._instance_name(Paths.standard(), custom_home=True) == "OracleLocalAI"
+    assert m._instance_name(Paths.standard(), custom_home=True) == "ArchitectLocalAI"
 
 
-def test_oracle_database_home_is_not_used_as_data_folder(tmp_path, monkeypatch):
-    """Oracle Database / Instant Client set ORACLE_HOME to their own program folder."""
-    from oracle import config
+def test_architect_database_home_is_not_used_as_data_folder(tmp_path, monkeypatch):
+    """Architect Database / Instant Client set ARCHITECT_HOME to their own program folder."""
+    from architect import config
 
     db_home = tmp_path / "dbhome_1"
     (db_home / "bin").mkdir(parents=True)
@@ -56,14 +56,14 @@ def test_oracle_database_home_is_not_used_as_data_folder(tmp_path, monkeypatch):
     monkeypatch.setenv(config.LEGACY_ENV_HOME, str(db_home))
     assert config.custom_home() == ""
     assert Paths.default().data_dir == Paths.standard().data_dir
-    # A data folder made by an older Oracle through ORACLE_HOME still works...
+    # A data folder made by an older Architect through ARCHITECT_HOME still works...
     ours = tmp_path / "ours"
     (ours / "chats").mkdir(parents=True)
     (ours / "config.json").write_text(json.dumps({"settings": {}}), encoding="utf-8")
-    (ours / "OracleLocalAI.lock").write_text("1", encoding="utf-8")
+    (ours / "ArchitectLocalAI.lock").write_text("1", encoding="utf-8")
     monkeypatch.setenv(config.LEGACY_ENV_HOME, str(ours))
     assert config.custom_home() == str(ours)
-    # ...but a foreign config.json is not Oracle's.
+    # ...but a foreign config.json is not Architect's.
     (ours / "config.json").write_text("[1, 2]", encoding="utf-8")
     assert config.custom_home() == ""
     # The new variable always wins.
@@ -73,7 +73,7 @@ def test_oracle_database_home_is_not_used_as_data_folder(tmp_path, monkeypatch):
 
 def test_local_url_reads_config_without_store(tmp_path):
     p = Paths.at(tmp_path)
-    assert m._local_url(p) == ("http://127.0.0.1:8484/", True)
+    assert m._local_url(p) == ("http://127.0.0.1:8686/", True)
     p.config.write_text(json.dumps({"port": 9001, "settings": {"openAs": "browser"}}), encoding="utf-8")
     assert m._local_url(p) == ("http://127.0.0.1:9001/", False)
     assert m._local_url(p, 9002)[0] == "http://127.0.0.1:9002/"
@@ -84,7 +84,7 @@ def test_first_launch_setup_waits_while_the_config_cant_be_read(tmp_path, monkey
     Windows" must not be registered from the stand-in defaults (on) when the user turned it off."""
     from pathlib import Path
 
-    from oracle.config import ConfigStore
+    from architect.config import ConfigStore
 
     p = Paths.at(tmp_path)
     p.ensure()
@@ -102,7 +102,7 @@ def test_first_launch_setup_waits_while_the_config_cant_be_read(tmp_path, monkey
     monkeypatch.setattr(ConfigStore, "READ_RETRY_SECONDS", 0.0)
     registered: list[bool] = []
     monkeypatch.setattr(winsys, "is_frozen", lambda: True)
-    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Oracle.exe --autostart")
+    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Architect.exe --autostart")
     monkeypatch.setattr(winsys, "set_start_at_login", lambda enabled, command: registered.append(enabled))
     monkeypatch.setattr(m.sys, "platform", "win32")
     m._first_launch_setup(p)
@@ -124,7 +124,7 @@ class _Ring:
 def test_ring_handler_buffers_until_attached():
     h = m._RingHandler()
     h.setFormatter(logging.Formatter("%(message)s"))
-    logger = logging.getLogger("oracle.test.ring")
+    logger = logging.getLogger("architect.test.ring")
     logger.addHandler(h)
     logger.setLevel(logging.INFO)
     try:
@@ -144,10 +144,10 @@ def test_setup_logging_writes_file(tmp_path):
     old = list(root.handlers), root.level
     try:
         m.setup_logging(p, verbose=False)
-        logging.getLogger("oracle.test").info("hello file")
+        logging.getLogger("architect.test").info("hello file")
         for h in root.handlers:
             h.flush()
-        assert "hello file" in (p.logs_dir / "oracle.log").read_text(encoding="utf-8")
+        assert "hello file" in (p.logs_dir / "architect.log").read_text(encoding="utf-8")
     finally:
         for h in list(root.handlers):
             root.removeHandler(h)
@@ -168,7 +168,7 @@ def _iso(ts: float) -> str:
 def test_pair_code_message_uses_the_real_expiry():
     now = 1_800_000_000.0
     text = m.pair_code_message({"code": "ABCD-EFGH", "expiresAt": _iso(now + 600)}, now)
-    assert text == ("Enter this code in the Oracle app on your iPhone, or on the sign-in page:\n\n"
+    assert text == ("Enter this code in the Architect app on your iPhone, or on the sign-in page:\n\n"
                     "ABCD-EFGH\n\nThe code works for 10 minutes.")
     assert m.pair_code_message({"code": "X", "expiresAt": _iso(now + 290)}, now).endswith("works for 5 minutes.")
     assert m.pair_code_message({"code": "X", "expiresAt": _iso(now + 20)}, now).endswith("works for 1 minute.")
@@ -185,7 +185,7 @@ def test_pair_code_message_with_server_address():
 
 
 class _LoopThread:
-    """An event loop running in its own thread, like Oracle's."""
+    """An event loop running in its own thread, like Architect's."""
 
     def __init__(self) -> None:
         self.loop = asyncio.new_event_loop()
@@ -199,14 +199,14 @@ class _LoopThread:
 
 
 class _FakeApp:
-    """What Runner.pair uses of oracle.app.App, with a real Gateway."""
+    """What Runner.pair uses of architect.app.App, with a real Gateway."""
 
     def __init__(self, loop, gateway, settings, remote=None):
         self.loop = loop
         self.gateway = gateway
         self._settings = settings
         self.remote = remote or {"mode": "off", "state": "off", "url": ""}
-        self.config = types.SimpleNamespace(get=lambda: {"settings": dict(self._settings), "port": 8484})
+        self.config = types.SimpleNamespace(get=lambda: {"settings": dict(self._settings), "port": 8686})
         self.status_threads: list[str] = []
 
     def status(self):
@@ -218,7 +218,7 @@ class _FakeApp:
 def pair_env(tmp_path, monkeypatch):
     lt = _LoopThread()
     backend = FakeBackend(settings={"requireLoginOnPC": True})
-    gw = Gateway(backend, port=8484, classic_port=8485, devices_path=tmp_path / "devices.json",
+    gw = Gateway(backend, port=8686, classic_port=8687, devices_path=tmp_path / "devices.json",
                  web_dir=tmp_path, version="1.0.0")
     made_on: list[str] = []
     real_new = gw.new_pair_code
@@ -243,7 +243,7 @@ def pair_env(tmp_path, monkeypatch):
 def test_pair_opens_the_settings_page_normally(pair_env):
     pair_env.app._settings["requireLoginOnPC"] = False
     pair_env.runner.pair()
-    assert pair_env.shown == [("open", "http://127.0.0.1:8484/#/settings/iphone", True)]
+    assert pair_env.shown == [("open", "http://127.0.0.1:8686/#/settings/iphone", True)]
     assert pair_env.made_on == []
 
 
@@ -255,7 +255,7 @@ def test_pair_with_login_required_shows_a_code_made_on_the_loop(pair_env, caplog
     assert kind == "info" and title == "Connect a device"
     assert pair_env.made_on == ["test-loop"] and pair_env.app.status_threads == ["test-loop"]
     code = text.split("\n")[2]
-    assert text.startswith("Enter this code in the Oracle app on your iPhone, or on the sign-in page:\n\n")
+    assert text.startswith("Enter this code in the Architect app on your iPhone, or on the sign-in page:\n\n")
     assert text.endswith("\n\nThe code works for 10 minutes.") and "Server address" not in text
     assert time.time() - started < 5
     # It is a real, live code of this gateway...
@@ -282,17 +282,17 @@ def test_pair_code_names_the_remote_address_when_remote_access_is_on(pair_env):
 
 def test_pair_shows_plain_errors(pair_env, monkeypatch):
     def refuse(urls):
-        raise UserError("Oracle couldn't open its list of paired devices. Restart Oracle and try again.", 503)
+        raise UserError("Architect couldn't open its list of paired devices. Restart Architect and try again.", 503)
 
     monkeypatch.setattr(pair_env.gateway, "new_pair_code", refuse)
     pair_env.runner.pair()
-    assert pair_env.shown == [("error", "Oracle",
-                               "Oracle couldn't open its list of paired devices. Restart Oracle and try again.")]
+    assert pair_env.shown == [("error", "Architect",
+                               "Architect couldn't open its list of paired devices. Restart Architect and try again.")]
     pair_env.shown.clear()
 
     monkeypatch.setattr(pair_env.gateway, "new_pair_code", lambda urls: 1 / 0)
     pair_env.runner.pair()
-    assert pair_env.shown == [("error", "Oracle", m.MSG_PAIR_FAILED)]
+    assert pair_env.shown == [("error", "Architect", m.MSG_PAIR_FAILED)]
 
 
 def _run_coroutine_threadsafe_before_3_12(coro, loop):
@@ -325,7 +325,7 @@ def test_pair_gives_up_when_the_loop_does_not_answer(pair_env, monkeypatch, old_
     pair_env.runner.pair()
     gate.set()
     assert time.monotonic() - started < 3
-    assert pair_env.shown == [("error", "Oracle", m.MSG_PAIR_FAILED)]
+    assert pair_env.shown == [("error", "Architect", m.MSG_PAIR_FAILED)]
     time.sleep(0.1)
     assert pair_env.made_on == []  # cancelled: no stray code once the loop is free
 
@@ -333,13 +333,13 @@ def test_pair_gives_up_when_the_loop_does_not_answer(pair_env, monkeypatch, old_
 def test_pair_without_a_running_loop(pair_env, recwarn):
     pair_env.app.loop = None
     pair_env.runner.pair()
-    assert pair_env.shown == [("error", "Oracle", m.MSG_PAIR_FAILED)]
+    assert pair_env.shown == [("error", "Architect", m.MSG_PAIR_FAILED)]
     pair_env.shown.clear()
     closed = asyncio.new_event_loop()
     closed.close()
-    pair_env.app.loop = closed  # Oracle is quitting
+    pair_env.app.loop = closed  # Architect is quitting
     pair_env.runner.pair()
-    assert pair_env.shown == [("error", "Oracle", m.MSG_PAIR_FAILED)]
+    assert pair_env.shown == [("error", "Architect", m.MSG_PAIR_FAILED)]
     assert not [w for w in recwarn if "never awaited" in str(w.message)]
     pair_env.shown.clear()
     pair_env.runner.app = None  # not started yet: nothing to do
@@ -370,7 +370,7 @@ def test_one_pairing_box_at_a_time(pair_env, monkeypatch):
 
 
 def test_make_tray_wires_pairing_and_the_light_icon(monkeypatch):
-    from oracle import tray as tray_mod
+    from architect import tray as tray_mod
 
     made: dict = {}
 
@@ -413,7 +413,7 @@ def _free_port() -> int:
 
 
 class _FakeTray:
-    """Like oracle.tray.Tray with pystray: run() blocks the main thread until stop().
+    """Like architect.tray.Tray with pystray: run() blocks the main thread until stop().
     ``script(tray)`` plays the owner: it runs on a thread of its own, like pystray's."""
 
     script = None
@@ -454,7 +454,7 @@ class _FakeTray:
 
 
 class _StartApp:
-    """Stands in for oracle.app.App inside main(): starts at once, keeps the real settings
+    """Stands in for architect.app.App inside main(): starts at once, keeps the real settings
     file, and records what it is asked to do and on which thread."""
 
     start_error: Optional[BaseException] = None
@@ -528,9 +528,9 @@ class _FakeKeepAwake:
 
 @pytest.fixture
 def start_env(tmp_path, monkeypatch):
-    """Everything main() touches outside Oracle's own code: the data folder, the log set-up,
+    """Everything main() touches outside Architect's own code: the data folder, the log set-up,
     winsys (single instance, windows, message boxes, power) and the tray icon."""
-    from oracle import tray as tray_mod
+    from architect import tray as tray_mod
 
     home = tmp_path / "home"
     monkeypatch.setenv(ENV_HOME, str(home))
@@ -540,11 +540,11 @@ def start_env(tmp_path, monkeypatch):
         home=home, paths=Paths.at(home), first=True, instances=[], opened=[], errors=[], quiet=[],
         quit_listeners=[], quit_requests=[], quit_result=True, trays=[], runners=[], apps=[], failures=[])
 
-    def single_instance(name="OracleLocalAI"):
+    def single_instance(name="ArchitectLocalAI"):
         env.instances.append(name)
         return env.first
 
-    def request_quit(name="OracleLocalAI", timeout=0.0):
+    def request_quit(name="ArchitectLocalAI", timeout=0.0):
         env.quit_requests.append(name)
         return env.quit_result
 
@@ -586,9 +586,9 @@ def start_env(tmp_path, monkeypatch):
     env.Tray, env.App = Tray, App
 
     def fake_app():
-        import oracle.app
+        import architect.app
 
-        monkeypatch.setattr(oracle.app, "App", App)
+        monkeypatch.setattr(architect.app, "App", App)
 
     def settings(**values):
         env.paths.ensure()
@@ -597,17 +597,17 @@ def start_env(tmp_path, monkeypatch):
     def log_text():
         for h in logging.getLogger().handlers:
             h.flush()
-        return (env.paths.logs_dir / "oracle.log").read_text(encoding="utf-8")
+        return (env.paths.logs_dir / "architect.log").read_text(encoding="utf-8")
 
     def app_ready(tray=None):
-        """Wait (as the owner would) until Oracle has started; returns the app."""
+        """Wait (as the owner would) until Architect has started; returns the app."""
         assert _wait_until(lambda: env.runners and env.runners[0].ready.is_set())
         assert env.runners[0].error is None, env.runners[0].error
         return env.runners[0].app
 
     def in_background(action):
         """Run ``action`` beside main() (which blocks the test). Whatever goes wrong there is
-        reported when the test ends, and Oracle is told to quit so that main() returns."""
+        reported when the test ends, and Architect is told to quit so that main() returns."""
         def run():
             try:
                 action()
@@ -641,9 +641,9 @@ def _quit_when_ready(env):
     return script
 
 
-def test_quit_oracle_from_the_tray_ends_cleanly_with_the_real_app(start_env):
-    """"Quit Oracle" used to end in "RuntimeError: Event loop is closed", which the windowed
-    Oracle.exe showed as a crash window: main() asked the app to quit again after its event
+def test_quit_architect_from_the_tray_ends_cleanly_with_the_real_app(start_env):
+    """"Quit Architect" used to end in "RuntimeError: Event loop is closed", which the windowed
+    Architect.exe showed as a crash window: main() asked the app to quit again after its event
     loop had closed."""
     env = start_env
     port = _free_port()
@@ -656,7 +656,7 @@ def test_quit_oracle_from_the_tray_ends_cleanly_with_the_real_app(start_env):
     assert runner.app.loop.is_closed()
     runner.quit()  # once more, as late as can be: still nothing to report
     text = env.log_text()
-    assert f"listening on http://127.0.0.1:{port}" in text and "Oracle is shutting down" in text
+    assert f"listening on http://127.0.0.1:{port}" in text and "Architect is shutting down" in text
     assert "Traceback" not in text
     assert env.quiet == [0]  # Windows' own error boxes were switched off before anything started
     assert tray.start_at_login  # the real app ticked (or unticked) "Start with Windows"
@@ -672,12 +672,12 @@ def test_port_taken_by_another_program_is_explained_once_with_the_real_app(start
         port = other.getsockname()[1]
         assert m.main(["--port", str(port), "--no-window"]) == 1
     (title, text), = env.errors
-    assert title == "Oracle"
-    assert text == m.MSG_PORT_BUSY.format(port=port, log=env.paths.logs_dir / "oracle.log")
+    assert title == "Architect"
+    assert text == m.MSG_PORT_BUSY.format(port=port, log=env.paths.logs_dir / "architect.log")
     assert f"(port {port})" in text and "--port" not in text and "restart the PC" in text
     assert env.opened == [] and env.trays[0].stopped.is_set()
     assert isinstance(env.runners[0].error, m.StartupError)
-    assert "Oracle stopped because of an error" in env.log_text()  # the cause is in the log it names
+    assert "Architect stopped because of an error" in env.log_text()  # the cause is in the log it names
 
 
 class _PingHandler(http.server.BaseHTTPRequestHandler):
@@ -717,62 +717,62 @@ def ping_server():
         server.server_close()
 
 
-def test_port_taken_by_another_oracle_names_the_other_windows_account(start_env, ping_server):
-    """Two Windows accounts signed in on one PC: the second Oracle passes the single-instance
+def test_port_taken_by_another_architect_names_the_other_windows_account(start_env, ping_server):
+    """Two Windows accounts signed in on one PC: the second Architect passes the single-instance
     check (it is per account) and then finds the first one on its port."""
     env = start_env
     env.fake_app()
-    port = ping_server(json.dumps({"app": "oracle", "version": "1.0.0"}).encode())
+    port = ping_server(json.dumps({"app": "architect", "version": "1.0.0"}).encode())
     env.App.start_error = OSError(errno.EADDRINUSE, f"error while attempting to bind on address "
                                                      f"('127.0.0.1', {port}): address already in use")
     assert m.main(["--port", str(port), "--autostart"]) == 1
-    assert env.errors == [("Oracle", m.MSG_OTHER_ORACLE)]
-    assert "another Windows account" in m.MSG_OTHER_ORACLE and "Quit Oracle" in m.MSG_OTHER_ORACLE
-    assert "port" not in m.MSG_OTHER_ORACLE
+    assert env.errors == [("Architect", m.MSG_OTHER_ARCHITECT)]
+    assert "another Windows account" in m.MSG_OTHER_ARCHITECT and "Quit Architect" in m.MSG_OTHER_ARCHITECT
+    assert "port" not in m.MSG_OTHER_ARCHITECT
 
 
-def test_oracle_answers_tells_an_oracle_from_anything_else(ping_server, monkeypatch):
+def test_architect_answers_tells_an_architect_from_anything_else(ping_server, monkeypatch):
     monkeypatch.setattr(m, "PROBE_TIMEOUT", 0.3)
-    assert asyncio.run(m._oracle_answers(ping_server(b'{"app": "oracle", "version": "9.9.9"}'))) is True
-    assert asyncio.run(m._oracle_answers(ping_server(b'{"app": "something else"}'))) is False
-    assert asyncio.run(m._oracle_answers(ping_server(b"[1, 2]"))) is False
-    assert asyncio.run(m._oracle_answers(ping_server(b"<html>hello</html>"))) is False
-    assert asyncio.run(m._oracle_answers(_free_port())) is False  # nothing listens
+    assert asyncio.run(m._architect_answers(ping_server(b'{"app": "architect", "version": "9.9.9"}'))) is True
+    assert asyncio.run(m._architect_answers(ping_server(b'{"app": "something else"}'))) is False
+    assert asyncio.run(m._architect_answers(ping_server(b"[1, 2]"))) is False
+    assert asyncio.run(m._architect_answers(ping_server(b"<html>hello</html>"))) is False
+    assert asyncio.run(m._architect_answers(_free_port())) is False  # nothing listens
     with socket.socket() as silent:
         silent.bind(("127.0.0.1", 0))
         silent.listen(1)
         started = time.monotonic()
-        assert asyncio.run(m._oracle_answers(silent.getsockname()[1])) is False
+        assert asyncio.run(m._architect_answers(silent.getsockname()[1])) is False
         assert time.monotonic() - started < 3
 
 
 def _bind_error(code: int, text: str) -> OSError:
     # What asyncio raises when the gateway can't listen: OSError(errno, "error while attempting to bind ...").
-    return OSError(code, f"error while attempting to bind on address ('127.0.0.1', 8484): {text}")
+    return OSError(code, f"error while attempting to bind on address ('127.0.0.1', 8686): {text}")
 
 
 def test_start_failure_message_only_blames_the_port_when_it_is_the_port(tmp_path, monkeypatch):
-    log_path = tmp_path / "oracle.log"
+    log_path = tmp_path / "architect.log"
     probed: list[int] = []
 
     async def nobody(port):
         probed.append(port)
         return False
 
-    monkeypatch.setattr(m, "_oracle_answers", nobody)
+    monkeypatch.setattr(m, "_architect_answers", nobody)
 
     def text(exc: OSError) -> str:
-        return asyncio.run(m.start_failure_message(exc, 8484, log_path))
+        return asyncio.run(m.start_failure_message(exc, 8686, log_path))
 
-    busy = m.MSG_PORT_BUSY.format(port=8484, log=log_path)
+    busy = m.MSG_PORT_BUSY.format(port=8686, log=log_path)
     assert text(_bind_error(errno.EADDRINUSE, "address already in use")) == busy
     assert text(_bind_error(10048, "only one usage of each socket address is normally permitted")) == busy  # Windows
     windows = OSError(errno.EADDRINUSE, "in use")
     windows.winerror = 10048  # type: ignore[attr-defined]
     assert text(windows) == busy
-    assert probed == [8484, 8484, 8484]
+    assert probed == [8686, 8686, 8686]
     # Windows refused the port (it reserves ranges for Hyper-V and WSL): another program isn't the cause.
-    refused = m.MSG_PORT_REFUSED.format(port=8484, log=log_path)
+    refused = m.MSG_PORT_REFUSED.format(port=8686, log=log_path)
     assert text(_bind_error(errno.EACCES, "an attempt was made to access a socket in a way forbidden")) == refused
     assert text(_bind_error(10013, "forbidden by its access permissions")) == refused
     assert "another program" not in refused and "--port" not in refused and str(log_path) in refused
@@ -780,9 +780,9 @@ def test_start_failure_message_only_blames_the_port_when_it_is_the_port(tmp_path
     denied = text(PermissionError(errno.EACCES, "Permission denied", str(tmp_path / "devices.json")))
     assert denied == m.MSG_START_FAILED.format(reason=f"Permission denied: {tmp_path / 'devices.json'}", log=log_path)
     full = text(OSError(errno.ENOSPC, "No space left on device"))
-    assert full.startswith("Oracle couldn't start.\n\nNo space left on device\n\n") and "port" not in full
-    assert text(OSError("odd")).startswith("Oracle couldn't start.\n\nodd\n\n")
-    assert probed == [8484, 8484, 8484]  # only a port that is in use is asked who holds it
+    assert full.startswith("Architect couldn't start.\n\nNo space left on device\n\n") and "port" not in full
+    assert text(OSError("odd")).startswith("Architect couldn't start.\n\nodd\n\n")
+    assert probed == [8686, 8686, 8686]  # only a port that is in use is asked who holds it
 
 
 def test_another_start_failure_is_not_blamed_on_the_port(start_env):
@@ -791,7 +791,7 @@ def test_another_start_failure_is_not_blamed_on_the_port(start_env):
     env.App.start_error = OSError(errno.ENOSPC, "No space left on device")
     assert m.main([]) == 1
     (_, text), = env.errors
-    assert text == m.MSG_START_FAILED.format(reason="No space left on device", log=env.paths.logs_dir / "oracle.log")
+    assert text == m.MSG_START_FAILED.format(reason="No space left on device", log=env.paths.logs_dir / "architect.log")
     assert env.opened == []
 
 
@@ -800,7 +800,7 @@ def test_an_unexpected_error_at_start_is_reported_in_plain_words(start_env):
     env.fake_app()
     env.App.start_error = RuntimeError("boom")
     assert m.main([]) == 1
-    assert env.errors == [("Oracle", m.MSG_CRASHED.format(log=env.paths.logs_dir / "oracle.log"))]
+    assert env.errors == [("Architect", m.MSG_CRASHED.format(log=env.paths.logs_dir / "architect.log"))]
     text = env.log_text()
     assert "RuntimeError: boom" in text and "Event loop is closed" not in text
     assert env.trays[0].stopped.is_set() and env.opened == []
@@ -822,7 +822,7 @@ def test_the_chat_window_opens_at_start_when_it_should(start_env, argv, settings
     env.Tray.script = _quit_when_ready(env)
     assert m.main(argv) == 0
     as_app = settings.get("openAs", "app") == "app"
-    assert env.opened == ([("http://127.0.0.1:8484/", as_app)] if opens else [])
+    assert env.opened == ([("http://127.0.0.1:8686/", as_app)] if opens else [])
     (app,) = env.apps
     assert app.started and app.stopped and app.tray is env.trays[0] and not app.headless
     assert env.instances == [m._instance_name(env.paths, custom_home=True)] and env.errors == []
@@ -849,22 +849,22 @@ def test_the_app_thread_is_started_and_the_tray_runs_on_the_main_thread(start_en
     env.Tray.run = tray_run
     env.Tray.script = script
     assert m.main(["--no-window"]) == 0
-    assert seen == {"loop_thread": "oracle-loop", "app_alive": True, "tray_thread": main_thread}
+    assert seen == {"loop_thread": "architect-loop", "app_alive": True, "tray_thread": main_thread}
     assert not env.runners[0].thread.is_alive()
 
 
 @pytest.mark.parametrize("argv, opens", [([], True), (["--autostart"], False), (["--headless"], False)])
-def test_a_second_oracle_opens_the_running_one_and_exits(start_env, argv, opens):
+def test_a_second_architect_opens_the_running_one_and_exits(start_env, argv, opens):
     env = start_env
     env.fake_app()
-    env.first = False  # an Oracle is already running
+    env.first = False  # an Architect is already running
     env.paths.ensure()
     env.paths.config.write_text(json.dumps({"port": 9001, "settings": {"openAs": "browser"}}), encoding="utf-8")
     assert m.main(argv) == 0
     assert env.opened == ([("http://127.0.0.1:9001/", False)] if opens else [])
     assert env.trays == [] and env.runners == [] and env.apps == [] and env.errors == []
     assert env.quit_listeners == []  # the running one listens, not this one
-    assert "another Oracle is already running" in env.log_text()
+    assert "another Architect is already running" in env.log_text()
 
 
 def test_every_tray_menu_action_reaches_the_app(start_env):
@@ -895,15 +895,15 @@ def test_every_tray_menu_action_reaches_the_app(start_env):
     assert m.main(["--no-window"]) == 0
     (app,) = env.apps
     # On the app's event loop, never on the tray's thread.
-    assert app.calls == [("select_model", "user/model:Q4_K_M", "oracle-loop"), ("unload_model", "oracle-loop"),
-                         ("update_settings", {"startAtLogin": False}, "oracle-loop"),
-                         ("update_settings", {"startAtLogin": True}, "oracle-loop")]
-    assert env.opened == [("http://127.0.0.1:8484/", False), ("http://127.0.0.1:8484/#/settings/general", False),
-                          ("http://127.0.0.1:8485/", False), ("http://127.0.0.1:8484/#/settings/iphone", False)]
+    assert app.calls == [("select_model", "user/model:Q4_K_M", "architect-loop"), ("unload_model", "architect-loop"),
+                         ("update_settings", {"startAtLogin": False}, "architect-loop"),
+                         ("update_settings", {"startAtLogin": True}, "architect-loop")]
+    assert env.opened == [("http://127.0.0.1:8686/", False), ("http://127.0.0.1:8686/#/settings/general", False),
+                          ("http://127.0.0.1:8687/", False), ("http://127.0.0.1:8686/#/settings/iphone", False)]
     assert app.stopped
 
 
-def test_quit_chosen_while_oracle_is_still_starting_stops_it_as_soon_as_it_has(start_env):
+def test_quit_chosen_while_architect_is_still_starting_stops_it_as_soon_as_it_has(start_env):
     env = start_env
     env.fake_app()
     env.App.gate = threading.Event()  # the app can't be created yet
@@ -921,7 +921,7 @@ def test_quit_chosen_while_oracle_is_still_starting_stops_it_as_soon_as_it_has(s
     assert time.monotonic() - started < 10  # not the 20 seconds main() is prepared to wait
     (app,) = env.apps
     assert app.started and app.stopped  # shut down properly, not left running until the process ends
-    assert env.opened == [] and env.errors == []  # and no chat window for an Oracle that is quitting
+    assert env.opened == [] and env.errors == []  # and no chat window for an Architect that is quitting
 
 
 def test_tray_actions_after_the_app_has_stopped_do_nothing(start_env):
@@ -934,12 +934,12 @@ def test_tray_actions_after_the_app_has_stopped_do_nothing(start_env):
     calls = list(app.calls)
     for action in (tray.callbacks.on_unload, lambda: tray.callbacks.on_select_model("x"),
                    lambda: tray.callbacks.on_toggle_start_at_login(True), tray.callbacks.on_quit):
-        action()  # pystray may still deliver a click made while Oracle was quitting: never an error
+        action()  # pystray may still deliver a click made while Architect was quitting: never an error
     assert app.calls == calls
 
 
-def test_a_quit_request_stops_oracle_like_quit_does(start_env):
-    """Oracle.exe --quit (Setup runs it before replacing files) reaches the running Oracle."""
+def test_a_quit_request_stops_architect_like_quit_does(start_env):
+    """Architect.exe --quit (Setup runs it before replacing files) reaches the running Architect."""
     env = start_env
     env.fake_app()
 
@@ -955,7 +955,7 @@ def test_a_quit_request_stops_oracle_like_quit_does(start_env):
 
 
 @pytest.mark.parametrize("gone, code", [(True, 0), (False, 1)])
-def test_quit_flag_asks_the_running_oracle_and_starts_nothing(start_env, gone, code):
+def test_quit_flag_asks_the_running_architect_and_starts_nothing(start_env, gone, code):
     env = start_env
     env.fake_app()
     env.quit_result = gone
@@ -967,7 +967,7 @@ def test_quit_flag_asks_the_running_oracle_and_starts_nothing(start_env, gone, c
 
 @pytest.mark.parametrize("from_argv", [False, True])
 def test_extract_flag_reads_one_file_and_starts_nothing_else(start_env, monkeypatch, tmp_path, from_argv):
-    """``Oracle.exe --extract <source> <kind> <result>``: the child that reads a project file.
+    """``Architect.exe --extract <source> <kind> <result>``: the child that reads a project file.
     No data folder, no log, no single-instance check, no tray, no window."""
     env = start_env
     env.fake_app()
@@ -976,7 +976,7 @@ def test_extract_flag_reads_one_file_and_starts_nothing_else(start_env, monkeypa
     result = tmp_path / "result.json"
     args = ["--extract", str(source), "text", str(result)]
     if from_argv:
-        monkeypatch.setattr(sys, "argv", ["Oracle.exe", *args])
+        monkeypatch.setattr(sys, "argv", ["Architect.exe", *args])
     assert m.main(None if from_argv else args) == 0
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data["status"] == "ready" and data["text"] == "# Notes\n\nThe roof needs wool."
@@ -991,7 +991,7 @@ def test_headless_runs_without_a_tray_until_asked_to_quit(start_env):
 
     def ask_to_quit():
         env.app_ready()
-        (name, ask), = env.quit_listeners  # Oracle.exe --quit works without a tray icon too
+        (name, ask), = env.quit_listeners  # Architect.exe --quit works without a tray icon too
         assert name == m._instance_name(env.paths, custom_home=True)
         ask()
 
@@ -1008,10 +1008,10 @@ def test_headless_start_failure_is_reported(start_env):
     env.App.start_error = _bind_error(errno.EADDRINUSE, "address already in use")
     assert m.main(["--headless", "--port", str(_free_port())]) == 1
     (_, text), = env.errors
-    assert text.startswith("Oracle couldn't start because another program on this PC is already using")
+    assert text.startswith("Architect couldn't start because another program on this PC is already using")
 
 
-def test_without_a_tray_oracle_runs_until_the_app_quits(start_env, monkeypatch):
+def test_without_a_tray_architect_runs_until_the_app_quits(start_env, monkeypatch):
     env = start_env
     env.fake_app()
     monkeypatch.setattr(m, "_make_tray", lambda runner_ref: None)  # e.g. no desktop session
@@ -1023,7 +1023,7 @@ def test_without_a_tray_oracle_runs_until_the_app_quits(start_env, monkeypatch):
 
     env.in_background(ask_to_quit)
     assert m.main([]) == 0
-    assert env.apps[0].stopped and env.opened == [("http://127.0.0.1:8484/", True)]
+    assert env.apps[0].stopped and env.opened == [("http://127.0.0.1:8686/", True)]
 
 
 def test_data_folder_that_cannot_be_created_is_reported(start_env, monkeypatch):
@@ -1031,7 +1031,7 @@ def test_data_folder_that_cannot_be_created_is_reported(start_env, monkeypatch):
     env.home.parent.joinpath("home").write_text("a file where the folder should be", encoding="utf-8")
     assert m.main([]) == 1
     (_, text), = env.errors
-    assert text.startswith(f"Oracle can't create its data folder:\n{env.paths.data_dir}")
+    assert text.startswith(f"Architect can't create its data folder:\n{env.paths.data_dir}")
     assert env.instances == [] and env.trays == []
 
 
@@ -1050,7 +1050,7 @@ def _awake_app(settings=None, remote=None, busy=None):
     return app
 
 
-def test_wants_awake_while_other_devices_can_reach_oracle():
+def test_wants_awake_while_other_devices_can_reach_architect():
     on = {"mode": "tailscale", "state": "on", "url": "https://pc.tail1234.ts.net"}
     remote_on = {"remoteMode": "tailscale"}
     assert m.wants_awake(_awake_app(remote_on, on)) is True
@@ -1074,7 +1074,7 @@ def test_wants_awake_while_a_reply_is_being_written():
     assert m.wants_awake(_awake_app()) is False  # a chat manager that can't tell
 
 
-def test_oracle_keeps_the_pc_awake_while_remote_access_is_on_and_lets_go_on_quit(start_env, monkeypatch):
+def test_architect_keeps_the_pc_awake_while_remote_access_is_on_and_lets_go_on_quit(start_env, monkeypatch):
     env = start_env
     env.fake_app()
     env.settings(remoteMode="tailscale")
@@ -1103,13 +1103,13 @@ def test_oracle_keeps_the_pc_awake_while_remote_access_is_on_and_lets_go_on_quit
 
 
 # ---------------------------------------------------------------------------
-# Oracle.exe's entry point (packaging/launcher.py)
+# Architect.exe's entry point (packaging/launcher.py)
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture(scope="module")
 def launcher():
-    spec = importlib.util.spec_from_file_location("oracle_launcher_under_test", ROOT / "packaging" / "launcher.py")
+    spec = importlib.util.spec_from_file_location("architect_launcher_under_test", ROOT / "packaging" / "launcher.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -1124,10 +1124,10 @@ def test_launcher_never_lets_an_exception_reach_pyinstallers_crash_window(launch
 
     monkeypatch.setattr(m, "main", crash)
     assert launcher.run([]) == 1
-    log_path = env.paths.logs_dir / "oracle.log"
-    assert env.errors == [("Oracle", f"Oracle stopped because of an unexpected error. Details are in the log:\n{log_path}")]
+    log_path = env.paths.logs_dir / "architect.log"
+    assert env.errors == [("Architect", f"Architect stopped because of an unexpected error. Details are in the log:\n{log_path}")]
     assert launcher.MSG_CRASHED == m.MSG_CRASHED
-    assert "RuntimeError: Event loop is closed" in env.log_text()  # also when Oracle hadn't set its log up yet
+    assert "RuntimeError: Event loop is closed" in env.log_text()  # also when Architect hadn't set its log up yet
     assert env.quiet  # and Windows' own error boxes are off from the very start
     # Leaving on purpose is not a crash: `--version`, a bad option.
     monkeypatch.setattr(m, "main", lambda argv=None: (_ for _ in ()).throw(SystemExit(2)))
@@ -1140,12 +1140,12 @@ def test_launcher_never_lets_an_exception_reach_pyinstallers_crash_window(launch
 
 def test_uninstalling_and_installing_the_same_version_keeps_start_with_windows(launcher, start_env, monkeypatch):
     """The uninstaller removes the "start with Windows" registration and keeps the data folder.
-    Oracle registers it again on the first start after an install, which it tells by
-    config.json's installedVersion: the uninstaller's Oracle.exe --cleanup-remote clears it."""
+    Architect registers it again on the first start after an install, which it tells by
+    config.json's installedVersion: the uninstaller's Architect.exe --cleanup-remote clears it."""
     env = start_env
     registered: list[bool] = []
     monkeypatch.setattr(winsys, "is_frozen", lambda: True)
-    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Oracle.exe --autostart")
+    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Architect.exe --autostart")
     monkeypatch.setattr(winsys, "set_start_at_login", lambda enabled, command: registered.append(enabled))
     monkeypatch.setattr(m.sys, "platform", "win32")
     monkeypatch.setattr(launcher, "cleanup_remote", lambda: 0)
@@ -1171,7 +1171,7 @@ def test_uninstalling_and_installing_the_same_version_keeps_start_with_windows(l
 def test_forget_install_respects_the_setting_and_never_raises(launcher, tmp_path, monkeypatch):
     registered: list[bool] = []
     monkeypatch.setattr(winsys, "is_frozen", lambda: True)
-    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Oracle.exe --autostart")
+    monkeypatch.setattr(winsys, "app_command", lambda autostart=False: "Architect.exe --autostart")
     monkeypatch.setattr(winsys, "set_start_at_login", lambda enabled, command: registered.append(enabled))
     monkeypatch.setattr(m.sys, "platform", "win32")
     p = Paths.at(tmp_path / "home")
@@ -1222,31 +1222,31 @@ def _iss_lines(section: str) -> list[str]:
     return [ln.strip() for ln in _iss(section).splitlines() if ln.strip() and not ln.lstrip().startswith(";")]
 
 
-def test_setup_closes_a_running_oracle_itself():
-    """Oracle starts with Windows and lives next to the clock: it is running whenever a newer
-    Setup or the uninstaller is started. Neither may stop at Inno Setup's "Oracle is currently
+def test_setup_closes_a_running_architect_itself():
+    """Architect starts with Windows and lives next to the clock: it is running whenever a newer
+    Setup or the uninstaller is started. Neither may stop at Inno Setup's "Architect is currently
     running. Please close all instances of it now" box (AppMutex), which comes before anything
     in the script can act."""
     assert not any(ln.lower().startswith("appmutex") for ln in _iss_lines("Setup"))
     code = _iss("Code")
-    # Setup looks for the very mutex a normally installed Oracle holds...
-    assert "OracleMutex = 'Local\\OracleLocalAI';" in code
-    assert m._instance_name(Paths.standard()) == "OracleLocalAI"
-    # ...and before it replaces files asks Oracle to quit, then makes sure.
+    # Setup looks for the very mutex a normally installed Architect holds...
+    assert "ArchitectMutex = 'Local\\ArchitectLocalAI';" in code
+    assert m._instance_name(Paths.standard()) == "ArchitectLocalAI"
+    # ...and before it replaces files asks Architect to quit, then makes sure.
     prepare = code[code.index("function PrepareToInstall("):]
-    assert "StopOracle();" in prepare
-    stop = code[code.index("procedure StopOracle();"):code.index("function PrepareToInstall(")]
+    assert "StopArchitect();" in prepare
+    stop = code[code.index("procedure StopArchitect();"):code.index("function PrepareToInstall(")]
     ask, kill = stop.index("'--quit'"), stop.index("taskkill.exe")
-    assert stop.index("if not OracleRunning() then") < ask < kill and "/IM Oracle.exe /F" in stop
+    assert stop.index("if not ArchitectRunning() then") < ask < kill and "/IM Architect.exe /F" in stop
     assert m.parse_args(["--quit"]).quit is True and m.parse_args([]).quit is False
-    # The uninstaller does the same, before it removes Oracle's Tailscale share and its files.
+    # The uninstaller does the same, before it removes Architect's Tailscale share and its files.
     runs = _iss_lines("UninstallRun")
     order = [next(i for i, ln in enumerate(runs) if mark in ln)
              for mark in ('Parameters: "--quit"', "taskkill.exe", 'Parameters: "--cleanup-remote"')]
     assert order == sorted(order) == [0, 1, 2]
     for ln in runs:
         assert "runhidden" in ln and "waituntilterminated" in ln and "RunOnceId:" in ln
-    assert "skipifdoesntexist" in runs[0] and r'Filename: "{app}\Oracle.exe"' in runs[0]
+    assert "skipifdoesntexist" in runs[0] and r'Filename: "{app}\Architect.exe"' in runs[0]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the helper inherits the output pipe the POSIX way")
@@ -1257,7 +1257,7 @@ async def test_wait_exit_returns_when_the_process_ends_not_when_its_pipe_closes(
     import signal
     import time
 
-    from oracle import procutil
+    from architect import procutil
 
     child = ("import subprocess, sys, time; "
              "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)']); time.sleep(60)")
@@ -1320,7 +1320,7 @@ def test_stop_screen_control_from_the_tray(caplog):
 
 
 def test_make_tray_wires_stop_screen_control(monkeypatch):
-    from oracle import tray as tray_mod
+    from architect import tray as tray_mod
 
     made: dict = {}
 
@@ -1337,6 +1337,6 @@ def test_make_tray_wires_stop_screen_control(monkeypatch):
 
 
 def test_the_built_app_bundles_screen_control():
-    spec = (ROOT / "packaging" / "oracle.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "packaging" / "architect.spec").read_text(encoding="utf-8")
     hidden = spec.split("hiddenimports=[", 1)[1].split("]", 1)[0]
-    assert '"oracle.screen"' in hidden and '"oracle.winscreen"' in hidden
+    assert '"architect.screen"' in hidden and '"architect.winscreen"' in hidden

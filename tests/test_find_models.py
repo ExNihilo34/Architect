@@ -15,10 +15,10 @@ from typing import Any
 
 import pytest
 
-from oracle import models
-from oracle.gateway import server as server_mod
-from oracle.gguf import GGUFMeta
-from oracle.schema import UserError
+from architect import models
+from architect.gateway import server as server_mod
+from architect.gguf import GGUFMeta
+from architect.schema import UserError
 from tests.test_app import make_app  # noqa: F401 - fixture
 from tests.test_gateway import (  # noqa: F401 - fixtures
     backend, bearer, client, clock, devices_path, local, make_client, paired, remote, web_dir,
@@ -165,13 +165,13 @@ def test_where_other_apps_keep_their_models(platform: str, env: dict, expected: 
 def test_the_download_cache_of_llama_cpp_is_never_offered(pc: PC) -> None:
     hub = pc.home / ".cache" / "huggingface" / "hub"
     mk(hub / "models--ggml-org--gemma-3-4b-it-GGUF" / "snapshots" / "abc123" / "gemma-3-4b-it-Q4_K_M.gguf")
-    data = pc.home / "OracleData"
+    data = pc.home / "ArchitectData"
     mk(data / "tmp" / "half-Q4_K_M.gguf")
     mk(pc.home / "Documents" / "mine-Q4_K_M.gguf")
     # Another hub cache than llama.cpp's own is a folder like any other ...
     assert set(pc.found()) == {s(hub), s(data / "tmp"), s(pc.home / "Documents")}
     assert pc.found()[s(hub)]["app"] == "Hugging Face downloads"
-    # ... but the one llama.cpp downloads into, and Oracle's own data, never are.
+    # ... but the one llama.cpp downloads into, and Architect's own data, never are.
     assert set(pc.found(skip=[s(hub), s(data)])) == {s(pc.home / "Documents")}
 
 
@@ -212,7 +212,7 @@ def test_what_is_offered_is_within_reach_of_the_scan(pc: PC) -> None:
         assert len([m for m in scanned if m.usable]) == f["models"], f["path"]
 
 
-def test_folders_oracle_reads_already_are_left_out(pc: PC) -> None:
+def test_folders_architect_reads_already_are_left_out(pc: PC) -> None:
     mk(pc.home / "Downloads" / "a-Q4_K_M.gguf")
     mk(pc.home / "Downloads" / "sub" / "b-Q4_K_M.gguf")
     mk(pc.home / "Documents" / "AI" / "c-Q4_K_M.gguf")
@@ -332,7 +332,7 @@ def test_a_moved_app_folder_is_offered_where_it_really_is(pc: PC) -> None:
     _symlink(real, pc.home / ".lmstudio" / "models", is_dir=True)
     found = pc.found()
     assert set(found) == {s(real)} and found[s(real)]["app"] == "LM Studio"
-    # ... and it is one Oracle reads already when either path is in the settings.
+    # ... and it is one Architect reads already when either path is in the settings.
     assert pc.found(known=[s(pc.home / ".lmstudio" / "models")]) == {}
 
 
@@ -993,7 +993,7 @@ async def test_paired_devices_cannot_look_at_the_pcs_folders(client, backend) ->
     token, _ = await paired(client, name="Phone")
     browser, _ = await paired(client, name="Laptop", kind="browser")
     for path, body, call in FILE_ROUTES:
-        for headers in (bearer(token), bearer(browser), remote(Cookie=f"oracle_token={browser}",
+        for headers in (bearer(token), bearer(browser), remote(Cookie=f"architect_token={browser}",
                                                                  Origin="https://pc.tail1234.ts.net")):
             r = await client.post(path, json=body, headers=headers)
             assert r.status == 403, (path, await r.text())
@@ -1097,7 +1097,7 @@ async def test_the_preview_finds_folders_and_reads_the_one_that_is_added(preview
             break
         await asyncio.sleep(0.05)
     assert after - before == {"mistral-small-4-24b-Q4_K_M"}
-    # What Oracle reads already is not offered again.
+    # What Architect reads already is not offered again.
     settings = await (await c.get("/api/settings")).json()
     settings["modelFolders"].append("D:\\AI\\Models")
     await c.put("/api/settings", json=settings)

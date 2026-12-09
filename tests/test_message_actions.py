@@ -1,5 +1,5 @@
-"""Message actions (Oracle 2.2): edit and send again, Retry anywhere, versions, delete, thumbs up
-or down (oracle/chats.py). Like Claude: what was there before an edit or a retry stays as another
+"""Message actions (Architect 2.2): edit and send again, Retry anywhere, versions, delete, thumbs up
+or down (architect/chats.py). Like Claude: what was there before an edit or a retry stays as another
 version, and arrows switch between versions."""
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from oracle import chats
-from oracle.chats import ChatManager, ChatStore, build_history
-from oracle.schema import MAX_VERSIONS, Busy, NotFound, UserError
+from architect import chats
+from architect.chats import ChatManager, ChatStore, build_history
+from architect.schema import MAX_VERSIONS, Busy, NotFound, UserError
 
 MODEL = ("gemma-3-4b-it-Q4_K_M", "Gemma 3 4B")
 
@@ -102,7 +102,7 @@ async def test_retry_keeps_versions_and_arrows_switch(setup, tmp_path):
     out = await mgr.show_version(cid, reply["id"], 0)
     assert [m["content"] for m in out["messages"]] == ["Hi", "Answer 1"]
     assert out["messages"][1]["version"] == 0 and "alts" not in out["messages"][1]
-    # The versions survive a restart of Oracle.
+    # The versions survive a restart of Architect.
     again = ChatStore(tmp_path / "chats")
     assert [m["content"] for m in again.get(cid)["messages"]] == ["Hi", "Answer 1"]
     first = again.get(cid)["messages"][1]
@@ -250,7 +250,7 @@ async def test_project_chats_and_threads_stay_as_they_were(setup):
 
 
 # ---------------------------------------------------------------------------
-# Thumbs up or down: Oracle learns from it
+# Thumbs up or down: Architect learns from it
 # ---------------------------------------------------------------------------
 
 
@@ -322,7 +322,7 @@ def test_damaged_versions_are_dropped_and_kept_ones_cleaned():
     assert "reaction" not in chats._clean_message({"role": "user", "content": "x", "reaction": {"value": "up"}})
 
 
-def test_light_message_hides_what_is_only_for_oracle():
+def test_light_message_hides_what_is_only_for_architect():
     msg = {"id": "a", "role": "assistant", "content": "x", "alts": [[{"role": "assistant", "content": "y"}], None],
            "alt": 1, "retryNote": "a thumbs down"}
     light = chats.light_message(msg)

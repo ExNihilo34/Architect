@@ -13,9 +13,9 @@ from typing import Any
 
 from aiohttp import web
 
-from oracle import diagnose as diagnose_mod
-from oracle.gateway import create_app
-from tests.test_app import loaded_in_oracle_and_llama, local, make_app, read_as_text, watching  # noqa: F401
+from architect import diagnose as diagnose_mod
+from architect.gateway import create_app
+from tests.test_app import loaded_in_architect_and_llama, local, make_app, read_as_text, watching  # noqa: F401
 from tests.test_e2e_real import WEB_DIR, e2e
 from tests.test_llamasrv import free_port
 
@@ -46,7 +46,7 @@ async def served(make_app, tmp_path: Path, monkeypatch) -> tuple[Any, int, list]
     return ns, port, [runner]
 
 
-async def test_the_feature_checks_pass_against_oracle(make_app, tmp_path: Path, monkeypatch) -> None:  # noqa: F811
+async def test_the_feature_checks_pass_against_architect(make_app, tmp_path: Path, monkeypatch) -> None:  # noqa: F811
     ns, port, runners = await served(make_app, tmp_path, monkeypatch)
     app = ns.app
     steps: list[tuple[str, dict]] = []
@@ -58,7 +58,7 @@ async def test_the_feature_checks_pass_against_oracle(make_app, tmp_path: Path, 
     try:
         async with watching(app):
             await app.select_model(MID)
-            await loaded_in_oracle_and_llama(ns, MID)
+            await loaded_in_architect_and_llama(ns, MID)
             await asyncio.to_thread(e2e.check_features, e2e.Client(port), lambda name, **info: steps.append((name, info)),
                                     model_id=e2e.TINY_MODELS[0], source=True)
     finally:
@@ -90,7 +90,7 @@ async def test_a_model_without_tools_skips_the_tool_checks_unless_it_is_the_expe
     try:
         async with watching(app):
             await app.select_model(mid)
-            await loaded_in_oracle_and_llama(ns, mid)
+            await loaded_in_architect_and_llama(ns, mid)
             c = e2e.Client(port)
             facts = await asyncio.to_thread(e2e.check_model_facts, c)
             assert facts["tools"] is False and facts["contextSize"] > 0
@@ -106,7 +106,7 @@ async def test_a_model_without_tools_skips_the_tool_checks_unless_it_is_the_expe
 
 
 def test_a_report_is_read_block_by_block() -> None:
-    text = diagnose_mod.render([("Oracle", "2.0.0")], [
+    text = diagnose_mod.render([("Architect", "2.0.0")], [
         ("Tool call", ["Pass: the model called the test tool correctly."]),
         ("Control tokens", ["Control tags in this model's template: 6.", "Pass: after protection."]),
         ("Web search", [])])

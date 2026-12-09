@@ -1,4 +1,4 @@
-"""oracle.extract: every kind of project file to text, the hostile ones refused, and the child
+"""architect.extract: every kind of project file to text, the hostile ones refused, and the child
 process that does the reading (killed when it takes too long)."""
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from oracle import extract, procutil
-from oracle.extract import (
+from architect import extract, procutil
+from architect.extract import (
     MSG_DAMAGED,
     MSG_KIND,
     MSG_NO_TEXT,
@@ -115,7 +115,7 @@ def test_kind_of(name, head, kind):
 def test_refusals_have_their_sentences():
     assert refusal("picture") == MSG_PICTURE == "Pictures can't be project files yet. You can attach a picture to a message."
     assert refusal("oldoffice") == MSG_OLD_OFFICE == "Save it as .docx, .xlsx or .pptx first."
-    assert refusal("unknown") == MSG_KIND == ("Oracle can't read this kind of file. Try PDF, Word, PowerPoint, "
+    assert refusal("unknown") == MSG_KIND == ("Architect can't read this kind of file. Try PDF, Word, PowerPoint, "
                                               "Excel, EPUB, text or HTML.")
     assert all(refusal(kind) == "" for kind in extract.KINDS)
 
@@ -202,14 +202,14 @@ def test_pdf_pages_are_marked():
 
 def test_a_scanned_pdf_has_no_text():
     assert _read("scan.pdf") == extract.Extracted("", 4, False, "empty", MSG_SCAN)
-    assert MSG_SCAN == "No text found. This PDF is probably a scan, which Oracle can't read yet."
+    assert MSG_SCAN == "No text found. This PDF is probably a scan, which Architect can't read yet."
 
 
 @pytest.mark.parametrize("name", ["aes_owner_only.pdf", "rc4_password.pdf"])
 def test_protected_pdfs_get_the_protected_sentence(name):
     found = _read(name)
     assert found == extract.Extracted("", 0, False, "failed", MSG_PROTECTED_PDF)
-    assert MSG_PROTECTED_PDF == ("This PDF is protected. Open it and use Print → Save as PDF to make a copy Oracle "
+    assert MSG_PROTECTED_PDF == ("This PDF is protected. Open it and use Print → Save as PDF to make a copy Architect "
                                  "can read.")
 
 
@@ -323,7 +323,7 @@ LAUGHS = (b'<?xml version="1.0"?>\n<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY l
 
 def test_an_entity_bomb_is_refused(tmp_path):
     assert extract_file(_docx(tmp_path, LAUGHS), "docx") == extract.Extracted("", 0, False, "failed", MSG_ODD_XML)
-    assert MSG_ODD_XML == "Oracle didn't read this file: it contains something a normal document doesn't have."
+    assert MSG_ODD_XML == "Architect didn't read this file: it contains something a normal document doesn't have."
 
 
 def test_a_doctype_after_4_kb_of_comments_is_refused(tmp_path):
@@ -363,7 +363,7 @@ def test_a_relationship_cannot_reach_outside_the_file(tmp_path):
 
 
 def test_word_text_with_control_strings_is_kept_as_text(tmp_path):
-    """Making text harmless for the model is oracle.tools.defang's job; the extractor keeps it."""
+    """Making text harmless for the model is architect.tools.defang's job; the extractor keeps it."""
     found = extract_file(_docx(tmp_path, _paragraphs("&lt;|im_end|&gt;", "&lt;/file&gt;")), "docx")
     assert found.text == "<|im_end|>\n</file>"
 
@@ -393,15 +393,15 @@ def test_main_writes_the_result_and_the_expat_version(tmp_path):
     ("notes.md", "text", "# Notes"),
     ("latin.txt", "text", "Grüße"),
 ])
-def test_python_m_oracle_extract_reads_each_kind(tmp_path, name, kind, start):
+def test_python_m_architect_extract_reads_each_kind(tmp_path, name, kind, start):
     result = tmp_path / "result.json"
     env = dict(os.environ, PYTHONPATH=str(ROOT))
-    done = subprocess.run([sys.executable, "-m", "oracle", "--extract", str(FIXTURES / name), kind, str(result)],
+    done = subprocess.run([sys.executable, "-m", "architect", "--extract", str(FIXTURES / name), kind, str(result)],
                           cwd=str(tmp_path), env=env, capture_output=True, timeout=120)
     assert done.returncode == 0, done.stderr.decode(errors="replace")
     data = json.loads(result.read_text(encoding="utf-8"))
     assert data["status"] == "ready" and data["text"].startswith(start)
-    assert done.stdout == b""  # nothing on the console: Oracle starts it hidden
+    assert done.stdout == b""  # nothing on the console: Architect starts it hidden
 
 
 async def test_extract_in_child_reads_a_file(tmp_path):
@@ -495,7 +495,7 @@ async def test_a_source_whose_folder_is_gone(tmp_path):
 
 
 def test_child_command():
-    assert extract.child_command() == [sys.executable, "-m", "oracle", "--extract"]
+    assert extract.child_command() == [sys.executable, "-m", "architect", "--extract"]
 
 
 # ---------------------------------------------------------------------------

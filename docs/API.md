@@ -1,23 +1,23 @@
-# Oracle HTTP API (v1)
+# Architect HTTP API (v1)
 
-Base URL: `http://127.0.0.1:8484` on the PC, or the Tailscale HTTPS URL
+Base URL: `http://127.0.0.1:8686` on the PC, or the Tailscale HTTPS URL
 (`https://<pc-name>.<tailnet>.ts.net`) from other devices. Types are defined in
-`oracle/schema.py`; JSON keys below match the TypedDicts there exactly.
+`architect/schema.py`; JSON keys below match the TypedDicts there exactly.
 
 Errors: non-2xx with body `{"error": "plain English message"}`.
 
-Everything added in Oracle 2.0 (tools in chats, web search, Projects, screen control) is additive:
+Everything added in Architect 2.0 (tools in chats, web search, Projects, screen control) is additive:
 new keys, new routes, one new stream event type (`step`) and one new status code (`423`, only
-while Oracle controls the screen). A client shows the new parts only when
+while Architect controls the screen). A client shows the new parts only when
 [`Status.features`](#status-and-events) lists them, never by comparing version numbers. A route of
-a part this PC's Oracle doesn't have answers `501 {"error":"This isn't available yet."}`.
+a part this PC's Architect doesn't have answers `501 {"error":"This isn't available yet."}`.
 
 ## Authentication
 
 * PC browser: trusted automatically (see ARCHITECTURE.md "Local trust") unless
   Settings → "Require pairing on this PC too" (`requireLoginOnPC`) is on. Local trust needs the
-  connecting program to run as the same Windows user as Oracle.
-* Other devices: pair once, then send the cookie `oracle_token` (web) or the header
+  connecting program to run as the same Windows user as Architect.
+* Other devices: pair once, then send the cookie `architect_token` (web) or the header
   `Authorization: Bearer <token>` (native app).
 * Other apps (editors, scripts, OpenAI-compatible chat apps): create an API key (see
   [API keys](#api-keys)) and send it as `Authorization: Bearer <key>`.
@@ -34,17 +34,17 @@ a part this PC's Oracle doesn't have answers `501 {"error":"This isn't available
   type is still required on `POST`).
 * **Bearer** requests (native app, API keys) need no `Origin`.
 * **Host check.** A request that reaches `127.0.0.1:<port>` with a `Host` naming that port under
-  another name (`evil.example:8484`, DNS rebinding) gets 403 on every route, the web app
+  another name (`evil.example:8686`, DNS rebinding) gets 403 on every route, the web app
   included. Use `127.0.0.1`, `localhost` or `[::1]`.
 * **Revoked access ends streams.** When a device or API key is removed or signs out (or
   "Require pairing on this PC too" is turned on while the PC browser streams), its `/v1` responses
   stop within about 2 seconds and its event streams (`/api/events`, chat streams) at their next
-  event or `: ping`. Oracle then drops the connection to llama-server, which stops generating.
-* **Oracle's own page reader is refused.** The web tools fetch pages as a program of the owner's
+  event or `: ping`. Architect then drops the connection to llama-server, which stops generating.
+* **Architect's own page reader is refused.** The web tools fetch pages as a program of the owner's
   Windows user, which local trust would accept. Every request whose `User-Agent` contains
-  `OracleLocalAI/` (the page reader's honest name) gets `403 Oracle's page reader can't open Oracle
+  `ArchitectLocalAI/` (the page reader's honest name) gets `403 Architect's page reader can't open Architect
   itself.` on every route of both ports, the web app included, whatever else it carries.
-* **While Oracle controls the screen** (`Status.screen.active`), every `POST`, `PUT`, `PATCH` and
+* **While Architect controls the screen** (`Status.screen.active`), every `POST`, `PUT`, `PATCH` and
   `DELETE` gets `423`, with four exceptions. See [423 Locked](#423-locked).
 
 ### PC-only actions
@@ -56,7 +56,7 @@ Paired devices (browsers, the native app) get `403` with a plain-English reason 
 | `POST /api/devices/pair-code` | pairing codes and API keys are made on the PC only |
 | `PATCH` / `DELETE /api/devices?id=...` for another device | a device may rename or remove itself |
 | `POST /api/engine/install` | installing or updating llama.cpp |
-| `POST /api/app-update/install`, `/rollback`, `/skip` | installing (or going back to) a version of Oracle restarts it; looking (`/check`) is fine |
+| `POST /api/app-update/install`, `/rollback`, `/skip` | installing (or going back to) a version of Architect restarts it; looking (`/check`) is fine |
 | `POST /api/remote` with a different mode | sending the current mode again is fine |
 | `POST /api/remote` with `resolve` or `target` | always, also when the mode stays the same: it changes what Tailscale shares |
 | `PUT /api/settings` changing `enginePath`, `engineBackend`, `remoteMode`, `requireLoginOnPC`, `startAtLogin` or `appUpdates` | values sent back unchanged are fine |
@@ -72,11 +72,11 @@ Paired devices (browsers, the native app) get `403` with a plain-English reason 
 | `PUT /api/settings` changing `voiceDevice` | where voice typing runs (graphics card or processor) |
 | `DELETE /api/voice` | removing voice typing's downloads |
 
-The settings list is `PC_ONLY_SETTINGS` in `oracle/gateway/server.py`, and the web app keeps the
+The settings list is `PC_ONLY_SETTINGS` in `architect/gateway/server.py`, and the web app keeps the
 same list in `assets/ui/access.js` (a test compares them).
 
 API keys get `403` on every route they may not use (see [API keys](#api-keys)); that includes every
-route added in Oracle 2.0.
+route added in Architect 2.0.
 
 A paired device also never receives two things, although it may read the chats they belong to:
 screenshots of a screen run, and text that was typed during one. See
@@ -87,7 +87,7 @@ screenshots of a screen run, and text that was typed during one. See
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/`, `/index.html`, `/assets/*`, `/manifest.webmanifest`, `/icons/*`, `/sw.js` | the web app |
-| GET | `/api/ping` | `{"app":"oracle","version":"2.2.0"}` |
+| GET | `/api/ping` | `{"app":"architect","version":"2.2.0"}` |
 | GET | `/api/auth` | `{"authenticated":bool,"local":bool,"device":Device?,"pairingRequired":bool}` |
 | POST | `/api/pair` | body `{"code":"ABCD-EFGH","name":"Alex's iPhone","kind":"browser"\|"app"\|"api"}` → `{"token":"...","device":Device}` and, for a `browser`, sets the cookie (the native app and API keys send the token themselves and get no cookie). A `browser` device paired from the PC itself (also the default when `kind` is left out) gets a token that only works from this PC; from anywhere else it gets 401. Programs that need a token for use elsewhere pair as `app` or use an API key. Codes are case-insensitive; dash and spaces optional. A code made for API keys always makes an API key. 400 bad code, 409 too many devices (100), 429 rate-limited, 503 while the device list can't be read. |
 
@@ -99,7 +99,7 @@ screenshots of a screen run, and text that was typed during one. See
 | GET | `/api/devices` | `[]Device` (API keys are listed with `kind:"api"`; 503 while the device list can't be read) |
 | PATCH | `/api/devices?id=...` | `{"name":"..."}` (503 while the device list can't be read) |
 | DELETE | `/api/devices?id=...` | revoke (503 while the device list can't be read) |
-| POST | `/api/devices/pair-code` | PC only. Body `{}` or `{"kind":"browser"\|"app"\|"api"}` → `PairCode` (new code; QR encodes `URL`, which is `<best remote URL>/#pair=ABCD-EFGH`). `"api"` makes a code that pairs an API key; it works once. 503 while the device list can't be read (restart Oracle). While screen control is switched on, the request first waits for a Yes on the PC (see [Confirmed on the PC](#confirmed-on-the-pc)). |
+| POST | `/api/devices/pair-code` | PC only. Body `{}` or `{"kind":"browser"\|"app"\|"api"}` → `PairCode` (new code; QR encodes `URL`, which is `<best remote URL>/#pair=ABCD-EFGH`). `"api"` makes a code that pairs an API key; it works once. 503 while the device list can't be read (restart Architect). While screen control is switched on, the request first waits for a Yes on the PC (see [Confirmed on the PC](#confirmed-on-the-pc)). |
 
 ## Status and events
 
@@ -110,7 +110,7 @@ screenshots of a screen run, and text that was typed during one. See
 | GET | `/api/hardware` | `Hardware` |
 | GET | `/api/logs?source=server\|app\|voice&tail=500` | `text/plain` (`voice`: whisper.cpp's output, 2.2) |
 
-New in `Status` with Oracle 2.0 (all absent on a 1.0.x PC):
+New in `Status` with Architect 2.0 (all absent on a 1.0.x PC):
 
 ```json
 "features": ["tools", "projects", "screen", "effort", "queue"],
@@ -120,14 +120,14 @@ New in `Status` with Oracle 2.0 (all absent on a 1.0.x PC):
             "chatId": "", "action": 0, "maxActions": 15, "state": "", "phase": "", "seconds": 0, "ask": "" }
 ```
 
-* `features`: what this PC's Oracle can do. Show the tools menu and sources only with `"tools"`,
+* `features`: what this PC's Architect can do. Show the tools menu and sources only with `"tools"`,
   Projects only with `"projects"`, the screen-control banner and its Stop only with `"screen"`. No
   `features` means none. `"screen"` says that the banner and Stop exist, not that screen control is
   switched on. The Thinking button of the message box only with `"effort"` (see
   [Thinking](#thinking)), and lining up messages while a reply is written only with `"queue"`
-  (see [Waiting messages](#waiting-messages-the-queue)). Oracle 2.2 adds `"voice"` (the
+  (see [Waiting messages](#waiting-messages-the-queue)). Architect 2.2 adds `"voice"` (the
   microphone, [Voice typing](#voice-typing-22)), `"talk"` (voice conversations and Read aloud,
-  [Oracle's voice](#oracles-voice-and-voice-conversations-22)) and `"messages"` (edit, delete,
+  [Architect's voice](#architects-voice-and-voice-conversations-22)) and `"messages"` (edit, delete,
   versions and reactions, [Message actions](#message-actions-22)).
 * `model.tools`: present once the loaded model was asked whether it can use tools; absent = not
   known yet (leave the switches usable; the PC decides when a message is sent).
@@ -151,12 +151,12 @@ New in `Status` with Oracle 2.0 (all absent on a 1.0.x PC):
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/models` | `{"current":"<id>","models":[]Model}` sorted: current first, then by name. Each model has `tools` (true or false) once Oracle has seen it loaded; absent = never loaded, not known. `thinking` (true or false) likewise: whether it can think before it answers. |
+| GET | `/api/models` | `{"current":"<id>","models":[]Model}` sorted: current first, then by name. Each model has `tools` (true or false) once Architect has seen it loaded; absent = never loaded, not known. `thinking` (true or false) likewise: whether it can think before it answers. |
 | POST | `/api/models/select` | `{"id":"..."}` → 202. Unloads the old model, loads this one, remembers it. |
 | POST | `/api/models/unload` | → 202. Frees GPU memory (e.g. before gaming). |
 | POST | `/api/models/settings` | `{"id":"...","settings":ModelSettings}` → `Model`. Reloads the model if it is loaded. |
 | POST | `/api/models/rescan` | → 202 |
-| POST | `/api/models/find` | PC only. Body `{}` → `ModelSearch`: folders with models (`.gguf`) that Oracle doesn't read yet, see below. Answers when the search is done: up to about 15 seconds. |
+| POST | `/api/models/find` | PC only. Body `{}` → `ModelSearch`: folders with models (`.gguf`) that Architect doesn't read yet, see below. Answers when the search is done: up to about 15 seconds. |
 | POST | `/api/models/find/cancel` | PC only. Body `{}` → `{"ok":true}`. Ends a running search early; the waiting `find` request answers with what was found so far (`complete:false`). |
 | POST | `/api/folders/list` | PC only. `{"path":"D:\\AI"}` → `FolderListing`: the sub-folders of that folder, by name. `{"path":""}` lists the user's folders and the drives. 400 when `path` is not the full path of a folder. |
 | GET | `/api/catalog` | `[]CatalogEntry` |
@@ -189,7 +189,7 @@ same answer.
 * `complete`: `false` when time ran out (or the search was cancelled) before everything was looked
   at.
 * `ollama`: `true` when models from Ollama are on the PC. They are kept in Ollama's own format,
-  which Oracle can't read, so they are never in `folders`.
+  which Architect can't read, so they are never in `folders`.
 * 503 when too many searches and listings are still waiting for a disk to answer.
 
 `POST /api/folders/list` gives the names of the folders in one folder. No file is listed or opened.
@@ -329,7 +329,7 @@ stops the reply in progress, keeping what was written, like Stop).
 The rules:
 
 * The oldest waiting message is sent when a reply finishes **without an error**. After Stop, an
-  error or a restart of Oracle, the messages wait (each with its Send now) until a reply finishes
+  error or a restart of Architect, the messages wait (each with its Send now) until a reply finishes
   well again or someone presses Send now. A message sent while nothing runs and something waits
   joins the end of the queue.
 * When a reply fails because no model could be loaded, the waiting messages would fail the same
@@ -363,9 +363,9 @@ In chats (`GET`, and the answers to `POST` and `PATCH`), in the `snapshot`, `ste
 `"public": {"detail": "...", "ask": "..."}`. The gateway removes `public`, and replaces lines that
 begin `Type: ` or `after typing: ` in a screen step even when neither is given.)
 
-## Oracle's own updates (2.1.1)
+## Architect's own updates (2.1.1)
 
-Oracle updates itself from its GitHub releases (`oracle/selfupdate.py`; the whole path is
+Architect updates itself from its GitHub releases (`architect/selfupdate.py`; the whole path is
 described at the top of that file). `Status.appUpdate` (absent before 2.1.1, and `"appUpdate"`
 in `features`):
 
@@ -376,33 +376,33 @@ in `features`):
 
 * `state`: `"current"` (nothing newer), `"checking"`, `"available"` (a newer version is out),
   `"downloading"` (with `progress` 0..1), `"ready"` (downloaded and checked) or `"installing"`
-  (Setup has started; it closes Oracle and starts the new version).
+  (Setup has started; it closes Architect and starts the new version).
 * `latest`: the newer version, when there is one. `skipped`: true when the owner went back from
   it (or skipped it): it is then not installed automatically.
-* `canInstall`: false for Oracle run from source and for the portable copy; they only say that a
+* `canInstall`: false for Architect run from source and for the portable copy; they only say that a
   new version is out (`message` says what to do instead).
-* `mode`: the setting `appUpdates`: `"auto"` (download, and install once Oracle has had nothing to
+* `mode`: the setting `appUpdates`: `"auto"` (download, and install once Architect has had nothing to
   do for 10 minutes), `"ask"` (download; install when asked) or `"off"` (no automatic checks).
 * `message`: the last problem in plain English (GitHub unreachable, a damaged download that was
   deleted, an update that didn't finish).
-* `updatedFrom`, `updatedAt`, `updateKind` (`"update"` or `"rollback"`): set after Oracle was
+* `updatedFrom`, `updatedAt`, `updateKind` (`"update"` or `"rollback"`): set after Architect was
   updated (or went back), so a page can say so once and offer to go back.
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/app-update` | The status above plus `notes` (the new version's release notes, Markdown), `url` (its page on GitHub), `publishedAt`, `size` (bytes) and `releasesUrl`. |
 | POST | `/api/app-update/check` | `{}` → as GET, after asking GitHub now. |
-| POST | `/api/app-update/install` | PC only. `{}` → 202 once Setup has started (it downloads and checks the installer first if needed). 409 when there is nothing to install or this Oracle can't install updates. |
-| POST | `/api/app-update/rollback` | PC only. `{}` → 202 `{"ok":true,"version":"2.1.1"}`: installs the version Oracle was updated from; the version left is skipped. |
+| POST | `/api/app-update/install` | PC only. `{}` → 202 once Setup has started (it downloads and checks the installer first if needed). 409 when there is nothing to install or this Architect can't install updates. |
+| POST | `/api/app-update/rollback` | PC only. `{}` → 202 `{"ok":true,"version":"2.1.1"}`: installs the version Architect was updated from; the version left is skipped. |
 | POST | `/api/app-update/skip` | PC only. `{"version":"2.2.0"}` → as GET: that version isn't installed automatically. Installing it by hand undoes this. |
 
 ## Settings, engine, remote
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/settings` | `Settings`, including `revision` (a number that changes whenever the settings change, on any device, the tray icon or Oracle itself) |
-| PUT | `/api/settings` | `Settings` → `Settings` (applies start-at-login, remote mode, folders, etc.). See below. 503 while Oracle can't read its settings file (another program has it open): it runs on default settings until it can, and saves nothing over the file. |
-| GET | `/api/engine` | `EngineInfo`. `classicUrl` is the address of llama.cpp's own chat page on the PC (`http://127.0.0.1:8485/`), or `""` when Oracle isn't serving it (its port is taken by another program). |
+| GET | `/api/settings` | `Settings`, including `revision` (a number that changes whenever the settings change, on any device, the tray icon or Architect itself) |
+| PUT | `/api/settings` | `Settings` → `Settings` (applies start-at-login, remote mode, folders, etc.). See below. 503 while Architect can't read its settings file (another program has it open): it runs on default settings until it can, and saves nothing over the file. |
+| GET | `/api/engine` | `EngineInfo`. `classicUrl` is the address of llama.cpp's own chat page on the PC (`http://127.0.0.1:8687/`), or `""` when Architect isn't serving it (its port is taken by another program). |
 | POST | `/api/engine/install` | `{"backend":"auto"}` → 202 (also used to update) |
 | POST | `/api/server/restart` | → 202 |
 | GET | `/api/remote` | `RemoteStatus` |
@@ -412,7 +412,7 @@ in `features`):
 **Settings revisions.** A page sends the whole `Settings` object back with the `revision` it
 loaded. Only the fields that differ from the settings at that revision are applied, so a page
 that loaded the settings a while ago doesn't undo changes made since somewhere else. Without
-`revision` (or with the current one) every field sent is applied. A revision Oracle doesn't know
+`revision` (or with the current one) every field sent is applied. A revision Architect doesn't know
 (never handed out, or too old) gets `409` "These settings were changed somewhere else … Reload the
 page and try again." The response always carries the new `revision`. A paired device whose page
 still lists a model folder that was removed on the PC after the page loaded also gets that `409`
@@ -429,20 +429,20 @@ to it `conflict` (absent otherwise):
 | `listening` | `true`: a program on the PC answers at `target` right now; `false`: nothing does (probably a leftover); `null`: can't be told (not an address on this PC) |
 | `program` | the file name of that program (`"notes.exe"`) when Windows tells, else `""` |
 | `summary` | one or two plain sentences on what is there (`message` is this plus where to settle it) |
-| `address` | the address Oracle gets after "replace", e.g. `"https://pc.tail1234.ts.net"` |
-| `canReplace` | `false` when Oracle can't remove it itself (a program holds it in its own `tailscale serve` window, or it is not something Oracle knows how to remove) |
-| `keepBothUrl` | the address Oracle gets after "keep-both", e.g. `"https://pc.tail1234.ts.net:8443"`; `""` when no other port of the address is free |
+| `address` | the address Architect gets after "replace", e.g. `"https://pc.tail1234.ts.net"` |
+| `canReplace` | `false` when Architect can't remove it itself (a program holds it in its own `tailscale serve` window, or it is not something Architect knows how to remove) |
+| `keepBothUrl` | the address Architect gets after "keep-both", e.g. `"https://pc.tail1234.ts.net:8443"`; `""` when no other port of the address is free |
 | `command` | the terminal command that removes the other share by hand, or `""` |
 
 The person at the PC then chooses, with `POST /api/remote` (`mode` must be `"tailscale"`):
 
 * `"resolve": "replace"` with `"target"` exactly as the status showed it: removes that share and
-  shares Oracle at `address` instead. Oracle reads Tailscale's configuration again first and
+  shares Architect at `address` instead. Architect reads Tailscale's configuration again first and
   removes the share only if it is still that `target`; otherwise nothing is removed and the answer
   is the status as it is now (usually the conflict again, with the new `target`).
-* `"resolve": "keep-both"` (no `target`): leaves the other share alone and shares Oracle on another
+* `"resolve": "keep-both"` (no `target`): leaves the other share alone and shares Architect on another
   HTTPS port of the same address (8443, else 10000). `url` then carries the port
-  (`https://pc.tail1234.ts.net:8443`), and so do pairing links and QR codes. Oracle keeps using
+  (`https://pc.tail1234.ts.net:8443`), and so do pairing links and QR codes. Architect keeps using
   that port from then on.
 
 Neither touches other ports or paths of Tailscale Serve, and neither turns on Funnel. `400` for
@@ -452,7 +452,7 @@ refuses (the reason is in `error`); `403` for a paired device, always. When ther
 settle any more the request simply turns Tailscale mode on.
 
 `keepAwake` (on by default; any device may change it): while remote access is on and the PC runs
-on mains power, Oracle keeps Windows from putting the PC to sleep by itself. While a reply is
+on mains power, Architect keeps Windows from putting the PC to sleep by itself. While a reply is
 being written it does so whatever the setting says.
 
 **Settings of web search and screen control** (all only changeable on the PC itself):
@@ -463,7 +463,7 @@ being written it does so whatever the setting says.
 | `webSearchDefault` | bool, `false` | | Web search switched on in new chats (it decides that new chats send words to a search service). |
 | `searxngUrl` | string, `""` | `""`, or an `http://` / `https://` address of at most 300 characters without a user name or password | The owner's own search service. It may point at this PC or the home network on purpose. Changing it waits for a Yes on the PC while screen control is switched on. |
 | `screenControl` | bool, `false` | | Master switch of screen control. Turning it on asks on the PC and needs "Check this PC" to have passed (403 `Screen control stays off.`, 409 `Check this PC first.`); turning it off stops a running screen run. |
-| `screenConfirm` | `"each"` | only `"each"` | When to ask. Anything else: 400 `Oracle 2.0 asks before every action.` |
+| `screenConfirm` | `"each"` | only `"each"` | When to ask. Anything else: 400 `Architect 2.0 asks before every action.` |
 | `screenMaxActions` | int, `15` | 5 to 30 | |
 | `screenMaxMinutes` | int, `10` | 2 to 30 | |
 | `screenKeepDays` | int, `1` | 0, 1 or 7 | How long screenshots of screen runs are kept. 0: deleted when the run ends. |
@@ -524,10 +524,10 @@ order, so that a device can fill neither memory nor the disk:
 3. The project's limits, before the body is read: 404 gone · 409 already there, project full or
    too many files waiting to be read · 507 all projects together too large, or the disk almost full.
 4. The body: 400 without a name, when `data` is not base64, when the file is empty or of a kind
-   Oracle can't read (the sentence names the kinds) · 413 when the file itself is over 20 MB · 408
+   Architect can't read (the sentence names the kinds) · 413 when the file itself is over 20 MB · 408
    when the body took more than 5 minutes to arrive.
 
-**Downloading.** A file somebody added is never shown as a page of Oracle, whatever it contains:
+**Downloading.** A file somebody added is never shown as a page of Architect, whatever it contains:
 
 ```
 Content-Type: application/octet-stream
@@ -557,7 +557,7 @@ New in `Status`:
 `threads.version` goes up whenever a thread changes and whenever a reply starts or ends in a
 project chat or a thread: read the project (or the open chat) again then. `review` counts threads
 that are ready to look at or have failed. `memory.version` goes up when any note changes;
-`learning` is true while Oracle updates its memory after a chat.
+`learning` is true while Architect updates its memory after a chat.
 
 ### Artifacts
 
@@ -574,15 +574,15 @@ A client that knows nothing of this simply shows the code block.
 | POST | `/api/artifacts/{id}/versions` | `{"content":"..."}` → 201, the artifact with the new version (an edit by hand). 400 empty · 413 over 1,000,000 characters |
 | PATCH | `/api/artifacts/{id}` | `{"title":"..."}` → the artifact |
 | DELETE | `/api/artifacts/{id}` | → `{"ok":true}`. Deleting a chat deletes what it made |
-| GET | `/api/artifacts/{id}/versions/{n}/view` | the live preview as `text/html` for a frame of Oracle's own page (`html` and `svg` only; 404 for other kinds). Served with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …`: its scripts run with an origin of their own and can load or reach nothing |
+| GET | `/api/artifacts/{id}/versions/{n}/view` | the live preview as `text/html` for a frame of Architect's own page (`html` and `svg` only; 404 for other kinds). Served with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …`: its scripts run with an origin of their own and can load or reach nothing |
 | GET | `/api/artifacts/{id}/versions/{n}/download` | the version as a file (`Content-Disposition: attachment`) |
 
 ### Memory
 
-`/api/memory…` is Oracle's own memory; `/api/projects/{id}/memory…` is a project's, with the same
+`/api/memory…` is Architect's own memory; `/api/projects/{id}/memory…` is a project's, with the same
 routes. A memory is a set of notes, one per subject; a note's text is lines that start with `- `.
 With the setting `memory` on, the notes are part of what the model is told before every reply
-(a chat in a project gets both memories). With `memoryAuto` on, Oracle updates its memory by
+(a chat in a project gets both memories). With `memoryAuto` on, Architect updates its memory by
 itself after a reply, when nothing else is being written.
 
 | Method | Path | Notes |
@@ -610,9 +610,9 @@ with `kind = "thread"` and a record `Chat.thread`:
 `state` is `queued`, `working`, `waiting` (it asked the person something: `question`, `options`),
 `review` (finished, not looked at yet), `done`, `failed` or `stopped`. A thread's model is offered
 `update_checklist`, `remember`, `finish` and `ask_user`. The PC runs one thread at a time; the
-others wait as `queued`. What Oracle sends in these chats itself are user messages with
-`Message.via` = `"oracle:task"` (the task), `"oracle:go-on"`, `"oracle:report"` (a thread's report
-in the project chat) or `"oracle:note"`: draw them as notes, not as the person's own words. A
+others wait as `queued`. What Architect sends in these chats itself are user messages with
+`Message.via` = `"architect:task"` (the task), `"architect:go-on"`, `"architect:report"` (a thread's report
+in the project chat) or `"architect:note"`: draw them as notes, not as the person's own words. A
 message the person sends in a thread is theirs as in any chat (it answers a waiting question).
 In `GET /api/chats`, summaries of these chats carry `kind` and `thread`; leave them out of the
 ordinary chat list.
@@ -637,7 +637,7 @@ switch is the setting `webSearch`.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/web/status` | `{"enabled":bool,"providers":[{"id","name","state","message","until"}]}`: `enabled` = the setting `webSearch`; one entry per search service in the order they are tried; `state` = `"ok"`, `"resting"` (it turned Oracle away; tried again at `until`), `"unknown"` or `"error"`; `message` is a plain sentence. |
+| GET | `/api/web/status` | `{"enabled":bool,"providers":[{"id","name","state","message","until"}]}`: `enabled` = the setting `webSearch`; one entry per search service in the order they are tried; `state` = `"ok"`, `"resting"` (it turned Architect away; tried again at `until`), `"unknown"` or `"error"`; `message` is a plain sentence. |
 | POST | `/api/web/test` | PC only. `{}` → the same shape after one live query per service, plus `"offline":bool` (nothing answered at all). |
 
 ## Thinking
@@ -658,7 +658,7 @@ The levels: `"auto"` (the model's own setting; the default), `"off"`, `"low"`, `
 | `Message` (assistant) | `retryEffort` | Set on a reply that thought until it ran out of room and never answered: the level its Retry offers (`regenerate` with `{"effort": retryEffort}`). | Plain Retry only. |
 | `Status.model` | `thinking` | `true`: the loaded model can think; `false`: it can't (show why, offer another model). | Not known yet: offer every level. |
 | `Status.model` | `effort` | The levels to offer besides `"auto"` (always offered): `["off","low","medium","high"]` for a model that can think; a model trained on fewer levels may lack `"medium"` or `"low"`; `[]` with `thinking:false`. | Every level. |
-| `Model` (`GET /api/models`) | `thinking` | As above, for each model Oracle has seen loaded. | Not known. |
+| `Model` (`GET /api/models`) | `thinking` | As above, for each model Architect has seen loaded. | Not known. |
 
 `Status.model.thinking` and `effort` come from the last time the model was loaded, so they are
 there before it is loaded again. A chat keeps its level when the model changes; a level the new
@@ -691,7 +691,7 @@ level can help.
 
 Listed in `Status.features` as `"voice"`. The person talks instead of typing: the app records
 the microphone and sends the audio to the PC about once a second; the PC turns it into text with
-whisper.cpp (`whisper-server`, run by Oracle on 127.0.0.1) and answers with the text so far, which
+whisper.cpp (`whisper-server`, run by Architect on 127.0.0.1) and answers with the text so far, which
 the app shows in the message box while the person is still talking. Nothing leaves the PC.
 
 `Status.voice` (absent on an older PC):
@@ -743,13 +743,13 @@ and noise tags (`[BLANK_AUDIO]`, `(music)`) are removed.
 | `voiceLanguage` | `"auto"` | `auto` or one of 30 language codes (`en`, `es`, `fr`, `de`, …) | Auto: Whisper finds the language and keeps it after 4 seconds of speech. |
 | `voiceDevice` | `"auto"` | `auto`, `gpu`, `cpu` | PC only. Where whisper.cpp runs. |
 
-## Oracle's voice and voice conversations (2.2)
+## Architect's voice and voice conversations (2.2)
 
-Listed in `Status.features` as `"talk"`. Talk with Oracle and hear it answer, like the Claude
+Listed in `Status.features` as `"talk"`. Talk with Architect and hear it answer, like the Claude
 app's voice mode: the app listens (a pause ends the person's turn), the turn is written down on the
-PC like voice typing (a dictation, above), sent as a message with `"spoken": true`, and Oracle's
+PC like voice typing (a dictation, above), sent as a message with `"spoken": true`, and Architect's
 reply is said aloud sentence by sentence while it is still being written. Every reply also has
-"Read aloud". Oracle's voice is Kokoro (82M parameters, Apache-2.0) run by sherpa-onnx in a helper
+"Read aloud". Architect's voice is Kokoro (82M parameters, Apache-2.0) run by sherpa-onnx in a helper
 process on the PC's processor (no graphics memory); nothing leaves the PC.
 
 `Status.speech` (absent on an older PC):
@@ -792,19 +792,19 @@ tables, links or emoji; code is shown in the chat but not read aloud), and the m
 | Key | Type, default | Allowed | Notes |
 |---|---|---|---|
 | `talk` | bool, `true` | | Voice conversations and Read aloud. |
-| `speakVoice` | `"af_heart"` | `af_heart`, `bf_emma`, `af_nicole`, `af_bella`, `bf_isabella`, `af_sarah`, `am_michael`, `bm_george`, `am_fenrir`, `bm_daniel` | Oracle's voice. Heart: warm and calm. |
-| `speakSpeed` | `"unhurried"` | `slow`, `unhurried`, `natural`, `brisk` | How fast Oracle speaks. |
+| `speakVoice` | `"af_heart"` | `af_heart`, `bf_emma`, `af_nicole`, `af_bella`, `bf_isabella`, `af_sarah`, `am_michael`, `bm_george`, `am_fenrir`, `bm_daniel` | Architect's voice. Heart: warm and calm. |
+| `speakSpeed` | `"unhurried"` | `slow`, `unhurried`, `natural`, `brisk` | How fast Architect speaks. |
 | `talkMode` | `"hands-free"` | `hands-free`, `push` | Hands-free: a pause ends your turn. Push: hold the circle while talking. |
-| `talkInterrupt` | bool, `true` | | Talking while Oracle speaks stops it (hands-free). Off: tap the circle to stop it. |
+| `talkInterrupt` | bool, `true` | | Talking while Architect speaks stops it (hands-free). Off: tap the circle to stop it. |
 
 ## Message actions (2.2)
 
 Listed in `Status.features` as `"messages"`. Like the Claude app: copy any message; edit one of
 yours and send it again; write any reply again; earlier versions stay, with ‹ 1/2 › to go between
-them; a thumbs up or down on a reply, which Oracle learns from; delete a message. An app that
+them; a thumbs up or down on a reply, which Architect learns from; delete a message. An app that
 doesn't see `"messages"` offers Copy and Retry of the last reply only, as before.
 
-In a project chat or a thread (`Chat.kind`, Oracle works there by itself) messages can't be edited
+In a project chat or a thread (`Chat.kind`, Architect works there by itself) messages can't be edited
 or deleted and versions can't be switched: those routes answer 409 `Messages in a project chat or a
 thread stay as they were: …`. Reactions and Copy work everywhere. While a reply is being written,
 edit, delete, Retry and switching versions answer 409 (the same sentence as `send`).
@@ -826,12 +826,12 @@ message shows the reply it had then, and the rest of that conversation.
 | POST | `/api/chats/{id}/messages/{m}/edit` | `{"content":"...","effort"?: "..."}` → `{"message": Message, "assistantId": "..."}`, like `send`: the person's message `m` with new words (its pictures stay) is answered again, and the stream follows the new reply. The old message and all that followed it stay as the previous version. 400 empty (and no pictures), 404 `m` is gone or is not the person's. |
 | POST | `/api/chats/{id}/regenerate` | New key `"messageId"`: write that reply again (any reply, not only the last); the old one and all that followed it stay as the previous version. Without it, the last reply, as before. |
 | POST | `/api/chats/{id}/messages/{m}/version` | `{"version": 0}` → `Chat`: shows that version of the place where `m` is (`m` is the message that carries `versionCount`). 404 no such version. |
-| DELETE | `/api/chats/{id}/messages/{m}` | → `Chat`. A message of the person's goes with Oracle's reply to it; a reply goes alone. Where `m` has versions, only the one shown goes and the one before it is shown. |
+| DELETE | `/api/chats/{id}/messages/{m}` | → `Chat`. A message of the person's goes with Architect's reply to it; a reply goes alone. Where `m` has versions, only the one shown goes and the one before it is shown. |
 | PUT | `/api/chats/{id}/messages/{m}/reaction` | `{"value":"up"\|"down"\|null,"reasons"?:[...],"note"?:"..."}` → `{"message": Message}`. `null` (or no `value`) takes it back. `reasons` (down only, others are dropped): `Not true`, `Didn't do what I asked`, `Too long`, `Too short`, `Should have searched the web`, `Hard to follow`, `Other`. `note`: at most 500 characters are kept. 409 while that reply is still being written. |
 
-What Oracle does with a reaction: the next reply in that chat is told about it (with the reasons and
+What Architect does with a reaction: the next reply in that chat is told about it (with the reasons and
 note, so it can do better at once, or keep doing what was liked); a reply written again after a
-thumbs down is told what was wrong. Oracle's memory also looks at it like something the person
+thumbs down is told what was wrong. Architect's memory also looks at it like something the person
 said, once things are quiet, and keeps what lasts (when Settings → Memory → "Learn from chats" is
 on). It stays on the PC like the rest of the chat.
 
@@ -845,9 +845,9 @@ stays unavailable (`Status.screen.available` and the 409 sentences say why).
 | POST | `/api/screen/stop` | `{}` → `{"ok":true}`, also when nothing runs. Any paired device may stop a run. Never answered 423. |
 | POST | `/api/screen/check` | PC only. `{}` → `{"ok":bool,"problems":["..."],"message":"...","scaling":125,"at":"..."}` ("Check this PC"). 409 while a run is active. |
 | POST | `/api/screen/test` | PC only. `{}` → `{"hits":8,"total":9,"coords":"grid","habit":"","secondsPerAnswer":14.2,"tokensPerScreenshot":920,"verdict":"pass","message":"..."}` ("Test this model": `coords` `grid` or `pixels`; `habit` `""`, `pixels` or `swapped`; `verdict` `pass` or `fail`). 409 when no model is loaded, or it can't see pictures or use tools. |
-| GET | `/api/chats/{id}/shots/{run}/{n}.jpg` | PC only, **and** only with the request header `Sec-Fetch-Site: same-origin`, which a page of Oracle sends and a program that is merely handed the address (llama-server fetching a picture) does not. The screenshot the model saw after step `n` (`run`: 12 hex characters; `n`: 1 to 3 digits; `Step.shot` is `"<run>/<n>"`). 403, 404. |
+| GET | `/api/chats/{id}/shots/{run}/{n}.jpg` | PC only, **and** only with the request header `Sec-Fetch-Site: same-origin`, which a page of Architect sends and a program that is merely handed the address (llama-server fetching a picture) does not. The screenshot the model saw after step `n` (`run`: 12 hex characters; `n`: 1 to 3 digits; `Step.shot` is `"<run>/<n>"`). 403, 404. |
 | DELETE | `/api/screen/shots` | PC only. → `{"ok":true}`: deletes every stored screenshot now. |
-| POST | `/api/diagnose` | PC only. `{}` → `{"path":"...","message":"Saved to your Desktop: Oracle test report 2026-12-05.txt"}`. The request stays open while the checks run (minutes). 409 while a reply is being written, a run is active or a report is already being made. |
+| POST | `/api/diagnose` | PC only. `{}` → `{"path":"...","message":"Saved to your Desktop: Architect test report 2026-12-05.txt"}`. The request stays open while the checks run (minutes). 409 while a reply is being written, a run is active or a report is already being made. |
 
 There is **no route that approves an action**. An action is allowed on the PC's own bar (a key or
 a click there) and nowhere else, so a web page, a paired device and a program that talks to this
@@ -860,12 +860,12 @@ While a screen run is active, these are answered `423` for every caller, the PC 
 * every `POST`, `PUT`, `PATCH` and `DELETE` to `/api/*`, except `POST /api/chats/{id}/stop`,
   `POST /api/screen/stop`, `POST /api/logout` and `POST /api/pair`;
 * every `POST`, `PUT`, `PATCH` and `DELETE` to `/v1/*`;
-* every request, reads included, to the classic llama.cpp page on port 8485 (it talks to
-  llama-server with Oracle's own key).
+* every request, reads included, to the classic llama.cpp page on port 8687 (it talks to
+  llama-server with Architect's own key).
 
-`GET` requests on port 8484 and the event streams go on. The sentence is, on the PC: `Oracle is
+`GET` requests on port 8686 and the event streams go on. The sentence is, on the PC: `Architect is
 controlling the screen right now. Stop it first (press Esc), then try again.` and for another
-device: `Oracle is controlling the PC right now. Stop it (here, or with Esc on the PC), then try
+device: `Architect is controlling the PC right now. Stop it (here, or with Esc on the PC), then try
 again.` Older apps show it as an ordinary error. (A request without valid sign-in still gets 401.)
 
 ### Confirmed on the PC
@@ -890,7 +890,7 @@ replaced by the current model, so apps that speak the OpenAI API work with
 `Base URL = <server>/v1` and an API key (below). A name that is the exact id of an installed
 model (as listed by `GET /v1/models`) is passed on unchanged: the router loads that model and,
 because only one model is loaded at a time, unloads the current one. The model selected in
-Oracle stays selected and is loaded again by the next chat message. The client's own `Authorization` and cookies are
+Architect stays selected and is loaded again by the next chat message. The client's own `Authorization` and cookies are
 never passed on to llama-server.
 
 **Media addresses.** llama-server downloads picture, audio and video addresses in a request by
@@ -898,9 +898,9 @@ itself, as a program on the PC. So an address in a `…_url` field (`image_url`,
 `video_url`, as a string or as `{"url": "..."}`) or in the `url` of a media part must be a `data:`
 address or a public `http(s)` address on port 80 or 443. Anything on this PC, the home network or
 Tailscale, a host name without a dot, another port or scheme, or an address with a user name gets
-`400 Oracle doesn't fetch media from this PC or your home network. Send the file itself (a data:
+`400 Architect doesn't fetch media from this PC or your home network. Send the file itself (a data:
 address).` That holds for programs on this PC, where public picture addresses keep working. From
-another device or with an API key only `data:` addresses are taken (`400 From other devices Oracle
+another device or with an API key only `data:` addresses are taken (`400 From other devices Architect
 takes pictures and other media only as the file itself (a data: address), not as a link.`):
 llama-server looks a name up again by itself and follows redirects, so a public-looking address
 could still lead it into the home network. A body that starts like JSON is checked whatever its
@@ -909,7 +909,7 @@ passed on as it is.
 
 ## API keys
 
-An API key lets another app (an editor, a script, an OpenAI-compatible chat app) use Oracle
+An API key lets another app (an editor, a script, an OpenAI-compatible chat app) use Architect
 without giving it a device's sign-in. It is a paired device of kind `"api"`.
 
 * **Create** (on the PC only; the web app's Settings → Connect iPhone → **Create an API key**
@@ -918,8 +918,8 @@ without giving it a device's sign-in. It is a paired device of kind `"api"`.
   No cookie is set, so the browser stays signed in as itself.
 * **Shown once.** Only a SHA-256 hash of the key is stored, so it can't be shown again. If a key
   is lost, remove it and create a new one.
-* **Use:** `Authorization: Bearer <key>` with base URL `http://127.0.0.1:8484/v1` on the PC, or
-  `https://<pc-name>.<tailnet>.ts.net/v1` from other devices (`http://<PC's address>:8484/v1` in
+* **Use:** `Authorization: Bearer <key>` with base URL `http://127.0.0.1:8686/v1` on the PC, or
+  `https://<pc-name>.<tailnet>.ts.net/v1` from other devices (`http://<PC's address>:8686/v1` in
   "Home Wi-Fi only" mode).
 * **Limited:** an API key may use `/v1/*`, `GET /api/models` and `POST /api/logout` (which
   deletes the key), plus the public routes. Everything else gets `403` ("This key only works with

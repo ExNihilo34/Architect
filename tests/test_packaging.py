@@ -1,6 +1,6 @@
-"""Tests for the release tooling: packaging/launcher.py (Oracle.exe's entry point and its
-``--cleanup-remote`` uninstall mode), packaging/installer.iss, packaging/oracle.spec, the
-workflows in .github/workflows, the pinned dependency versions, the places that state Oracle's
+"""Tests for the release tooling: packaging/launcher.py (Architect.exe's entry point and its
+``--cleanup-remote`` uninstall mode), packaging/installer.iss, packaging/architect.spec, the
+workflows in .github/workflows, the pinned dependency versions, the places that state Architect's
 version, and tools/e2e_real.py (GitHub API rate limits in CI, the check that llama.cpp has a
 download for every graphics card, the installer check)."""
 
@@ -19,9 +19,9 @@ from typing import Any
 
 import pytest
 
-import oracle
-from oracle import config, engine, remote, schema, selfupdate, winsys
-from oracle.config import Paths
+import architect
+from architect import config, engine, remote, schema, selfupdate, winsys
+from architect.config import Paths
 from tests.test_engine import B12939, release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +36,8 @@ def _load(name: str, path: Path) -> Any:
     return mod
 
 
-launcher = _load("oracle_launcher", ROOT / "packaging" / "launcher.py")
-e2e = _load("oracle_e2e_real", ROOT / "tools" / "e2e_real.py")
+launcher = _load("architect_launcher", ROOT / "packaging" / "launcher.py")
+e2e = _load("architect_e2e_real", ROOT / "tools" / "e2e_real.py")
 
 
 # ---------------------------------------------------------------------------
@@ -61,12 +61,12 @@ def _workflow_steps(text: str) -> list[str]:
 def test_ci_end_to_end_runs_authenticate_to_github():
     steps = [s for s in _workflow_steps((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
              if re.search(r"^ {8}run: .*tools/e2e_real\.py", s, re.M)]  # (a comment may name it too)
-    # From source, the graphics card builds, the built Oracle.exe, the installer: in that order.
-    marks = ["e2e_real.py --backend cpu", "e2e_real.py --check-builds", "e2e_real.py --exe dist/Oracle/Oracle.exe",
+    # From source, the graphics card builds, the built Architect.exe, the installer: in that order.
+    marks = ["e2e_real.py --backend cpu", "e2e_real.py --check-builds", "e2e_real.py --exe dist/Architect/Architect.exe",
              "e2e_real.py --installer"]
     assert len(steps) == len(marks) and all(mark in s for mark, s in zip(marks, steps, strict=True))
     for s in steps:
-        assert re.search(r"^ {8}env:\n(?: {10}.*\n)*? {10}ORACLE_GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$",
+        assert re.search(r"^ {8}env:\n(?: {10}.*\n)*? {10}ARCHITECT_GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$",
                          s, re.M), s
 
 
@@ -89,7 +89,7 @@ class FakeClient:
 
 
 def _rate_limit_message() -> str:
-    """The message Oracle really shows when GitHub's API limit is used up."""
+    """The message Architect really shows when GitHub's API limit is used up."""
     err = engine._github_error(403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": str(int(time.time()) + 300)})
     return err.message
 
@@ -115,7 +115,7 @@ def test_e2e_install_retries_only_once():
 
 
 def test_e2e_install_does_not_retry_other_failures():
-    c = FakeClient([{"state": "error", "message": "Oracle couldn't reach GitHub to look for llama.cpp."}, READY])
+    c = FakeClient([{"state": "error", "message": "Architect couldn't reach GitHub to look for llama.cpp."}, READY])
     waited: list[bool] = []
     with pytest.raises(e2e.Fail, match="couldn't reach GitHub"):
         e2e.install_engine(c, "cpu", rate_limit_wait=lambda: waited.append(True) or 1.0, sleep=lambda s: None)
@@ -166,7 +166,7 @@ def test_github_rate_limit_wait():
 
 
 # ---------------------------------------------------------------------------
-# Uninstall: remove Oracle's Tailscale Serve share
+# Uninstall: remove Architect's Tailscale Serve share
 # ---------------------------------------------------------------------------
 
 
@@ -185,13 +185,13 @@ def _iss_entry(line: str) -> dict[str, str]:
     return out
 
 
-def test_uninstaller_removes_oracles_tailscale_share_after_stopping_oracle():
+def test_uninstaller_removes_architects_tailscale_share_after_stopping_architect():
     entries = [_iss_entry(ln) for ln in _iss_section("UninstallRun")]
     kill = next(i for i, e in enumerate(entries) if e["Filename"].endswith("taskkill.exe"))
     cleanup = next(i for i, e in enumerate(entries) if e.get("Parameters") == launcher.CLEANUP_REMOTE)
-    assert kill < cleanup  # a running Oracle can't share itself again afterwards
+    assert kill < cleanup  # a running Architect can't share itself again afterwards
     e = entries[cleanup]
-    assert e["Filename"] == r"{app}\Oracle.exe"
+    assert e["Filename"] == r"{app}\Architect.exe"
     flags = e["Flags"].split()
     assert "runhidden" in flags and "waituntilterminated" in flags
     assert e.get("RunOnceId")
@@ -250,7 +250,7 @@ def _calls(ts_dir: Path) -> list[list[str]]:
     return [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
 
-def test_cleanup_remote_removes_the_share_for_oracles_configured_port(tmp_path):
+def test_cleanup_remote_removes_the_share_for_architects_configured_port(tmp_path):
     paths, ts, ts_dir = _setup(tmp_path, 9123, "http://127.0.0.1:9123")
     assert launcher.cleanup_remote(ts, paths) == 0
     assert OFF in _calls(ts_dir)
@@ -259,21 +259,21 @@ def test_cleanup_remote_removes_the_share_for_oracles_configured_port(tmp_path):
 
 
 def test_cleanup_remote_uses_the_default_port_without_a_config(tmp_path):
-    paths, ts, ts_dir = _setup(tmp_path, None, "http://127.0.0.1:8484")
+    paths, ts, ts_dir = _setup(tmp_path, None, "http://127.0.0.1:8686")
     assert launcher.cleanup_remote(ts, paths) == 0
     assert OFF in _calls(ts_dir)
 
 
-@pytest.mark.parametrize("target", ["http://127.0.0.1:8484", "http://127.0.0.1:3000", "https://example.com"])
+@pytest.mark.parametrize("target", ["http://127.0.0.1:8686", "http://127.0.0.1:3000", "https://example.com"])
 def test_cleanup_remote_leaves_other_shares_alone(tmp_path, target):
-    paths, ts, ts_dir = _setup(tmp_path, 9123, target)  # Oracle used port 9123, not 8484
+    paths, ts, ts_dir = _setup(tmp_path, 9123, target)  # Architect used port 9123, not 8686
     assert launcher.cleanup_remote(ts, paths) == 0
     assert OFF not in _calls(ts_dir)
     assert (ts_dir / "serve.json").exists()
 
 
 def test_cleanup_remote_without_tailscale_or_a_share(tmp_path):
-    paths, ts, ts_dir = _setup(tmp_path, 8484, None)
+    paths, ts, ts_dir = _setup(tmp_path, 8686, None)
     assert launcher.cleanup_remote(ts, paths) == 0
     assert OFF not in _calls(ts_dir)
     missing = ScriptTailscale(str(tmp_path / "no-such-dir" / "tailscale.py"))
@@ -286,19 +286,19 @@ def test_cleanup_remote_never_raises(tmp_path):
         async def status(self):
             raise RuntimeError("boom")
 
-    paths, _, _ = _setup(tmp_path, 8484, None)
+    paths, _, _ = _setup(tmp_path, 8686, None)
     assert launcher.cleanup_remote(Broken("x"), paths) == 1
 
 
-def test_launcher_cleanup_flag_does_not_start_oracle(monkeypatch):
-    import oracle.main
+def test_launcher_cleanup_flag_does_not_start_architect(monkeypatch):
+    import architect.main
 
-    monkeypatch.setattr(oracle.main, "main", lambda argv=None: pytest.fail("Oracle started"))
+    monkeypatch.setattr(architect.main, "main", lambda argv=None: pytest.fail("Architect started"))
     monkeypatch.setattr(launcher, "cleanup_remote", lambda: 7)
     assert launcher.run(["--cleanup-remote"]) == 7
 
     started: list[Any] = []
-    monkeypatch.setattr(oracle.main, "main", lambda argv=None: started.append(argv) or 0)
+    monkeypatch.setattr(architect.main, "main", lambda argv=None: started.append(argv) or 0)
     assert launcher.run(["--no-window"]) == 0
     assert started == [["--no-window"]]
 
@@ -336,18 +336,18 @@ def test_ci_smoke_test_uses_the_python_that_has_the_requirements():
     assert re.search(r"^ {6}- uses: actions/setup-python@\S+\n {8}id: py$", text, re.M)
     smokes = [s for s in _workflow_steps(text) if "node tests/web/smoke.mjs" in s]
     assert len(smokes) == 2
-    for smoke in smokes:  # the "real" part of the smoke test starts oracle.app.App
-        assert "ORACLE_PYTHON: ${{ steps.py.outputs.python-path }}" in smoke
+    for smoke in smokes:  # the "real" part of the smoke test starts architect.app.App
+        assert "ARCHITECT_PYTHON: ${{ steps.py.outputs.python-path }}" in smoke
 
 
 def test_ci_runs_the_whole_smoke_test_in_chromium_and_the_phone_part_in_webkit():
     whole, phone = [s for s in _workflow_steps(_ci_text()) if "node tests/web/smoke.mjs" in s]
     # The pass that decides: everything, in Chromium, before WebKit is installed.
     assert "playwright install --with-deps chromium\n" in whole and "webkit" not in whole
-    assert "ORACLE_SMOKE_ONLY" not in whole and "continue-on-error" not in whole
+    assert "ARCHITECT_SMOKE_ONLY" not in whole and "continue-on-error" not in whole
     # Safari's engine for the phone part.
-    assert "playwright install --with-deps webkit\n" in phone and "ORACLE_SMOKE_ONLY: phone\n" in phone
-    assert "ORACLE_SHOTS: ${{ runner.temp }}/oracle-shots/webkit\n" in phone  # smoke.mjs clears its folder
+    assert "playwright install --with-deps webkit\n" in phone and "ARCHITECT_SMOKE_ONLY: phone\n" in phone
+    assert "ARCHITECT_SHOTS: ${{ runner.temp }}/architect-shots/webkit\n" in phone  # smoke.mjs clears its folder
     assert "continue-on-error: true\n" in phone  # until it has passed on GitHub once
 
 
@@ -363,23 +363,23 @@ def test_ci_permissions_are_read_only_except_for_the_release():
             assert _job_permissions(job) in ({}, {"contents": "read"}), name
 
 
-def test_e2e_passes_the_github_token_on_to_oracle(monkeypatch, tmp_path):
+def test_e2e_passes_the_github_token_on_to_architect(monkeypatch, tmp_path):
     assert e2e.TOKEN_ENV == engine.GITHUB_TOKEN_ENV
-    off = {e2e.SELF_UPDATE_OFF_ENV: "1"}  # the Oracle being checked never updates itself meanwhile
+    off = {e2e.SELF_UPDATE_OFF_ENV: "1"}  # the Architect being checked never updates itself meanwhile
     assert e2e.SELF_UPDATE_OFF_ENV == selfupdate.DISABLE_ENV and e2e.TOKEN_ENV == selfupdate.GITHUB_TOKEN_ENV
-    assert e2e.oracle_env({"PATH": "/bin", e2e.TOKEN_ENV: "  ghp_x\n"}) == {"PATH": "/bin", e2e.TOKEN_ENV: "ghp_x", **off}
-    assert e2e.oracle_env({"PATH": "/bin", e2e.TOKEN_ENV: "  "}) == {"PATH": "/bin", **off}
-    assert e2e.oracle_env({"PATH": "/bin"}) == {"PATH": "/bin", **off}
+    assert e2e.architect_env({"PATH": "/bin", e2e.TOKEN_ENV: "  ghp_x\n"}) == {"PATH": "/bin", e2e.TOKEN_ENV: "ghp_x", **off}
+    assert e2e.architect_env({"PATH": "/bin", e2e.TOKEN_ENV: "  "}) == {"PATH": "/bin", **off}
+    assert e2e.architect_env({"PATH": "/bin"}) == {"PATH": "/bin", **off}
 
     started: dict[str, Any] = {}
     monkeypatch.setenv(e2e.TOKEN_ENV, "ghp_y")
     monkeypatch.setattr(e2e.subprocess, "Popen", lambda cmd, **kw: started.update(kw, cmd=cmd) or object())
-    e2e.start_oracle(None, tmp_path, 1234)
+    e2e.start_architect(None, tmp_path, 1234)
     started["stdout"].close()
     assert started["env"][e2e.TOKEN_ENV] == "ghp_y"
     assert started["cmd"][-5:] == ["--home", str(tmp_path), "--port", "1234", "--verbose"]
     # The voice check (2.2) downloads Whisper's tiny model.
-    from oracle import voice
+    from architect import voice
     assert started["env"][e2e.VOICE_TINY_ENV] == "1" and e2e.VOICE_TINY_ENV == voice.TEST_MODEL_ENV
 
 
@@ -410,7 +410,7 @@ def test_builds_check_finds_a_complete_download_for_every_pc():
     assert builds["an Intel Arc card, Intel SYCL chosen by hand"]["files"] == ["llama-b12939-bin-win-sycl-x64.zip"]
 
 
-def test_builds_check_covers_every_engine_type_oracle_offers():
+def test_builds_check_covers_every_engine_type_architect_offers():
     chosen = {expected for _, _, _, expected, _ in e2e.BUILD_CASES}
     assert chosen == set(schema.BACKENDS)
     # ...as a Windows PC, whatever system runs the check.
@@ -418,12 +418,12 @@ def test_builds_check_covers_every_engine_type_oracle_offers():
 
 
 @pytest.mark.parametrize("gone,named", [
-    (["llama-b12939-bin-win-vulkan-x64.zip"], "an AMD card (auto): Oracle would install the AMD ROCm 10.0 build"),
+    (["llama-b12939-bin-win-vulkan-x64.zip"], "an AMD card (auto): Architect would install the AMD ROCm 10.0 build"),
     (["llama-b12939-bin-win-vulkan-x64.zip"], "a recent NVIDIA card (auto): no Vulkan build to fall back on"),
     (["cudart-llama-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"],
-     "an older NVIDIA card with a CUDA 12 driver (auto): Oracle would install the Vulkan build, not the CUDA"),
+     "an older NVIDIA card with a CUDA 12 driver (auto): Architect would install the Vulkan build, not the CUDA"),
     (["llama-b12939-bin-win-cuda-13.5-x64.zip", "llama-b12939-bin-win-cuda-12.4-x64.zip"],
-     "a recent NVIDIA card (auto): Oracle would install the Vulkan build, not the CUDA"),
+     "a recent NVIDIA card (auto): Architect would install the Vulkan build, not the CUDA"),
     (["llama-b12939-bin-win-rocm-10.0-x64.zip"], "AMD ROCm chosen by hand (hip): llama.cpp b12939 has no AMD ROCm"),
     (["llama-b12939-bin-win-sycl-x64.zip"], "Intel SYCL chosen by hand (sycl): llama.cpp b12939 has no Intel SYCL"),
     (["llama-b12939-bin-win-cpu-x64.zip"], "no graphics card (auto): llama.cpp b12939 has no CPU build"),
@@ -431,7 +431,7 @@ def test_builds_check_covers_every_engine_type_oracle_offers():
 def test_builds_check_names_the_pc_left_without_a_download(gone, named):
     with pytest.raises(e2e.Fail) as err:
         e2e.plan_builds(release(_without(*gone)))
-    assert str(err.value).startswith("llama.cpp b12939: Oracle finds no complete download for: ")
+    assert str(err.value).startswith("llama.cpp b12939: Architect finds no complete download for: ")
     assert named in str(err.value)
 
 
@@ -450,7 +450,7 @@ def test_builds_check_rejects_files_that_are_not_fully_listed():
 
 
 def test_builds_check_uses_an_older_release_while_the_newest_is_still_uploading():
-    """As Oracle does (engine._plan): a nightly whose files are still being uploaded is no failure."""
+    """As Architect does (engine._plan): a nightly whose files are still being uploaded is no failure."""
     newest = release(["llama-b12940-bin-win-cpu-x64.zip"], tag="b12940")
     newest.older = [release(B12939)]
     builds = {b["pc"]: b["build"] for b in e2e.plan_builds(newest)}
@@ -458,7 +458,7 @@ def test_builds_check_uses_an_older_release_while_the_newest_is_still_uploading(
     assert builds["no graphics card"] == "b12940 CPU"
 
 
-def test_builds_check_asks_as_oracle_does_and_waits_once_for_the_rate_limit(monkeypatch):
+def test_builds_check_asks_as_architect_does_and_waits_once_for_the_rate_limit(monkeypatch):
     limited = engine._github_error(403, {"x-ratelimit-remaining": "0",
                                         "x-ratelimit-reset": str(int(time.time()) + 300)})
     answers: list[Any] = [limited, release(B12939)]
@@ -477,11 +477,11 @@ def test_builds_check_asks_as_oracle_does_and_waits_once_for_the_rate_limit(monk
     answers[:] = [limited, limited]
     with pytest.raises(e2e.Fail, match="couldn't read llama.cpp's releases"):
         e2e.check_builds(latest=latest, rate_limit_wait=lambda: 1.0, sleep=lambda s: None)
-    answers[:] = [schema.UserError("Oracle couldn't reach GitHub to look for llama.cpp.", 503)]
+    answers[:] = [schema.UserError("Architect couldn't reach GitHub to look for llama.cpp.", 503)]
     with pytest.raises(e2e.Fail, match="couldn't reach GitHub"):
         e2e.check_builds(latest=latest, rate_limit_wait=lambda: pytest.fail("waited"), sleep=lambda s: None)
 
-    # Without a stand-in it asks through Oracle's own Installer, as a Windows PC.
+    # Without a stand-in it asks through Architect's own Installer, as a Windows PC.
     asked: list[tuple[str, str]] = []
 
     async def fake_latest(self: Any) -> Any:
@@ -503,16 +503,16 @@ def _iss_setup(key: str) -> str:
     return line.split("=", 1)[1].strip()
 
 
-def test_installer_and_oracle_agree_on_the_start_with_windows_entry():
+def test_installer_and_architect_agree_on_the_start_with_windows_entry():
     entries = [_iss_entry(ln) for ln in _iss_section("Registry")]
     run = [e for e in entries if e["ValueName"] == winsys.RUN_VALUE]
-    assert len(run) == 1, "the uninstaller must remove the Run value Oracle writes"
+    assert len(run) == 1, "the uninstaller must remove the Run value Architect writes"
     assert run[0]["Root"] == "HKCU" and run[0]["Subkey"] == winsys.RUN_KEY
     assert "uninsdeletevalue" in run[0]["Flags"].split()
     assert (e2e.RUN_KEY, e2e.RUN_VALUE) == (winsys.RUN_KEY, winsys.RUN_VALUE)
 
 
-def test_installer_looks_for_the_mutex_a_running_oracle_holds():
+def test_installer_looks_for_the_mutex_a_running_architect_holds():
     name = inspect.signature(winsys.single_instance).parameters["name"].default
     code = (ROOT / "packaging" / "installer.iss").read_text(encoding="utf-8")
     assert f"'Local\\{name}'" in code
@@ -526,13 +526,13 @@ def test_installer_check_knows_where_setup_puts_things():
     shortcuts = [_iss_entry(ln) for ln in _iss_section("Icons")]
     assert shortcuts[0]["Name"] == "{userprograms}\\" + e2e.START_MENU_SHORTCUT[-1].removesuffix(".lnk")
     assert e2e.DEFAULT_PORT == config.DEFAULT_PORT
-    assert Paths.standard().data_dir.name.lower() in {e2e.DATA_DIR[-1].lower(), oracle.APP_ID}
+    assert Paths.standard().data_dir.name.lower() in {e2e.DATA_DIR[-1].lower(), architect.APP_ID}
     # Installing over an older copy first removes its modules, so none of them lingers.
     assert [_iss_entry(ln)["Name"] for ln in _iss_section("InstallDelete")] == ["{app}\\_internal"]
     assert _iss_entry(_iss_section("Files")[0])["DestDir"] == "{app}"
-    # "Open Oracle now" must not run after a silent install: the check would wait for it forever.
-    # The only entries that do run then are Oracle's own self-update restarts, which run only when
-    # Oracle started Setup with /RELAUNCH= (oracle/selfupdate.py); the check doesn't pass it.
+    # "Open Architect now" must not run after a silent install: the check would wait for it forever.
+    # The only entries that do run then are Architect's own self-update restarts, which run only when
+    # Architect started Setup with /RELAUNCH= (architect/selfupdate.py); the check doesn't pass it.
     run = [_iss_entry(ln) for ln in _iss_section("Run")]
     assert all("skipifsilent" in e["Flags"].split() or e.get("Check", "").startswith("RelaunchWanted(")
                for e in run)
@@ -540,25 +540,25 @@ def test_installer_check_knows_where_setup_puts_things():
         "Setup.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={Path('out') / 'install.log'}"]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="on Windows the check really installs Oracle")
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows the check really installs Architect")
 def test_installer_check_refuses_to_run_off_windows(tmp_path):
-    out = e2e.check_installer(str(tmp_path / "Oracle-Setup-v1.2.3.exe"), str(tmp_path / "logs"))
+    out = e2e.check_installer(str(tmp_path / "Architect-Setup-v1.2.3.exe"), str(tmp_path / "logs"))
     assert out["ok"] is False and "only works on Windows" in out["error"]
     assert not (tmp_path / "logs").exists()
 
 
 class FakeWindows:
     """A stand-in for the Windows PC the installer check runs on: Setup and the uninstaller put
-    and remove files, a started Oracle answers on its port and registers "start with Windows".
+    and remove files, a started Architect answers on its port and registers "start with Windows".
     ``broken`` names one thing that goes wrong, to see that the check notices."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str = ""):
         self.broken = broken
         self.local, self.roaming = tmp_path / "Local", tmp_path / "Roaming"
-        self.app = self.local / "Programs" / "Oracle"
-        self.data = self.local / "Oracle"
+        self.app = self.local / "Programs" / "Architect"
+        self.data = self.local / "Architect"
         self.shortcut = self.roaming.joinpath(*e2e.START_MENU_SHORTCUT)
-        self.setup = tmp_path / "Oracle-Setup-v1.2.3.exe"
+        self.setup = tmp_path / "Architect-Setup-v1.2.3.exe"
         self.setup.write_bytes(b"MZ")
         self.run_value: str | None = None
         self.procs: list[FakeWindows.Proc] = []
@@ -569,7 +569,7 @@ class FakeWindows:
         monkeypatch.setattr(e2e.subprocess, "Popen", self.popen)
         monkeypatch.setattr(e2e, "run_value", lambda: self.run_value)
         monkeypatch.setattr(e2e, "_answers", lambda port: port == config.DEFAULT_PORT and self.running())
-        monkeypatch.setattr(e2e, "start_oracle", lambda exe, home, port: self.popen([exe, "--home", str(home)]))
+        monkeypatch.setattr(e2e, "start_architect", lambda exe, home, port: self.popen([exe, "--home", str(home)]))
         monkeypatch.setattr(e2e, "Client", lambda port: self)
         monkeypatch.setattr(e2e, "check_web_app", lambda c: {"files": 29})
         # A clock that moves only when the check waits, so a wait that never ends ends at once.
@@ -586,7 +586,7 @@ class FakeWindows:
 
         def wait(self, timeout: float | None = None) -> int:
             if self.code is None:
-                raise subprocess.TimeoutExpired("Oracle.exe", timeout or 0)
+                raise subprocess.TimeoutExpired("Architect.exe", timeout or 0)
             return self.code
 
         def terminate(self) -> None:
@@ -598,39 +598,39 @@ class FakeWindows:
         return any(p.code is None for p in self.procs)
 
     def ok(self, method: str, path: str) -> dict:  # the Client of the quick check
-        return {"app": "oracle", "version": "1.2.3"}
+        return {"app": "architect", "version": "1.2.3"}
 
     def popen(self, cmd: list[str], **kw: Any) -> FakeWindows.Proc:
-        assert Path(cmd[0]) == self.app / "Oracle.exe" and (self.app / "Oracle.exe").exists()
+        assert Path(cmd[0]) == self.app / "Architect.exe" and (self.app / "Architect.exe").exists()
         self.events.append("start" if "--home" not in cmd else "start in a separate data folder")
         if "--home" not in cmd:  # the normal data folder: first launch registers start with Windows
             self.data.mkdir(parents=True, exist_ok=True)
             if self.broken != "no run value":
-                self.run_value = f'"{self.app / "Oracle.exe"}" --autostart'
+                self.run_value = f'"{self.app / "Architect.exe"}" --autostart'
         self.procs.append(self.Proc())
         return self.procs[-1]
 
     def run(self, cmd: list[str], timeout: float | None = None) -> Any:
-        if Path(cmd[0]) == self.app / "Oracle.exe" and cmd[1:] == ["--quit"]:
+        if Path(cmd[0]) == self.app / "Architect.exe" and cmd[1:] == ["--quit"]:
             self.events.append("quit")
             self.stop_all()
             return subprocess.CompletedProcess(cmd, 0)
         assert cmd[1:4] == ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"] and cmd[4].startswith("/LOG=")
         if Path(cmd[0]) == self.setup:
-            self.events.append("setup" + (" over a running Oracle" if self.running() else ""))
-            if self.broken != "setup leaves Oracle running":
+            self.events.append("setup" + (" over a running Architect" if self.running() else ""))
+            if self.broken != "setup leaves Architect running":
                 self.stop_all()
-            for f in ("Oracle.exe", "unins000.exe", "_internal/oracle/web/index.html"):
+            for f in ("Architect.exe", "unins000.exe", "_internal/architect/web/index.html"):
                 (self.app / f).parent.mkdir(parents=True, exist_ok=True)
                 (self.app / f).write_bytes(b"x")
             self.shortcut.parent.mkdir(parents=True, exist_ok=True)
             self.shortcut.write_bytes(b"x")
             if "/RELAUNCH=tray" in cmd and self.broken != "no relaunch":  # installer.iss [Run]
-                self.events.append("setup starts Oracle again")
+                self.events.append("setup starts Architect again")
                 self.procs.append(self.Proc())
             return subprocess.CompletedProcess(cmd, 3 if self.broken == "setup fails" else 0)
         assert Path(cmd[0]) == self.app / "unins000.exe"
-        self.events.append("uninstall" + (" while Oracle runs" if self.running() else ""))
+        self.events.append("uninstall" + (" while Architect runs" if self.running() else ""))
         self.stop_all()
         for f in self.app.rglob("*"):
             if f.is_file():
@@ -648,25 +648,25 @@ class FakeWindows:
             p.code = 0 if p.code is None else p.code
 
 
-def test_installer_check_installs_upgrades_over_a_running_oracle_and_uninstalls(tmp_path, monkeypatch):
+def test_installer_check_installs_upgrades_over_a_running_architect_and_uninstalls(tmp_path, monkeypatch):
     pc = FakeWindows(tmp_path, monkeypatch)
     out = e2e.check_installer(str(pc.setup), str(tmp_path / "logs"), platform="win32")
     assert out.get("error") is None and out["ok"] is True
-    assert pc.events == ["setup", "start in a separate data folder", "start", "setup over a running Oracle",
-                         "start", "setup over a running Oracle", "setup starts Oracle again", "quit",
-                         "start", "uninstall while Oracle runs"]
+    assert pc.events == ["setup", "start in a separate data folder", "start", "setup over a running Architect",
+                         "start", "setup over a running Architect", "setup starts Architect again", "quit",
+                         "start", "uninstall while Architect runs"]
     assert [s["step"] for s in out["steps"]] == [
         "installed", "installed copy serves the web app", "start with Windows registered",
-        "installed over a running Oracle", "self-update restarted Oracle", "uninstalled"]
+        "installed over a running Architect", "self-update restarted Architect", "uninstalled"]
     assert out["steps"][1] == {"step": "installed copy serves the web app", "files": 29, "version": "1.2.3"}
     assert not pc.running() and pc.data.is_dir()
 
 
 @pytest.mark.parametrize("broken,error", [
     ("setup fails", "Setup ended with exit code 3 (see install.log)"),
-    ("no run value", "\"start with Windows\" isn't registered for the installed Oracle"),
-    ("setup leaves Oracle running", "the running Oracle was not closed"),
-    ("no relaunch", "waiting for Setup to start Oracle again after a self-update"),
+    ("no run value", "\"start with Windows\" isn't registered for the installed Architect"),
+    ("setup leaves Architect running", "the running Architect was not closed"),
+    ("no relaunch", "waiting for Setup to start Architect again after a self-update"),
     ("shortcut left", "the uninstaller left behind: the Start menu shortcut"),
     ("run value left", "the uninstaller left behind: the start-with-Windows entry"),
     ("data removed", "chats and settings must be kept"),
@@ -675,40 +675,40 @@ def test_installer_check_notices_what_goes_wrong(tmp_path, monkeypatch, broken, 
     pc = FakeWindows(tmp_path, monkeypatch, broken)
     out = e2e.check_installer(str(pc.setup), str(tmp_path / "logs"), platform="win32")
     assert out["ok"] is False and error in out["error"]
-    assert not pc.running()  # whatever happened, no Oracle is left running
+    assert not pc.running()  # whatever happened, no Architect is left running
 
 
-def test_installer_check_refuses_a_pc_that_already_has_oracle(tmp_path, monkeypatch):
+def test_installer_check_refuses_a_pc_that_already_has_architect(tmp_path, monkeypatch):
     pc = FakeWindows(tmp_path, monkeypatch)
     (pc.app).mkdir(parents=True)
-    (pc.app / "Oracle.exe").write_bytes(b"x")
+    (pc.app / "Architect.exe").write_bytes(b"x")
     out = e2e.check_installer(str(pc.setup), str(tmp_path / "logs"), platform="win32")
     assert out["ok"] is False and "already installed or running" in out["error"]
-    assert pc.events == [] and (pc.app / "Oracle.exe").exists()  # nothing was run, nothing removed
+    assert pc.events == [] and (pc.app / "Architect.exe").exists()  # nothing was run, nothing removed
 
 
 def test_built_app_bundles_the_web_app_and_the_modules_the_launcher_imports_late():
-    spec = (ROOT / "packaging" / "oracle.spec").read_text(encoding="utf-8")
-    assert re.search(r'datas=\[\(str\(ROOT / "oracle" / "web"\), "oracle/web"\)\]', spec)
+    spec = (ROOT / "packaging" / "architect.spec").read_text(encoding="utf-8")
+    assert re.search(r'datas=\[\(str\(ROOT / "architect" / "web"\), "architect/web"\)\]', spec)
     hidden = re.search(r"hiddenimports=\[(.*?)\]", spec, re.S)
-    assert hidden and {"oracle.main", "oracle.app", "oracle.gateway", "oracle.remote"} <= set(
+    assert hidden and {"architect.main", "architect.app", "architect.gateway", "architect.remote"} <= set(
         re.findall(r'"([^"]+)"', hidden.group(1)))
-    # The folder the spec bundles is the one Oracle serves, and it is complete.
-    web = ROOT / "oracle" / "web"
+    # The folder the spec bundles is the one Architect serves, and it is complete.
+    web = ROOT / "architect" / "web"
     assert all((web / f).is_file() for f in ("index.html", "manifest.webmanifest", "sw.js", "assets/app.js"))
-    # The version shown by Windows comes from oracle/__init__.py, not from a second copy.
-    assert 'ROOT / "oracle" / "__init__.py"' in spec
+    # The version shown by Windows comes from architect/__init__.py, not from a second copy.
+    assert 'ROOT / "architect" / "__init__.py"' in spec
 
 
 def test_ci_runs_the_installer_between_building_and_publishing_it():
     windows = _ci_jobs(_ci_text())["windows"]
     order = [windows.index(mark) for mark in (
-        "pyinstaller packaging/oracle.spec",
-        "tools/e2e_real.py --exe dist/Oracle/Oracle.exe",
+        "pyinstaller packaging/architect.spec",
+        "tools/e2e_real.py --exe dist/Architect/Architect.exe",
         "packaging\\installer.iss",
-        'tools/e2e_real.py --installer "dist/Oracle-Setup-v${{ steps.ver.outputs.version }}.exe"',
+        'tools/e2e_real.py --installer "dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe"',
         "Compress-Archive",
-        "name: Oracle-v${{ steps.ver.outputs.version }}-windows")]
+        "name: Architect-v${{ steps.ver.outputs.version }}-windows")]
     assert order == sorted(order)
 
 
@@ -735,7 +735,7 @@ def _run_script(step: str) -> str:
     return "".join(ln[10:] if ln.strip() else "\n" for ln in m.group(1).splitlines(keepends=True))
 
 
-def test_ci_also_runs_every_day_because_oracle_installs_the_newest_llama_cpp():
+def test_ci_also_runs_every_day_because_architect_installs_the_newest_llama_cpp():
     text = _ci_text()
     assert re.search(r'^  schedule:\n    - cron: "\d+ \d+ \* \* \*"', _triggers(text), re.M)
     jobs = _ci_jobs(text)
@@ -765,19 +765,19 @@ def test_ci_checks_the_tag_first_on_every_tag_and_hand_made_release():
 @pytest.mark.parametrize("tag,ok", [
     ("v{version}", True),
     ("{version}", False),  # a release made by hand without the "v": it would get no files
-    ("v{version}.1", False),  # a tag pushed without raising the version in oracle/__init__.py
+    ("v{version}.1", False),  # a tag pushed without raising the version in architect/__init__.py
     ("v0.0.1", False),
     ("release-{version}", False),
 ])
 def test_ci_tag_check_fails_unless_the_tag_is_v_plus_the_version(tag, ok):
-    tag = tag.format(version=oracle.__version__)
+    tag = tag.format(version=architect.__version__)
     done = subprocess.run(["bash", "-euo", "pipefail", "-c", _run_script(_tag_check())], cwd=ROOT,
                           env={"PATH": "/usr/bin:/bin", "GITHUB_REF_NAME": tag}, capture_output=True, text=True,
                           timeout=30)
     assert (done.returncode == 0) is ok, done.stdout + done.stderr
     if not ok:
-        assert done.stdout.startswith(f'::error::The tag is "{tag}", but oracle/__init__.py says version '
-                                      f'"{oracle.__version__}". A release must be tagged "v{oracle.__version__}".')
+        assert done.stdout.startswith(f'::error::The tag is "{tag}", but architect/__init__.py says version '
+                                      f'"{architect.__version__}". A release must be tagged "v{architect.__version__}".')
 
 
 def test_release_job_waits_for_windows_and_the_iphone_app_and_keeps_its_token_to_itself():
@@ -824,9 +824,9 @@ def test_ci_publishes_a_new_version_from_main_exactly_once(tmp_path, ref_type, e
                      "broken": "#!/bin/sh\necho 'gh: Server Error (HTTP 502)' >&2\nexit 1\n"}[gh], encoding="utf-8")
     fake.chmod(0o755)
     out = tmp_path / "out"
-    ref = ref.format(version=oracle.__version__)
+    ref = ref.format(version=architect.__version__)
     env = {"PATH": f"{fake.parent}:/usr/bin:/bin", "GITHUB_REF_TYPE": ref_type, "GITHUB_EVENT_NAME": event,
-           "GITHUB_REF": ref, "GITHUB_REF_NAME": ref.rsplit("/", 1)[-1], "GH_REPO": "someone/Oracle",
+           "GITHUB_REF": ref, "GITHUB_REF_NAME": ref.rsplit("/", 1)[-1], "GH_REPO": "someone/Architect",
            "GITHUB_OUTPUT": str(out)}
     done = subprocess.run(["bash", "-euo", "pipefail", "-c", _run_script(_plan_step())], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=30)
@@ -834,7 +834,7 @@ def test_ci_publishes_a_new_version_from_main_exactly_once(tmp_path, ref_type, e
         assert done.returncode != 0 and "::error::" in done.stdout and not out.exists()
         return
     assert done.returncode == 0, done.stdout + done.stderr
-    assert out.read_text(encoding="utf-8") == f"tag=v{oracle.__version__}\npublish={publish}\n"
+    assert out.read_text(encoding="utf-8") == f"tag=v{architect.__version__}\npublish={publish}\n"
 
 
 @pytest.mark.parametrize("text", [_ci_text(), _ios_text()], ids=["ci.yml", "ios.yml"])
@@ -900,18 +900,18 @@ def test_every_requirement_has_an_exact_version_in_the_lock_file():
         name, oldest = _norm(m.group(1)), tuple(int(x) for x in m.group(2).split("."))
         assert name in pins, f"{m.group(1)} is not pinned in requirements-lock.txt"
         assert pins[name] >= oldest, req
-    # What ends up inside Oracle.exe besides the direct requirements, and what builds it on Windows.
+    # What ends up inside Architect.exe besides the direct requirements, and what builds it on Windows.
     assert {"aiosignal", "frozenlist", "multidict", "yarl", "six", "pyinstaller-hooks-contrib", "pefile",
             "pywin32-ctypes"} <= set(pins)
 
 
 def test_pdf_reading_is_pinned_and_bundled():
     """Project files: pypdf is the one new dependency, pinned like the others, and the modules
-    Oracle.exe --extract loads late are in the built program."""
+    Architect.exe --extract loads late are in the built program."""
     assert "pypdf" in _locked() and any(r.startswith("pypdf>=") for r in _requirements("requirements.txt"))
-    spec = (ROOT / "packaging" / "oracle.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "packaging" / "architect.spec").read_text(encoding="utf-8")
     hidden = re.search(r"hiddenimports=\[(.*?)\],\n", spec, re.S)
-    assert hidden and {"oracle.extract", "oracle.projects", "oracle.tools.files"} <= set(
+    assert hidden and {"architect.extract", "architect.projects", "architect.tools.files"} <= set(
         re.findall(r'"([^"]+)"', hidden.group(1)))
     assert '*collect_submodules("pypdf")' in hidden.group(1)
     assert re.search(r"from PyInstaller\.utils\.hooks import .*\bcollect_submodules\b", spec)
@@ -948,11 +948,11 @@ def test_dependabot_watches_the_pinned_python_packages_and_the_actions():
 # One version number, everywhere
 # ---------------------------------------------------------------------------
 
-_FILE_NAME_RE = re.compile(r"Oracle-(?:Setup-)?v(\d+\.\d+\.\d+)(?:-portable\.zip|\.exe)")
+_FILE_NAME_RE = re.compile(r"Architect-(?:Setup-)?v(\d+\.\d+\.\d+)(?:-portable\.zip|\.exe)")
 
 
 def _stated_versions() -> dict[str, list[str]]:
-    """Every place outside oracle/__init__.py that states Oracle's version."""
+    """Every place outside architect/__init__.py that states Architect's version."""
     def read(rel: str) -> str:
         return (ROOT / rel).read_text(encoding="utf-8")
 
@@ -963,10 +963,10 @@ def _stated_versions() -> dict[str, list[str]]:
         "pyproject.toml": found("pyproject.toml", r'^version = "([^"]+)"$'),
         "packaging/installer.iss": found("packaging/installer.iss", r'^\s*#define AppVersion "([^"]+)"$'),
         "ios/project.yml": found("ios/project.yml", r'^\s*MARKETING_VERSION: "([^"]+)"$'),
-        "ios/Oracle.xcodeproj/project.pbxproj": found("ios/Oracle.xcodeproj/project.pbxproj",
+        "ios/Architect.xcodeproj/project.pbxproj": found("ios/Architect.xcodeproj/project.pbxproj",
                                                       r"^\s*MARKETING_VERSION = ([^;]+);$"),
         "tools/ui_preview.py": found("tools/ui_preview.py", r'^VERSION = "([^"]+)"$'),
-        "docs/RELEASE_NOTES.md (heading)": re.findall(r"\A# Oracle v(\S+)\n", read("docs/RELEASE_NOTES.md")),
+        "docs/RELEASE_NOTES.md (heading)": re.findall(r"\A# Architect v(\S+)\n", read("docs/RELEASE_NOTES.md")),
     }
     for doc in ("README.md", "docs/SETUP.md", "docs/RELEASE_NOTES.md", "ios/README.md"):
         out[f"{doc} (file names)"] = _FILE_NAME_RE.findall(read(doc))
@@ -977,38 +977,38 @@ def test_every_place_that_states_the_version_agrees():
     stated = _stated_versions()
     for where in ("pyproject.toml", "packaging/installer.iss", "ios/project.yml", "tools/ui_preview.py",
                   "docs/RELEASE_NOTES.md (heading)"):
-        assert stated[where] == [oracle.__version__], where
-    assert stated["ios/Oracle.xcodeproj/project.pbxproj"] == [oracle.__version__] * 2  # Debug and Release
+        assert stated[where] == [architect.__version__], where
+    assert stated["ios/Architect.xcodeproj/project.pbxproj"] == [architect.__version__] * 2  # Debug and Release
     # The release notes name the two files of this release. A guide that names a numbered file
     # must name this release's (better: none, so it can't go stale).
-    assert set(stated["docs/RELEASE_NOTES.md (file names)"]) == {oracle.__version__}
+    assert set(stated["docs/RELEASE_NOTES.md (file names)"]) == {architect.__version__}
     assert len(stated["docs/RELEASE_NOTES.md (file names)"]) >= 2
     for where, versions in stated.items():
-        assert set(versions) <= {oracle.__version__}, where
+        assert set(versions) <= {architect.__version__}, where
 
 
 def test_ci_names_the_release_files_after_the_app_version():
     text = _ci_text()
-    assert 'python -c "import oracle; print(oracle.__version__)"' in text
+    assert 'python -c "import architect; print(architect.__version__)"' in text
     assert '"/DAppVersion=${{ steps.ver.outputs.version }}" packaging\\installer.iss' in text
-    assert _iss_setup("OutputBaseFilename") == "Oracle-Setup-v{#AppVersion}"
-    assert "dist/Oracle-Setup-v${{ steps.ver.outputs.version }}.exe" in text
-    assert "dist/Oracle-v${{ steps.ver.outputs.version }}-portable.zip" in text
+    assert _iss_setup("OutputBaseFilename") == "Architect-Setup-v{#AppVersion}"
+    assert "dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe" in text
+    assert "dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip" in text
 
 
-def test_oracles_voice_is_pinned_and_bundled():
-    """Oracle's voice (oracle.speech) runs sherpa-onnx in "Oracle.exe --speak-worker": the
-    package, its compiled module and onnxruntime's DLLs must be inside Oracle.exe, and the
+def test_architects_voice_is_pinned_and_bundled():
+    """Architect's voice (architect.speech) runs sherpa-onnx in "Architect.exe --speak-worker": the
+    package, its compiled module and onnxruntime's DLLs must be inside Architect.exe, and the
     version must stay on 1.13.x (2.0.x has no espeak frontend, so the voices can't speak)."""
-    from oracle import main as main_mod
-    from oracle import speech
+    from architect import main as main_mod
+    from architect import speech
 
     pins = _locked()
     assert pins.get("sherpa-onnx", (0,))[:2] == (1, 13) and pins.get("sherpa-onnx-core") == pins["sherpa-onnx"]
     assert any(r.startswith("sherpa-onnx>=") for r in _requirements("requirements.txt"))
-    spec = (ROOT / "packaging" / "oracle.spec").read_text(encoding="utf-8")
-    assert '"oracle.speech"' in spec and 'collect_submodules("sherpa_onnx")' in spec
+    spec = (ROOT / "packaging" / "architect.spec").read_text(encoding="utf-8")
+    assert '"architect.speech"' in spec and 'collect_submodules("sherpa_onnx")' in spec
     assert 'binaries=collect_dynamic_libs("sherpa_onnx")' in spec
     assert re.search(r"from PyInstaller\.utils\.hooks import .*\bcollect_dynamic_libs\b", spec)
-    assert '"numpy"' in spec  # still left out: Oracle's voice doesn't need it
+    assert '"numpy"' in spec  # still left out: Architect's voice doesn't need it
     assert main_mod.SPEAK_FLAG == speech.WORKER_FLAG

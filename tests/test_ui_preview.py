@@ -12,12 +12,12 @@ from typing import Any
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from oracle.gateway import server as server_mod
-from oracle.schema import MSG_SETTINGS_STALE
+from architect.gateway import server as server_mod
+from architect.schema import MSG_SETTINGS_STALE
 
 
 def _load() -> Any:
-    name = "oracle_ui_preview"
+    name = "architect_ui_preview"
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / "tools" / "ui_preview.py")
@@ -65,9 +65,9 @@ def test_the_preview_uses_the_gateways_words():
 
 async def test_a_tailscale_conflict_looks_and_settles_like_the_real_one(pc, monkeypatch):
     """The settings card is built from RemoteStatus.conflict: the preview hands out the same fields,
-    in the real words, and settles it the way oracle.remote does."""
-    from oracle import remote
-    from oracle.schema import RemoteConflict
+    in the real words, and settles it the way architect.remote does."""
+    from architect import remote
+    from architect.schema import RemoteConflict
 
     monkeypatch.setattr(preview, "RESOLVE_SECONDS", 0.0)
     for kind in preview.REMOTE_CONFLICTS:
@@ -86,7 +86,7 @@ async def test_a_tailscale_conflict_looks_and_settles_like_the_real_one(pc, monk
     assert (await r.json())["conflict"]["target"] == target
     r = await pc.post("/api/remote", json={"mode": "tailscale", "resolve": "replace", "target": target})
     assert await r.json() == {"mode": "tailscale", "state": "on", "url": preview.TS_ADDRESS, "message": preview.MSG_TS_ON}
-    # "Keep both": Oracle's address gets a port, and pairing codes carry it.
+    # "Keep both": Architect's address gets a port, and pairing codes carry it.
     await pc.post("/__preview/remote-conflict?kind=running")
     r = await pc.post("/api/remote", json={"mode": "tailscale", "resolve": "keep-both"})
     assert (await r.json())["url"] == f"{preview.TS_ADDRESS}:8443"
@@ -158,7 +158,7 @@ async def test_a_code_for_an_api_key_works_once_and_sets_no_cookie(pc):
     assert r.status == 200
     body = await r.json()
     assert body["device"]["kind"] == "api" and body["token"]
-    assert "oracle_token" not in r.cookies
+    assert "architect_token" not in r.cookies
     r = await pc.post("/api/pair", json={"code": code, "name": "Someone else", "kind": "api"})
     assert r.status == 400
 
@@ -166,7 +166,7 @@ async def test_a_code_for_an_api_key_works_once_and_sets_no_cookie(pc):
 async def test_pages_get_the_gateways_security_headers(pc):
     """What the real Content-Security-Policy would block must be blocked in the preview too, or the
     browser smoke test passes for a page that breaks behind the real gateway."""
-    from oracle.gateway import auth
+    from architect.gateway import auth
 
     for path in ("/", "/assets/app.js", "/api/status", "/sw.js"):
         r = await pc.get(path)
@@ -310,8 +310,8 @@ async def _chat(client: TestClient, **body: Any) -> str:
 
 
 def test_the_preview_uses_the_real_words_for_web_search():
-    from oracle.gateway.server import MSG_PC_ONLY_WEB_TEST
-    from oracle.schema import MSG_WEB_OFF_IN_CHAT
+    from architect.gateway.server import MSG_PC_ONLY_WEB_TEST
+    from architect.schema import MSG_WEB_OFF_IN_CHAT
 
     assert preview.MSG_FORCE_OFF == MSG_WEB_OFF_IN_CHAT
     assert preview.MSG_PC_ONLY_WEB_TEST == MSG_PC_ONLY_WEB_TEST
@@ -449,8 +449,8 @@ def test_export_fixtures_writes_the_search_reply_and_damaged_variants(tmp_path):
 
 
 def test_the_preview_uses_the_real_words_for_projects():
-    from oracle import projects
-    from oracle.gateway import server
+    from architect import projects
+    from architect.gateway import server
 
     assert preview.MAX_UPLOAD_BODY == server.MAX_UPLOAD_BODY
     assert preview.UPLOAD_RETRY_NOTE == server.MSG_UPLOAD_BUSY
@@ -508,7 +508,7 @@ async def test_a_project_carries_its_files_and_what_the_model_can_read(pc):
 
 
 async def test_a_project_is_created_changed_and_deleted_like_on_the_pc(pc):
-    from oracle import projects
+    from architect import projects
 
     r = await pc.post("/api/projects", json={"name": "   "})
     assert r.status == 400 and (await r.json())["error"] == projects.MSG_NAME
@@ -544,7 +544,7 @@ async def test_a_project_is_created_changed_and_deleted_like_on_the_pc(pc):
 
 
 async def test_files_are_uploaded_checked_and_read_like_on_the_pc(pc, monkeypatch):
-    from oracle import extract, projects
+    from architect import extract, projects
 
     monkeypatch.setattr(preview, "READ_SECONDS", 0.05)
     p = await (await pc.post("/api/projects", json={"name": "Files"})).json()
@@ -661,7 +661,7 @@ async def test_each_model_says_whether_it_can_think_and_which_levels(pc):
 
 
 async def test_a_chat_keeps_its_level_like_the_pc(pc):
-    from oracle.chats import MSG_EFFORT
+    from architect.chats import MSG_EFFORT
 
     cid = await _chat(pc)
     r = await pc.patch(f"/api/chats/{cid}", json={"effort": "high"})
@@ -683,7 +683,7 @@ async def test_a_chat_keeps_its_level_like_the_pc(pc):
 
 
 async def test_think_forever_ends_with_the_pcs_words_and_a_lower_level(pc):
-    from oracle.chats import THOUGHT_TOO_LONG_AUTO, THOUGHT_TOO_LONG_LEVEL
+    from architect.chats import THOUGHT_TOO_LONG_AUTO, THOUGHT_TOO_LONG_LEVEL
 
     cid = await _chat(pc)
     assert (await pc.post(f"/api/chats/{cid}/send", json={"content": "think forever"})).status == 200
@@ -706,7 +706,7 @@ def quick_screen(monkeypatch):
 
 
 def test_the_preview_uses_the_real_words_for_screen_control():
-    from oracle import app as app_mod
+    from architect import app as app_mod
 
     for name in ("MSG_CHECK_PC_FIRST", "MSG_TEST_NEEDS_MODEL", "MSG_TEST_NEEDS_VISION", "MSG_TEST_NEEDS_TOOLS",
                  "MSG_SHOT_GONE"):
@@ -767,7 +767,7 @@ async def test_a_screen_run_from_the_pc_asks_acts_and_locks_the_api(pc, quick_sc
     assert st["active"] is True and st["chatId"] == cid and st["ask"] == "Open Notepad"
     # Every change waits (423), except the four ways out.
     r = await pc.post("/api/chats", json={})
-    assert r.status == 423 and (await r.json())["error"].startswith("Oracle is controlling the screen right now.")
+    assert r.status == 423 and (await r.json())["error"].startswith("Architect is controlling the screen right now.")
     assert (await pc.post("/api/chats/nothere/stop", json={})).status == 200
     await pc.post("/__preview/screen", json={"release": True})
     st = await _wait_for(waiting, "the typing question", 5)
@@ -829,7 +829,7 @@ async def test_another_device_never_starts_a_run_and_sees_no_typed_text(device, 
     st = await _wait_for(typing, "the typing question", 5)
     assert st["ask"] == f"Type ({len(preview.SCREEN_TASK)} characters)" and "public" not in st
     r = await device.post("/api/chats", json={})
-    assert r.status == 423 and (await r.json())["error"].startswith("Oracle is controlling the PC right now.")
+    assert r.status == 423 and (await r.json())["error"].startswith("Architect is controlling the PC right now.")
     assert (await device.get(f"/api/chats/{cid}/shots/abcdefabcdef/1.jpg")).status == 403
     await device.post("/__preview/screen", json={"hold": False})
     done = await _reply(device, cid)
@@ -873,11 +873,11 @@ async def _wait_state(client: TestClient, part: str, want: str) -> dict:
     return st
 
 
-async def test_oracles_voice_in_the_preview(pc, device):
-    """Voice conversations and Read aloud (Oracle 2.2): the download, the PC's sentences, a WAV."""
-    from oracle.gateway.server import MSG_PC_ONLY_SPEECH, MSG_SPEAK
-    from oracle.schema import SPEAK_VOICE_IDS
-    from oracle.speech import MSG_NO_LANGUAGE, MSG_NOT_READY, MSG_OFF
+async def test_architects_voice_in_the_preview(pc, device):
+    """Voice conversations and Read aloud (Architect 2.2): the download, the PC's sentences, a WAV."""
+    from architect.gateway.server import MSG_PC_ONLY_SPEECH, MSG_SPEAK
+    from architect.schema import SPEAK_VOICE_IDS
+    from architect.speech import MSG_NO_LANGUAGE, MSG_NOT_READY, MSG_OFF
 
     st = (await (await pc.get("/api/status")).json())["speech"]
     assert (st["state"], st["downloadMB"], st["voice"], st["speed"]) == ("missing", 334, "af_heart", "unhurried")
@@ -924,8 +924,8 @@ async def _send_and_wait(client: TestClient, cid: str, text: str) -> dict:
 
 async def test_message_actions_in_the_preview(pc):
     """Edit keeps versions (the arrows switch them), a reaction is kept and recorded, delete takes
-    a message with its reply, and Oracle's own project chats can't be changed."""
-    from oracle.chats import MESSAGE_NOT_FOUND
+    a message with its reply, and Architect's own project chats can't be changed."""
+    from architect.chats import MESSAGE_NOT_FOUND
 
     cid = (await (await pc.post("/api/chats", json={})).json())["id"]
     first = await _send_and_wait(pc, cid, "Hello there")

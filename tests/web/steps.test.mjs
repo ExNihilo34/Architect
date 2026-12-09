@@ -1,4 +1,4 @@
-// Unit tests for oracle/web/assets/ui/steps.js: the work row's timeline, which source chips are
+// Unit tests for architect/web/assets/ui/steps.js: the work row's timeline, which source chips are
 // shown, citation links and the live link rule (design 1.1).
 //   node --test tests/web/*.test.mjs
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import {
   stepsOf, sourcesOf, noticesOf, mergeStep, mergeSources, timeline, summaryText, summaryParts, activeLabel, workLabel,
   sourceName, sourceHref, chipPlan, citeParts, canonicalAddress, findAddresses, allowedAddresses, guardsLinks, linkAllowed,
   stepIcon, FAILED_PHRASE,
-} from '../../oracle/web/assets/ui/steps.js';
+} from '../../architect/web/assets/ui/steps.js';
 
 const search = (over = {}) => ({ id: 's1', kind: 'search', tool: 'web_search', status: 'done', title: 'Searched the web', detail: 'router mode', at: 0, ...over });
 const page = (over = {}) => ({ id: 's2', kind: 'page', tool: 'read_page', status: 'done', title: 'Read a page', detail: 'example.org', at: 0, ...over });
@@ -121,7 +121,7 @@ test('citations: only numbers of sources that exist become links', () => {
 });
 
 test('addresses are compared as the PC compares them (prompt.canonical_address)', () => {
-  // The expected values are what oracle/tools/prompt.py gives for the same input.
+  // The expected values are what architect/tools/prompt.py gives for the same input.
   assert.equal(canonicalAddress('HTTPS://Example.ORG/Path?Q=1#frag'), 'https://example.org/Path?Q=1');
   assert.equal(canonicalAddress('https://example.org'), 'https://example.org/');
   assert.equal(canonicalAddress('www.example.com/a'), 'https://www.example.com/a');

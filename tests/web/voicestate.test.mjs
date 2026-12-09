@@ -1,11 +1,11 @@
-// Unit tests for oracle/web/assets/ui/voicestate.js (voice typing without a page or microphone).
+// Unit tests for architect/web/assets/ui/voicestate.js (voice typing without a page or microphone).
 //   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RATE, T, fmtMB, voiceShown, micAction, micProblem, micError, clock, Resampler, toInt16, level, pcmBase64,
   spokenText, composeText,
-} from '../../oracle/web/assets/ui/voicestate.js';
+} from '../../architect/web/assets/ui/voicestate.js';
 
 const st = (voice, features = ['voice']) => ({ features, voice });
 

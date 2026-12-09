@@ -15,16 +15,16 @@ harmless query, and prints one line each::
     Mojeek      honest name   status 403  blocked (status 403)
     Wikipedia   honest name   status 200  5 results
 
-"browser name" is the User-Agent string of a browser, "honest name" is Oracle's own
-(``oracle.websearch.HONEST_UA``). The two search pages are asked with both, which answers the
-question behind ``oracle.websearch.SEARCH_BROWSER_UA``: when a page answers the honest name too,
+"browser name" is the User-Agent string of a browser, "honest name" is Architect's own
+(``architect.websearch.HONEST_UA``). The two search pages are asked with both, which answers the
+question behind ``architect.websearch.SEARCH_BROWSER_UA``: when a page answers the honest name too,
 that switch can be turned off.
 
 ``--save FOLDER`` keeps what each service sent (``duckduckgo-browser.html`` and so on). No
 cookie is sent and the query is fixed, so the files hold nothing personal; they are what
 ``tests/fixtures/web/`` should be refreshed from when a service changes its page.
 
-The same probe runs inside Oracle for "Save a test report" (``Search.probe``). The exit code is
+The same probe runs inside Architect for "Save a test report" (``Search.probe``). The exit code is
 0 when at least one service gave results, 1 otherwise.
 """
 
@@ -38,8 +38,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oracle.config import clean_searxng_url  # noqa: E402
-from oracle.websearch import SEARCH_BROWSER_UA, Search  # noqa: E402
+from architect.config import clean_searxng_url  # noqa: E402
+from architect.websearch import SEARCH_BROWSER_UA, Search  # noqa: E402
 
 
 def report_lines(report: list[dict[str, Any]]) -> list[str]:
@@ -70,13 +70,13 @@ def advice(report: list[dict[str, Any]], browser_ua: bool = SEARCH_BROWSER_UA) -
         name = by_ua["browser"]["name"]
         browser, honest = by_ua["browser"]["results"] > 0, by_ua["honest"]["results"] > 0
         if honest and browser_ua:
-            lines.append(f"{name} answers Oracle's honest name too.")
+            lines.append(f"{name} answers Architect's honest name too.")
         elif browser and not honest and by_ua["honest"]["error"] != "resting":
             lines.append(f"{name} answers only the browser name.")
         elif not browser and not honest:
             lines.append(f"{name} gave no results from this connection.")
     if lines and browser_ua and all(line.endswith("honest name too.") for line in lines):
-        lines.append("SEARCH_BROWSER_UA in oracle/websearch.py could be set to False.")
+        lines.append("SEARCH_BROWSER_UA in architect/websearch.py could be set to False.")
     return lines
 
 

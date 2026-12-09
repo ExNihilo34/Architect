@@ -1,4 +1,4 @@
-// Unit tests for oracle/web/assets/ui/screenstate.js: what the page says about screen control
+// Unit tests for architect/web/assets/ui/screenstate.js: what the page says about screen control
 // (design 1.4): the reasons under the "+" menu's row, whether a chat is switched on, the cover and
 // the banner during a run, the screenshots' addresses and the Settings lines.   node --test tests/web/
 import test from 'node:test';
@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import {
   T, contextLine, hasScreen, screenStatus, rememberAppWindow, isAppWindow, screenArmed, whyOff, hasWebSources, screenReason,
   screenRunning, coverShown, bannerShown, shotUrl, secondsLine, honestNote,
-} from '../../oracle/web/assets/ui/screenstate.js';
-import { state } from '../../oracle/web/assets/ui/store.js';
+} from '../../architect/web/assets/ui/screenstate.js';
+import { state } from '../../architect/web/assets/ui/store.js';
 
 const PC = { authenticated: true, local: true };
 const PHONE = { authenticated: true, local: false, device: { id: 'd3v1ce00', name: "Alex's iPhone" } };
@@ -65,7 +65,7 @@ test('the reasons under the row, in the PC\'s own order', () => {
   assert.equal(why({ enabled: false, checked: false }), T.off);
   assert.equal(T.off, 'Off. Turn it on in Settings → Tools.');
   assert.equal(why({ checked: false }), 'Check this PC first: Settings → Tools.');
-  assert.equal(why({}, {}, chat(), false), 'Screen control works from the Oracle app window. Open it from the tray icon.');
+  assert.equal(why({}, {}, chat(), false), 'Screen control works from the Architect app window. Open it from the tray icon.');
   assert.equal(why({}, { vision: false }), 'Screen control needs a model that can see pictures.');
   assert.equal(why({}, { id: '', name: '', vision: false }), T.see);
   assert.equal(why({}, { tools: false }), "This model can't use tools.");
@@ -76,7 +76,7 @@ test('the reasons under the row, in the PC\'s own order', () => {
   assert.equal(why({}, {}, chat({ messages: [{ role: 'assistant', sources: [{ n: 1, kind: 'web', url: 'https://example.com' }] }] })),
     'This chat has web pages in it. Start a new chat for screen control.');
   assert.equal(why({}, {}, chat({ messages: [{ role: 'assistant', sources: [{ n: 1, kind: 'file' }] }] })), null);
-  assert.equal(why({ available: 'Oracle was started as administrator' }), 'Oracle was started as administrator.');
+  assert.equal(why({ available: 'Architect was started as administrator' }), 'Architect was started as administrator.');
   // "Choose a model" goes with the reasons a model can fix.
   reset({ st: status(ready(), { tools: false }) });
   assert.equal(screenReason(state.chat, { appWindow: true }).link, 'model');
@@ -115,8 +115,8 @@ test('during a run: the cover on the PC, the banner and a waiting Send elsewhere
   assert.equal(bannerShown(), true);
   reset({ auth: PHONE });
   assert.equal(bannerShown(), false);
-  assert.equal(T.controlling, 'Oracle is controlling the PC.');
-  assert.equal(T.sendLocked, 'Oracle is controlling the PC. You can send again when it has finished.');
+  assert.equal(T.controlling, 'Architect is controlling the PC.');
+  assert.equal(T.sendLocked, 'Architect is controlling the PC. You can send again when it has finished.');
 });
 
 test('screenshots have an address on the PC only, and only for a well-formed step', () => {
@@ -135,13 +135,13 @@ test('the Settings lines', () => {
   assert.equal(secondsLine(), 'About 14 seconds per step with Qwen 3.6 27B.');
   reset();
   assert.equal(secondsLine(), '');
-  assert.match(honestNote(20), /it stops after 20 actions\. Oracle asks you before every action\./);
+  assert.match(honestNote(20), /it stops after 20 actions\. Architect asks you before every action\./);
   assert.match(honestNote(undefined), /stops after 15 actions/);
   assert.equal(hasWebSources({}), false);
 });
 
 test('a screen step waiting for the person says where to answer', async () => {
-  const { activeLabel, SCREEN_WAITING } = await import('../../oracle/web/assets/ui/steps.js');
+  const { activeLabel, SCREEN_WAITING } = await import('../../architect/web/assets/ui/steps.js');
   assert.equal(SCREEN_WAITING, T.waiting);
   assert.equal(activeLabel({ id: 's1', kind: 'screen', status: 'waiting', title: 'Click here' }), T.waiting);
   assert.equal(activeLabel({ id: 's1', kind: 'other', status: 'waiting' }), 'Waiting for your answer on the bar…');

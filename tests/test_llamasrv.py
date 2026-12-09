@@ -1,4 +1,4 @@
-"""Tests for oracle.llamasrv, run against tools/mockllama.py (in-process and as a subprocess)."""
+"""Tests for architect.llamasrv, run against tools/mockllama.py (in-process and as a subprocess)."""
 
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ import aiohttp
 import pytest
 from aiohttp import web
 
-from oracle import engine, llamasrv
-from oracle.llamasrv import (
+from architect import engine, llamasrv
+from architect.llamasrv import (
     PresetEntry,
     RingLog,
     RouterClient,
@@ -35,7 +35,7 @@ from oracle.llamasrv import (
     parse_router_model,
     write_preset,
 )
-from oracle.schema import UserError
+from architect.schema import UserError
 
 ROOT = Path(__file__).resolve().parents[1]
 MOCK_PATH = ROOT / "tools" / "mockllama.py"
@@ -514,7 +514,7 @@ async def test_supervisor_stop_unloads_models_first(make_sup):
     await asyncio.wait_for(sup.stop(), 5)
     tail = sup.log.tail()
     assert "unloading model 'alpha'" in tail
-    assert tail.index("unloading model 'alpha'") < tail.index("[oracle] Stopping llama.cpp")
+    assert tail.index("unloading model 'alpha'") < tail.index("[architect] Stopping llama.cpp")
 
 
 async def test_supervisor_start_failure_reports_log_lines(make_sup, tmp_path):
@@ -525,7 +525,7 @@ async def test_supervisor_start_failure_reports_log_lines(make_sup, tmp_path):
     msg = ei.value.message
     assert "llama.cpp stopped while starting (exit code 1)" in msg
     assert "failed to parse server config file" in msg
-    assert "couldn't read Oracle's model list" in msg  # plain-English hint
+    assert "couldn't read Architect's model list" in msg  # plain-English hint
     assert sup.state == "error" and sup.message == msg
     assert [s for s, _ in states] == ["starting", "error"]
     assert sup.pid is None
@@ -676,12 +676,12 @@ def test_supervisor_command_line_and_environment(tmp_path, monkeypatch):
 
     monkeypatch.setenv("LLAMA_ARG_MODEL", "/some/model.gguf")
     monkeypatch.setenv("LLAMA_ARG_HF_REPO", "x/y")
-    monkeypatch.setenv("ORACLE_TEST_VAR", "kept")
-    monkeypatch.setenv("ORACLE_GITHUB_TOKEN", "ghp_secret")  # Oracle's own, for llama.cpp release checks
+    monkeypatch.setenv("ARCHITECT_TEST_VAR", "kept")
+    monkeypatch.setenv("ARCHITECT_GITHUB_TOKEN", "ghp_secret")  # Architect's own, for llama.cpp release checks
     env = sup._environment()
     assert "LLAMA_ARG_MODEL" not in env and "LLAMA_ARG_HF_REPO" not in env
-    assert "ORACLE_GITHUB_TOKEN" not in env and "ghp_secret" not in env.values()
-    assert env["ORACLE_TEST_VAR"] == "kept" and env["LLAMA_CACHE"] == "/c"
+    assert "ARCHITECT_GITHUB_TOKEN" not in env and "ghp_secret" not in env.values()
+    assert env["ARCHITECT_TEST_VAR"] == "kept" and env["LLAMA_CACHE"] == "/c"
     assert engine.GITHUB_TOKEN_ENV in llamasrv._ENV_DROP  # the two modules name the same variable
 
 
@@ -770,7 +770,7 @@ async def test_client_health_and_auth(mock_router):
     bad = RouterClient(m.url, "wrong-key")
     try:
         assert await bad.health()  # /health is public
-        with pytest.raises(UserError, match="refused Oracle's key"):
+        with pytest.raises(UserError, match="refused Architect's key"):
             await bad.models()
     finally:
         await bad.close()
@@ -1233,7 +1233,7 @@ def test_parse_router_model_shapes():
 
 def test_http_error_mapping():
     e = llamasrv._http_error(401, "Invalid API Key", "authentication_error", "list the models")
-    assert "refused Oracle's key" in e.message and e.status == 502
+    assert "refused Architect's key" in e.message and e.status == 502
     e = llamasrv._http_error(503, "Loading model", "unavailable_error", "list the models")
     assert e.status == 503 and "busy" in e.message
     e = llamasrv._http_error(400, "", "", "load x")
@@ -1252,7 +1252,7 @@ def test_mock_cli_info_flags():
     run = [sys.executable, str(MOCK_PATH)]
     out = subprocess.run(run + ["--version"], capture_output=True, text=True, timeout=10)
     assert out.returncode == 0 and "version: 1.1.1-dev (build 12939, commit mock)" in out.stdout
-    from oracle import engine
+    from architect import engine
     assert engine.parse_version_output(out.stdout) == "b12939"
     out = subprocess.run(run + ["--list-devices"], capture_output=True, text=True, timeout=10)
     assert out.stdout.startswith("Available devices:\n  CPU: Mock CPU (16384 MiB, 8192 MiB free)")
@@ -1475,7 +1475,7 @@ def test_mock_strict_mode_checks_preset_keys(tmp_path, args, problem):
         mockllama.create_app(str(preset), KEY, 1, strict=True)
 
 
-def test_presets_oracle_writes_pass_strict_mode(tmp_path):
+def test_presets_architect_writes_pass_strict_mode(tmp_path):
     """Every key build_args can produce is one llama.cpp b12939 accepts."""
     s = {"contextSize": 8192, "gpuLayers": "all", "thinking": "on", "temperature": 0.6, "topP": 0.9,
          "topK": 40, "minP": 0.05, "presencePenalty": 1.1, "vision": False}
@@ -1559,13 +1559,13 @@ async def test_reload_unloads_a_running_model_whose_options_changed(mock_router,
 
 
 # ---------------------------------------------------------------------------
-# The key only goes to the llama-server Oracle started
+# The key only goes to the llama-server Architect started
 # ---------------------------------------------------------------------------
 
 
 class Squatter:
     """Another program on the PC that listens on a loopback port and answers every request with
-    200, the way a program after Oracle's llama.cpp key would."""
+    200, the way a program after Architect's llama.cpp key would."""
 
     def __init__(self) -> None:
         self.requests: list[tuple[str, str]] = []  # (path, Authorization header)
@@ -1598,12 +1598,12 @@ class Squatter:
 
 needs_listener_check = pytest.mark.skipif(
     not (sys.platform == "win32" or sys.platform.startswith("linux")),
-    reason="Oracle can tell who listens on a port only on Windows and Linux")
+    reason="Architect can tell who listens on a port only on Windows and Linux")
 
 
 @needs_listener_check
 async def test_another_program_on_the_port_never_gets_the_key(make_sup, monkeypatch):
-    """A program that takes llama.cpp's port between Oracle picking it and llama-server binding
+    """A program that takes llama.cpp's port between Architect picking it and llama-server binding
     it answers /health. It must not be taken for llama-server: no request with the key goes to
     it, and llama.cpp is started on another port."""
     squatter = await Squatter().start()
@@ -1612,7 +1612,7 @@ async def test_another_program_on_the_port_never_gets_the_key(make_sup, monkeypa
         spare = free_port()
         sup.PORT_RANGE = [squatter.port, spare]
         real_free = llamasrv._port_free
-        # The race: when Oracle looked, the port was still free.
+        # The race: when Architect looked, the port was still free.
         monkeypatch.setattr(llamasrv, "_port_free", lambda p: True if p == squatter.port else real_free(p))
         await asyncio.wait_for(sup.start(), 10)
         assert sup.state == "running" and sup.base_url == f"http://127.0.0.1:{spare}"
@@ -1648,7 +1648,7 @@ async def test_a_fixed_port_another_program_holds_is_an_error_not_a_leak(make_su
 
 @needs_listener_check
 async def test_the_port_of_a_crashed_llama_cpp_is_not_sent_the_key(make_sup):
-    """After a crash the port is free for anyone until llama.cpp is back: requests Oracle makes
+    """After a crash the port is free for anyone until llama.cpp is back: requests Architect makes
     meanwhile (its model list is read every few seconds) must not carry the key there."""
     sup, states = make_sup()
     sup.RESTART_DELAYS = (1.5, 1.5, 1.5)
@@ -1672,8 +1672,8 @@ async def test_the_port_of_a_crashed_llama_cpp_is_not_sent_the_key(make_sup):
     assert client.suspended
 
 
-async def test_a_port_lost_to_another_oracle_is_tried_again_on_the_next_one(make_sup, monkeypatch):
-    """Two Oracles (or two test runs) can pick the same free port at the same moment: the one
+async def test_a_port_lost_to_another_architect_is_tried_again_on_the_next_one(make_sup, monkeypatch):
+    """Two Architects (or two test runs) can pick the same free port at the same moment: the one
     whose llama-server can't bind it moves on to the next port instead of giving up."""
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))  # bound but not listening: nothing answers, llama-server can't bind
@@ -1829,19 +1829,19 @@ def test_listener_owner_tells_own_child_from_other_programs():
 
 
 # ---------------------------------------------------------------------------
-# llama-server ends when Oracle does (Windows job object)
+# llama-server ends when Architect does (Windows job object)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="job objects are a Windows feature")
 def test_a_job_with_kill_on_close_takes_its_processes_along_when_its_owner_dies(tmp_path):
-    """What keeps llama-server from holding the graphics memory after Oracle crashed or was
-    killed: the job handle closes with Oracle's process, and Windows ends everything in the job."""
+    """What keeps llama-server from holding the graphics memory after Architect crashed or was
+    killed: the job handle closes with Architect's process, and Windows ends everything in the job."""
     helper = tmp_path / "owner.py"
     helper.write_text(
         "import subprocess, sys, time\n"
         f"sys.path.insert(0, {str(ROOT)!r})\n"
-        "from oracle import procutil\n"
+        "from architect import procutil\n"
         "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], **procutil.hidden_kwargs())\n"
         "job = procutil.Job(kill_on_close=True)\n"
         "job.assign(child.pid)\n"
@@ -2319,8 +2319,8 @@ async def test_context_size_is_enforced_when_asked(mock_router):
 
 async def test_tool_loop_runs_against_the_mock(mock_router):
     """The real loop, the real client and the mock's request checks together."""
-    from oracle.tools import RunPlan, ToolContext, ToolResult, ToolSpec
-    from oracle.tools.loop import run_loop
+    from architect.tools import RunPlan, ToolContext, ToolResult, ToolSpec
+    from architect.tools.loop import run_loop
 
     m = await mock_router()
 

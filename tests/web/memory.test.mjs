@@ -1,13 +1,13 @@
-// Oracle's memory: what the page says about it (ui/memorystate.js).
+// Architect's memory: what the page says about it (ui/memorystate.js).
 // Run with: node --test tests/web/
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   memorySupported, memoryPath, notesOf, factsText, memoryLine, recentOf, editorText, noteText, isDirty,
-} from '../../oracle/web/assets/ui/memorystate.js';
+} from '../../architect/web/assets/ui/memorystate.js';
 
-test('which Oracle has a memory, and where each memory lives', () => {
+test('which Architect has a memory, and where each memory lives', () => {
   assert.equal(memorySupported({ features: ['tools', 'memory'] }), true);
   assert.equal(memorySupported({ features: ['tools'] }), false);
   assert.equal(memorySupported(undefined), false);
@@ -37,7 +37,7 @@ test('notes are cleaned before they are shown', () => {
   assert.equal(memoryLine({}), '');
 });
 
-test('what Oracle learned by itself, newest first, in plain words', () => {
+test('what Architect learned by itself, newest first, in plain words', () => {
   const recent = [
     { at: 't1', action: 'remember', scope: 'app', subject: 'About you', fact: 'Is a nurse.', chatId: 'a'.repeat(16), chatTitle: 'Lisbon' },
     { at: 't2', action: 'forget', subject: 'Home', fact: 'Lives in Porto.', chatId: '<x>' },

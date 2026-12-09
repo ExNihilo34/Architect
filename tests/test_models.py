@@ -1,4 +1,4 @@
-"""Tests for oracle/models.py: names, folder scan, scan cache, fit verdicts, catalog."""
+"""Tests for architect/models.py: names, folder scan, scan cache, fit verdicts, catalog."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from oracle import models
-from oracle.gguf import GGUFMeta
-from oracle.models import (
+from architect import models
+from architect.gguf import GGUFMeta
+from architect.models import (
     CATALOG,
     GiB,
     LocalModel,
@@ -29,7 +29,7 @@ from oracle.models import (
     save_scan_cache,
     scan,
 )
-from oracle.schema import ModelSettings
+from architect.schema import ModelSettings
 from tests.test_gguf import ARR, STR, U32, model_kvs, projector_kvs, write_gguf
 
 
@@ -919,29 +919,29 @@ async def test_scan_accepts_a_quoted_folder(tmp_path: Path) -> None:
 async def test_scan_does_not_expand_variables_in_stored_folders(tmp_path: Path,
                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     mk(tmp_path / "Elsewhere" / "m.gguf")
-    monkeypatch.setenv("ORACLE_TEST_SOMEWHERE", str(tmp_path / "Elsewhere"))
+    monkeypatch.setenv("ARCHITECT_TEST_SOMEWHERE", str(tmp_path / "Elsewhere"))
     monkeypatch.chdir(tmp_path)
-    stored = ["${ORACLE_TEST_SOMEWHERE}", "$ORACLE_TEST_SOMEWHERE"]
+    stored = ["${ARCHITECT_TEST_SOMEWHERE}", "$ARCHITECT_TEST_SOMEWHERE"]
     if sys.platform == "win32":
-        stored.append("%ORACLE_TEST_SOMEWHERE%")
+        stored.append("%ARCHITECT_TEST_SOMEWHERE%")
     for folder in stored:
         assert await scan([folder], []) == [], folder
-    # A relative folder isn't read from wherever Oracle happened to start.
+    # A relative folder isn't read from wherever Architect happened to start.
     assert await scan(["Elsewhere"], []) == []
     assert [m.id for m in await scan([str(tmp_path / "Elsewhere")], [])] == ["m"]
 
 
 def test_expand_folder_fills_in_what_the_user_typed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ORACLE_TEST_SOMEWHERE", str(tmp_path / "Elsewhere"))
+    monkeypatch.setenv("ARCHITECT_TEST_SOMEWHERE", str(tmp_path / "Elsewhere"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
     sep = os.sep
-    assert models.expand_folder(f'"${{ORACLE_TEST_SOMEWHERE}}{sep}Models"') == str(tmp_path / "Elsewhere" / "Models")
+    assert models.expand_folder(f'"${{ARCHITECT_TEST_SOMEWHERE}}{sep}Models"') == str(tmp_path / "Elsewhere" / "Models")
     assert models.expand_folder(f"~{sep}Models") == str(tmp_path / "home" / "Models")
     assert models.expand_folder("  ") == ""
     assert models.expand_folder("D:\\AI") == "D:\\AI"
     if sys.platform == "win32":
-        assert models.expand_folder("%ORACLE_TEST_SOMEWHERE%\\Models") == str(tmp_path / "Elsewhere" / "Models")
+        assert models.expand_folder("%ARCHITECT_TEST_SOMEWHERE%\\Models") == str(tmp_path / "Elsewhere" / "Models")
 
 
 def test_recheck_marks_missing_and_cloud_only_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,4 @@
-"""Tests for oracle/chats.py: chat files and background reply generation."""
+"""Tests for architect/chats.py: chat files and background reply generation."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ from typing import Any, Optional
 
 import pytest
 
-from oracle import chats
-from oracle.chats import ChatManager, ChatStore, build_history, make_title, validate_images
-from oracle.schema import Busy, NotFound, UserError
-from oracle.tools import RunPlan, ToolContext, ToolResult, ToolSpec
-from oracle.tools import prompt as texts
+from architect import chats
+from architect.chats import ChatManager, ChatStore, build_history, make_title, validate_images
+from architect.schema import Busy, NotFound, UserError
+from architect.tools import RunPlan, ToolContext, ToolResult, ToolSpec
+from architect.tools import prompt as texts
 
 ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
 MODEL = ("gemma-3-4b-it-Q4_K_M", "Gemma 3 4B")
@@ -435,7 +435,7 @@ def test_store_skips_broken_files_and_cleans_temp_files(tmp_path: Path, caplog: 
     past = time.time() - 3600
     os.utime(old_tmp, (past, past))
 
-    with caplog.at_level(logging.WARNING, logger="oracle.chats"):
+    with caplog.at_level(logging.WARNING, logger="architect.chats"):
         store = ChatStore(d)
     assert [s["id"] for s in store.list()] == [good["id"]]
     assert "0123456789abcdef" in caplog.text
@@ -993,7 +993,7 @@ async def test_completer_crash_gives_plain_english_error(store: ChatStore, make_
     mgr = make_manager(store, comp)
     chat = store.create()
     await mgr.send(chat["id"], "q")
-    with caplog.at_level(logging.ERROR, logger="oracle.chats"):
+    with caplog.at_level(logging.ERROR, logger="architect.chats"):
         events = await finish(mgr, chat["id"])
     assert events[-1]["error"] == expected
     msg = store.get(chat["id"])["messages"][-1]
@@ -1293,7 +1293,7 @@ async def test_final_save_failure_keeps_reply_in_memory(store: ChatStore, make_m
 
     monkeypatch.setattr(store, "_write", fail)
     comp.resume.set()
-    with caplog.at_level(logging.ERROR, logger="oracle.chats"):
+    with caplog.at_level(logging.ERROR, logger="architect.chats"):
         events = await finish(mgr, chat["id"])
     assert events[-1]["type"] == "done"
     assert "Couldn't save chat" in caplog.text
@@ -1823,7 +1823,7 @@ async def test_provider_crash_is_a_plain_error(store: ChatStore, make_tool_manag
     mgr = make_tool_manager(store, Scripted(turn("never")), Broken())
     chat = store.create()
     await mgr.send(chat["id"], "hi")
-    with caplog.at_level(logging.ERROR, logger="oracle.chats"):
+    with caplog.at_level(logging.ERROR, logger="architect.chats"):
         await finish(mgr, chat["id"])
     assert store.get(chat["id"])["messages"][-1]["error"] == chats.GENERIC_ERROR and store._live == {}
 
@@ -1877,7 +1877,7 @@ async def test_reply_that_ends_inside_a_call_says_why(store: ChatStore, make_too
     mgr = make_tool_manager(store, comp, Provider(lambda: plan_with(EchoTool())))
     chat = store.create()
     await mgr.send(chat["id"], "Look it up")
-    with caplog.at_level(logging.CRITICAL, logger="oracle.chats"):
+    with caplog.at_level(logging.CRITICAL, logger="architect.chats"):
         await finish(mgr, chat["id"])
     last = read_file(store, chat["id"])["messages"][-1]
     assert last["error"] == expected and last["content"] == "" and "pending" not in last

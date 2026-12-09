@@ -1,4 +1,4 @@
-"""Voice typing (oracle/voice.py): choices, audio helpers, the whisper.cpp download, and whole
+"""Voice typing (architect/voice.py): choices, audio helpers, the whisper.cpp download, and whole
 dictations against tools/mockwhisper.py (a fake whisper-server that "hears" tone bursts as words)."""
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from oracle import llamasrv, voice
-from oracle.schema import UserError
+from architect import llamasrv, voice
+from architect.schema import UserError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))

@@ -1,7 +1,7 @@
 [project]
-name = "oracle-local-ai"
+name = "architect-local-ai"
 version = "2.2.0"
-description = "Oracle: a private, local AI app for llama.cpp on Windows, with an iPhone companion."
+description = "Architect: a private, local AI app for llama.cpp on Windows, with an iPhone companion."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -18,17 +18,17 @@ dependencies = [
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]
-oracle = "oracle.main:main"
+architect = "architect.main:main"
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["oracle*"]
+include = ["architect*"]
 
 [tool.setuptools.package-data]
-oracle = ["web/**/*"]
+architect = ["web/**/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

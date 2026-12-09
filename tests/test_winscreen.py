@@ -1,4 +1,4 @@
-"""Tests for oracle.winscreen that need no desktop: the ctypes structures (fixed-width types, so
+"""Tests for architect.winscreen that need no desktop: the ctypes structures (fixed-width types, so
 the 64-bit Windows layout holds on any 64-bit system), the input events, and the drawing of the
 bar and the cross-hair. On Windows a few read-only calls check the prototypes for real."""
 
@@ -13,9 +13,9 @@ import threading
 import pytest
 from PIL import Image
 
-from oracle import screen, winscreen
-from oracle.screen import BarView
-from oracle.winscreen import (
+from architect import screen, winscreen
+from architect.screen import BarView
+from architect.winscreen import (
     INPUT,
     KBDLLHOOKSTRUCT,
     KEYEVENTF_EXTENDEDKEY,
@@ -29,7 +29,7 @@ from oracle.winscreen import (
     MOUSEEVENTF_RIGHTUP,
     MOUSEEVENTF_VIRTUALDESK,
     MOUSEEVENTF_WHEEL,
-    ORACLE_TAG,
+    ARCHITECT_TAG,
     absolute,
     button_inputs,
     key_inputs,
@@ -77,10 +77,10 @@ def test_the_fixed_width_types():
 
 
 def test_a_hook_struct_from_raw_bytes():
-    raw = struct.pack("<IIII", 0x77, 0x42, 0x10, 1234) + struct.pack("<Q" if POINTER_64 else "<I", ORACLE_TAG)
+    raw = struct.pack("<IIII", 0x77, 0x42, 0x10, 1234) + struct.pack("<Q" if POINTER_64 else "<I", ARCHITECT_TAG)
     buf = ctypes.create_string_buffer(raw, ctypes.sizeof(KBDLLHOOKSTRUCT))
     k = KBDLLHOOKSTRUCT.from_buffer(buf)
-    assert (k.vkCode, k.scanCode, k.flags, k.time, k.dwExtraInfo) == (0x77, 0x42, 0x10, 1234, ORACLE_TAG)
+    assert (k.vkCode, k.scanCode, k.flags, k.time, k.dwExtraInfo) == (0x77, 0x42, 0x10, 1234, ARCHITECT_TAG)
     assert k.flags & winscreen.LLKHF_INJECTED
 
 
@@ -95,7 +95,7 @@ def units(events: list[INPUT]) -> list[tuple[int, int]]:
 
 def test_unicode_inputs_one_down_and_up_per_utf16_unit():
     events = unicode_inputs("Hä")
-    assert all(e.type == winscreen.INPUT_KEYBOARD and e.ki.wVk == 0 and e.ki.dwExtraInfo == ORACLE_TAG
+    assert all(e.type == winscreen.INPUT_KEYBOARD and e.ki.wVk == 0 and e.ki.dwExtraInfo == ARCHITECT_TAG
                for e in events)
     assert units(events) == [(ord("H"), KEYEVENTF_UNICODE), (ord("H"), KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
                              (0xE4, KEYEVENTF_UNICODE), (0xE4, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]
@@ -116,7 +116,7 @@ def test_key_inputs_modifiers_first_and_released_in_reverse():
     assert all(not e.ki.dwFlags & KEYEVENTF_KEYUP for e in downs)
     assert all(e.ki.dwFlags & KEYEVENTF_KEYUP for e in ups)
     assert downs[0].ki.wScan == 0x11  # (the scan code is one byte: 0x111 & 0xFF)
-    assert all(e.ki.dwExtraInfo == ORACLE_TAG for e in downs + ups)
+    assert all(e.ki.dwExtraInfo == ARCHITECT_TAG for e in downs + ups)
 
 
 @pytest.mark.parametrize("vk, extended", [
@@ -155,7 +155,7 @@ def test_move_input():
     assert e.type == winscreen.INPUT_MOUSE
     assert e.mi.dwFlags == MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
     assert (e.mi.dx, e.mi.dy) == (absolute(960, 0, 1920), absolute(540, 0, 1080))
-    assert e.mi.dwExtraInfo == ORACLE_TAG
+    assert e.mi.dwExtraInfo == ARCHITECT_TAG
     # A second monitor on the left: the virtual desktop starts at -1920.
     left = move_input(0, 0, (-1920, 0, 3840, 1080))
     assert left.mi.dx == absolute(0, -1920, 3840) > 32000

@@ -21,11 +21,11 @@ import aiohttp
 import pytest
 from aiohttp import web as aioweb
 
-from oracle import netguard, pagetext
-from oracle.schema import MAX_SOURCES
-from oracle.tools import Source, ToolContext, ToolResult
-from oracle.tools import web as webtools
-from oracle.tools.web import (
+from architect import netguard, pagetext
+from architect.schema import MAX_SOURCES
+from architect.tools import Source, ToolContext, ToolResult
+from architect.tools import web as webtools
+from architect.tools.web import (
     CUT_MARK,
     PageError,
     PageReader,
@@ -36,7 +36,7 @@ from oracle.tools.web import (
     split_parts,
     typed_addresses,
 )
-from oracle.websearch import HONEST_UA, Hit, SearchOutcome
+from architect.websearch import HONEST_UA, Hit, SearchOutcome
 from tests.fakes_tools import FakePages, FakeSearch, LocalSite, closed_port, hits, local_session, tool_context, unavailable
 
 FIXTURES = Path(__file__).parent / "fixtures" / "web"
@@ -53,7 +53,7 @@ def raw(name: str) -> bytes:
 
 def unwrap(text: str) -> tuple[str, str]:
     """(what stands inside the wrapper, what follows it). Fails when the text is not exactly one
-    wrapper with Oracle's own lines after it."""
+    wrapper with Architect's own lines after it."""
     lines = text.split("\n")
     opening = re.fullmatch(r"<<web content ([0-9a-f]{4})>>", lines[0])
     assert opening, lines[0]
@@ -131,10 +131,10 @@ async def test_other_kinds_of_text_are_read_too(content_type: str, body: str, ex
 @pytest.mark.parametrize(("status", "sentence"), [
     (404, "That page doesn't exist any more."),
     (410, "That page doesn't exist any more."),
-    (401, "That site didn't allow Oracle to read it."),
-    (403, "That site didn't allow Oracle to read it."),
-    (429, "That site didn't allow Oracle to read it."),
-    (451, "That site didn't allow Oracle to read it."),
+    (401, "That site didn't allow Architect to read it."),
+    (403, "That site didn't allow Architect to read it."),
+    (429, "That site didn't allow Architect to read it."),
+    (451, "That site didn't allow Architect to read it."),
     (500, "That site isn't answering."),
     (503, "That site isn't answering."),
 ])
@@ -158,7 +158,7 @@ async def test_something_that_is_not_a_page_is_named(content_type: str, body: by
     async with LocalSite({"/x": (200, content_type, body)}) as site:
         reader = reader_for(site)
         assert await failure(reader, "http://public.example/x") == (
-            f"That address is a {kind}, not a page Oracle can read.")
+            f"That address is a {kind}, not a page Architect can read.")
         await reader.close()
 
 
@@ -181,8 +181,8 @@ async def _raw_site(answer: bytes) -> tuple[asyncio.AbstractServer, int]:
 @pytest.mark.parametrize(("body", "outcome"), [
     (b"<html><body><p>A page whose server names no type.</p></body></html>", "A page whose server names no type."),
     (b"Just some words.", "Just some words."),
-    (b"%PDF-1.4 binary", "That address is a PDF, not a page Oracle can read."),
-    (b"GIF89a\x00\x00\x01", "That address is a file, not a page Oracle can read."),
+    (b"%PDF-1.4 binary", "That address is a PDF, not a page Architect can read."),
+    (b"GIF89a\x00\x00\x01", "That address is a file, not a page Architect can read."),
 ])
 async def test_an_answer_without_a_type_is_looked_at(body: bytes, outcome: str) -> None:
     answer = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % (len(body), body)
@@ -204,7 +204,7 @@ async def test_a_page_that_needs_javascript_says_so() -> None:
     async with LocalSite({"/app": raw("page_js_shell.html")}) as site:
         reader = reader_for(site)
         assert await failure(reader, "http://public.example/app") == (
-            "This page needs JavaScript, which Oracle can't run. Try another result.")
+            "This page needs JavaScript, which Architect can't run. Try another result.")
         await reader.close()
 
 
@@ -218,14 +218,14 @@ async def test_a_page_without_text() -> None:
 
 
 @pytest.mark.parametrize("address", [
-    "http://127.0.0.1/api/chats", "http://127.0.0.1:8484/api/chats", "http://localhost/", "http://localhost:8484/x",
+    "http://127.0.0.1/api/chats", "http://127.0.0.1:8686/api/chats", "http://localhost/", "http://localhost:8686/x",
     "http://192.168.1.10/admin", "http://10.0.0.5:8080/", "http://[::1]/", "http://my-pc.tailnet.ts.net/",
     "http://100.101.102.103/", "http://nas.local/share", "http://router/", "http://169.254.169.254/latest/meta-data",
 ])
 async def test_this_pc_and_the_home_network_are_never_opened(address: str) -> None:
     async with LocalSite({"/": "secret"}) as site:
         reader = reader_for(site)
-        assert await failure(reader, address) == "Oracle doesn't open addresses on this PC or your home network."
+        assert await failure(reader, address) == "Architect doesn't open addresses on this PC or your home network."
         assert site.requests == []
         assert reader._reads == type(reader._reads)()  # not even counted
         await reader.close()
@@ -236,7 +236,7 @@ async def test_this_pc_and_the_home_network_are_never_opened(address: str) -> No
                                      "https://exa mple.org/", "not an address"])
 async def test_other_things_are_not_web_addresses(address: str) -> None:
     reader = PageReader()
-    assert await failure(reader, address) == webtools.MSG_NOT_WEB == "That isn't a web address Oracle can open."
+    assert await failure(reader, address) == webtools.MSG_NOT_WEB == "That isn't a web address Architect can open."
     assert reader._session is None  # nothing was opened for it
 
 
@@ -244,7 +244,7 @@ async def test_a_public_name_that_leads_home_is_refused() -> None:
     async with LocalSite({"/x": "secret"}) as site:
         reader = reader_for(site, guarded={"rebind.example": ["93.184.216.34", "192.168.1.1"]})
         assert await failure(reader, "http://rebind.example/x") == (
-            "Oracle doesn't open addresses on this PC or your home network.")
+            "Architect doesn't open addresses on this PC or your home network.")
         assert site.requests == []
         await reader.close()
 
@@ -256,7 +256,7 @@ async def test_a_redirect_into_the_home_network_is_refused(target: str) -> None:
     async with LocalSite(routes) as site:
         reader = reader_for(site, guarded={"rebind.example": [("127.0.0.1", site.port)]})
         assert await failure(reader, "http://public.example/go") == (
-            "Oracle doesn't open addresses on this PC or your home network.")
+            "Architect doesn't open addresses on this PC or your home network.")
         assert site.paths() == ["/go"]
         await reader.close()
 
@@ -309,7 +309,7 @@ async def test_a_site_that_takes_too_long(monkeypatch: pytest.MonkeyPatch) -> No
     (ConnectionResetError(), "That site isn't answering."),
     (netguard.TooManyRedirects("too many redirects"), "That site isn't answering."),
     (netguard.PrivateAddress("x is not a public internet address"),
-     "Oracle doesn't open addresses on this PC or your home network."),
+     "Architect doesn't open addresses on this PC or your home network."),
 ])
 async def test_what_can_go_wrong_on_the_way(monkeypatch: pytest.MonkeyPatch, error: BaseException,
                                             sentence: str) -> None:
@@ -1106,7 +1106,7 @@ async def test_an_address_the_model_made_up_is_refused(asked: str) -> None:
     tool, pages = page_tool()
     ctx = tool_context(user_texts=["Read https://example.org/blog/router-mode for me"], reply_sources=results())
     result = await run(tool, {"url": asked}, ctx)
-    assert result.text == result.error == "Oracle only opens addresses from your messages or from search results."
+    assert result.text == result.error == "Architect only opens addresses from your messages or from search results."
     assert (result.ok, result.invalid, result.refused) == (False, False, True)
     assert pages.calls == [] and result.sources == []
     assert ctx.steps == []  # type: ignore[attr-defined]
@@ -1136,10 +1136,10 @@ async def test_the_title_comes_from_the_page_then_from_the_source_then_not_at_al
 
 
 @pytest.mark.parametrize("sentence", [
-    "That site didn't allow Oracle to read it.", "That page doesn't exist any more.", "That site isn't answering.",
+    "That site didn't allow Architect to read it.", "That page doesn't exist any more.", "That site isn't answering.",
     "That site's security certificate couldn't be checked.",
-    "This page needs JavaScript, which Oracle can't run. Try another result.", "The site took too long to answer.",
-    "That address is a PDF, not a page Oracle can read.",
+    "This page needs JavaScript, which Architect can't run. Try another result.", "The site took too long to answer.",
+    "That address is a PDF, not a page Architect can read.",
     "That's a lot of pages. Reading is taking a short break until 14:30.",
 ])
 async def test_a_page_that_could_not_be_read_is_an_error_with_its_sentence(sentence: str) -> None:
@@ -1155,11 +1155,11 @@ async def test_a_page_that_could_not_be_read_is_an_error_with_its_sentence(sente
 
 async def test_an_address_at_home_is_refused_even_when_the_user_typed_it() -> None:
     tool = ReadPageTool(PageReader())  # the real reader: it refuses before anything is opened
-    for typed in ("http://127.0.0.1:8484/api/chats", "http://192.168.1.1/", "localhost.localdomain.local/x",
+    for typed in ("http://127.0.0.1:8686/api/chats", "http://192.168.1.1/", "localhost.localdomain.local/x",
                   "http://my-pc.tailnet.ts.net/api/status"):
         ctx = tool_context(user_texts=[f"what is at {typed} ?"])
         result = await run(tool, {"url": typed}, ctx)
-        assert result.text == result.error == "Oracle doesn't open addresses on this PC or your home network.", typed
+        assert result.text == result.error == "Architect doesn't open addresses on this PC or your home network.", typed
         assert (result.ok, result.refused, result.sources) == (False, True, [])
 
 
@@ -1263,7 +1263,7 @@ async def test_a_hostile_search_result_stays_inside_the_wrapper(sample: str) -> 
     assert result.ok
     harmless(*everything_in(result), *(s["url"] for s in result.sources))
     inside, after = unwrap(result.text)  # exactly one wrapper ...
-    # ... and after it nothing but Oracle's own two lines.
+    # ... and after it nothing but Architect's own two lines.
     assert after == SEARCH_CLOSE + "\nWhen you use a source in your answer, cite it like [1]."
     for source in result.sources:
         assert not set(source["title"]) & set('<>[]{}"`') and "\n" not in source["title"]

@@ -1,4 +1,4 @@
-"""Tests for oracle/app.py: the App wired to tools/mockllama.py running in this process (through a
+"""Tests for architect/app.py: the App wired to tools/mockllama.py running in this process (through a
 stand-in for the supervisor), or with no llama.cpp at all."""
 
 from __future__ import annotations
@@ -17,21 +17,21 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-from oracle import engine as engine_mod
-from oracle import llamasrv
-from oracle import models as models_mod
-from oracle import websearch
-from oracle.app import (
+from architect import engine as engine_mod
+from architect import llamasrv
+from architect import models as models_mod
+from architect import websearch
+from architect.app import (
     MSG_DOWNLOAD_INTERRUPTED,
     MSG_DOWNLOAD_UNFINISHED,
     App,
     _brief,
     _clean_model_settings,
 )
-from oracle.config import MAX_IDLE_UNLOAD_MINUTES, ConfigStore, Paths
-from oracle.llamasrv import RouterClient
-from oracle.models import LocalModel
-from oracle.schema import NotFound, UserError
+from architect.config import MAX_IDLE_UNLOAD_MINUTES, ConfigStore, Paths
+from architect.llamasrv import RouterClient
+from architect.models import LocalModel
+from architect.schema import NotFound, UserError
 from tests.test_llamasrv import KEY, MOCK_PATH, free_port, mockllama
 
 CACHE = mockllama.CACHE_MODEL_ID
@@ -354,8 +354,8 @@ async def test_missing_custom_engine_falls_back_to_the_installed_build(make_app,
     assert st["state"] == "ready" and "isn't there any more" in st["message"]
 
 
-NOTE = ("Oracle installed llama.cpp's Vulkan build because the CUDA 13.x build couldn't use your graphics card "
-        "on this PC. Updating your graphics driver and then reinstalling llama.cpp in Settings may let Oracle use it.")
+NOTE = ("Architect installed llama.cpp's Vulkan build because the CUDA 13.x build couldn't use your graphics card "
+        "on this PC. Updating your graphics driver and then reinstalling llama.cpp in Settings may let Architect use it.")
 
 
 async def test_install_note_is_shown_until_a_normal_install(make_app, monkeypatch, tmp_path: Path) -> None:
@@ -386,7 +386,7 @@ async def test_install_note_is_shown_until_a_normal_install(make_app, monkeypatc
     assert st["state"] == "ready" and st["backend"] == "vulkan" and st["message"] == NOTE
     assert restarts == [True]
     app._engine_status = {}
-    app._refresh_engine_status()  # e.g. the next time Oracle starts
+    app._refresh_engine_status()  # e.g. the next time Architect starts
     assert app.status()["engine"]["message"] == NOTE
 
     # Not about a llama-server chosen by hand.
@@ -433,12 +433,12 @@ class FakeTray:
         pass
 
 
-async def test_start_with_windows_is_read_for_the_command_oracle_registers(make_app, monkeypatch) -> None:
-    from oracle import winsys  # (imported before sys.platform says Windows below)
+async def test_start_with_windows_is_read_for_the_command_architect_registers(make_app, monkeypatch) -> None:
+    from architect import winsys  # (imported before sys.platform says Windows below)
 
     app = (await make_app()).app
     app.tray = FakeTray()
-    command = '"C:\\Program Files\\Oracle\\Oracle.exe" --autostart'
+    command = '"C:\\Program Files\\Architect\\Architect.exe" --autostart'
     asked: list[str] = []
     registered = {"on": False}
 
@@ -458,7 +458,7 @@ async def test_start_with_windows_is_read_for_the_command_oracle_registers(make_
         app._sync_start_at_login()
         assert asked == [command, command]
         assert app.settings()["startAtLogin"] is True and app.tray.start_at_login == [False, True]
-        # Run from source, Oracle leaves the registry and the setting alone.
+        # Run from source, Architect leaves the registry and the setting alone.
         monkeypatch.setattr(winsys, "is_frozen", lambda: False)
         registered["on"] = False
         app._sync_start_at_login()
@@ -469,7 +469,7 @@ async def test_picking_a_model_while_llama_cpp_starts_does_not_start_it_twice(ma
     app = (await make_app()).app
     restarts = await no_restart(app, monkeypatch)
     app.config.update(lambda c: c.__setitem__("downloaded", [DOWNLOAD]))
-    app._booting = True  # Oracle just started and is about to start llama.cpp
+    app._booting = True  # Architect just started and is about to start llama.cpp
     await app.select_model(DOWNLOAD)  # known from earlier sessions although llama.cpp isn't running
     await asyncio.sleep(0)
     assert restarts == [] and app._pending_load and app.config.get()["lastModelId"] == DOWNLOAD
@@ -526,7 +526,7 @@ async def test_model_list_is_polled_while_the_event_stream_is_down(make_app, mon
     monkeypatch.setattr(app.supervisor.client, "events", no_events)
     watch = asyncio.ensure_future(app._router_watch())
     try:
-        ns.router.start_load(ns.router.models[CACHE])  # changes Oracle hears nothing about
+        ns.router.start_load(ns.router.models[CACHE])  # changes Architect hears nothing about
         await wait_for(lambda: app._router_models[CACHE].status in ("loading", "loaded"), timeout=6,
                        what="the poller to notice")
     finally:
@@ -540,7 +540,7 @@ async def test_model_list_is_polled_while_the_event_stream_is_down(make_app, mon
 
 async def test_the_gateway_gets_no_key_while_llama_cpp_is_not_known_to_listen(make_app) -> None:
     """/v1 and the classic page build their own requests from upstream(): they must be held back
-    exactly when Oracle's own requests are (RouterClient.suspended), whatever the state says."""
+    exactly when Architect's own requests are (RouterClient.suspended), whatever the state says."""
     ns = await make_app(router=True)
     app, sup = ns.app, ns.app.supervisor
     assert app.upstream() == (sup.base_url, KEY)
@@ -591,7 +591,7 @@ async def test_failed_download_with_partial_files_stays_offered(make_app, monkey
     async def no_wait(_seconds: float) -> None:
         await real_sleep(0)
 
-    monkeypatch.setattr("oracle.app.asyncio.sleep", no_wait)
+    monkeypatch.setattr("architect.app.asyncio.sleep", no_wait)
     await App._forget_download_later(app, DOWNLOAD)
     assert DOWNLOAD in app._downloads  # partial files are still there: keep offering continue/cancel
 
@@ -641,7 +641,7 @@ async def test_a_stale_settings_page_only_applies_what_it_changed(make_app, monk
 
 
 async def test_keep_awake_is_a_setting_that_is_on_until_switched_off(make_app, monkeypatch) -> None:
-    from oracle import main as main_mod
+    from architect import main as main_mod
 
     app = (await make_app()).app
     await no_restart(app, monkeypatch)
@@ -660,7 +660,7 @@ async def test_keep_awake_is_a_setting_that_is_on_until_switched_off(make_app, m
     assert main_mod.wants_awake(app, on_battery=True) is True
 
 
-async def test_quit_is_safe_after_oracle_has_stopped(make_app) -> None:
+async def test_quit_is_safe_after_architect_has_stopped(make_app) -> None:
     app = (await make_app()).app
     real, closed = app.loop, asyncio.new_event_loop()
     closed.close()
@@ -684,7 +684,7 @@ async def test_settings_from_an_unknown_revision_are_refused(make_app, monkeypat
 
 
 MY_SETTINGS = {"userName": "Jo", "requireLoginOnPC": True, "startAtLogin": False, "remoteMode": "tailscale"}
-WEB_DIR = Path(__file__).resolve().parents[1] / "oracle" / "web"
+WEB_DIR = Path(__file__).resolve().parents[1] / "architect" / "web"
 
 
 def locked_config(monkeypatch: pytest.MonkeyPatch, path: Path, settings: dict) -> list[bool]:
@@ -761,7 +761,7 @@ async def test_a_paired_device_cant_switch_off_pc_only_settings_after_a_locked_s
     and nothing it didn't change is written over the file."""
     from aiohttp.test_utils import TestClient, TestServer
 
-    from oracle.gateway import create_app
+    from architect.gateway import create_app
     from tests.test_gateway import bearer
 
     app, config, locked, applied = await started_with_locked_config(make_app, monkeypatch, tmp_path)
@@ -769,7 +769,7 @@ async def test_a_paired_device_cant_switch_off_pc_only_settings_after_a_locked_s
     devices.write_text(json.dumps({"version": 1, "devices": [
         {"id": "0123456789abcdef", "name": "Phone", "kind": "app", "tokenHash": hashlib.sha256(b"tok").hexdigest()},
     ]}), encoding="utf-8")
-    gateway = create_app(app, port=8484, devices_path=devices, web_dir=WEB_DIR, version="1.0.0")
+    gateway = create_app(app, port=8686, devices_path=devices, web_dir=WEB_DIR, version="1.0.0")
     async with TestClient(TestServer(gateway)) as c:
         page = await (await c.get("/api/settings", headers=bearer("tok"))).json()
         assert page["requireLoginOnPC"] is False  # the stand-in defaults
@@ -829,13 +829,13 @@ async def test_pasted_paths_lose_their_quotes(make_app, monkeypatch, tmp_path: P
 async def test_variables_are_filled_in_only_in_folders_being_added(make_app, monkeypatch, tmp_path: Path) -> None:
     app = (await make_app()).app
     await no_restart(app, monkeypatch)
-    monkeypatch.setenv("ORACLE_TEST_SOMEWHERE", str(tmp_path / "x"))
-    app.config.update(lambda c: c["settings"].__setitem__("modelFolders", ["$ORACLE_TEST_SOMEWHERE/old"]))
-    saved = await app.update_settings({"modelFolders": ["$ORACLE_TEST_SOMEWHERE/old", '"${ORACLE_TEST_SOMEWHERE}/new"',
+    monkeypatch.setenv("ARCHITECT_TEST_SOMEWHERE", str(tmp_path / "x"))
+    app.config.update(lambda c: c["settings"].__setitem__("modelFolders", ["$ARCHITECT_TEST_SOMEWHERE/old"]))
+    saved = await app.update_settings({"modelFolders": ["$ARCHITECT_TEST_SOMEWHERE/old", '"${ARCHITECT_TEST_SOMEWHERE}/new"',
                                                         str(tmp_path / "x") + "/new"]})
     # The folder already stored stays as it is (the scan doesn't expand it either); the new one is
     # filled in once, and the same folder typed twice is listed once.
-    assert saved["modelFolders"] == ["$ORACLE_TEST_SOMEWHERE/old", str(tmp_path / "x") + "/new"]
+    assert saved["modelFolders"] == ["$ARCHITECT_TEST_SOMEWHERE/old", str(tmp_path / "x") + "/new"]
 
 
 # ---------------------------------------------------------------------------
@@ -859,7 +859,7 @@ class FakeRemote:
         return dict(self.current)
 
     async def urls(self) -> list[str]:
-        return ["http://127.0.0.1:8484"]
+        return ["http://127.0.0.1:8686"]
 
     def bind_addrs(self) -> list[str]:
         return ["0.0.0.0"] if self.mode == "lan" else []
@@ -913,13 +913,13 @@ async def test_remote_errors_are_plain_english(make_app) -> None:
     assert st["state"] == "error" and "secret" not in st["message"] and "Settings → Logs" in st["message"]
 
     async def cannot_listen(hosts: list[str]) -> None:
-        raise OSError(98, "[Errno 98] error while attempting to bind on address ('0.0.0.0', 8484)")
+        raise OSError(98, "[Errno 98] error while attempting to bind on address ('0.0.0.0', 8686)")
 
     remote.fail_apply = False
-    app.gateway = SimpleNamespace(set_extra_hosts=cannot_listen, local_url=lambda: "http://127.0.0.1:8484/")
+    app.gateway = SimpleNamespace(set_extra_hosts=cannot_listen, local_url=lambda: "http://127.0.0.1:8686/")
     st = await app._apply_remote("lan")
     assert st["state"] == "error" and "Errno" not in st["message"] and "home network" in st["message"]
-    # A later check (remote access itself is fine) doesn't hide that Oracle isn't listening.
+    # A later check (remote access itself is fine) doesn't hide that Architect isn't listening.
     assert (await app.remote_status())["state"] == "error"
     app.gateway = None
 
@@ -982,7 +982,7 @@ async def test_stop_leaves_no_background_work_running(make_app) -> None:
         finally:
             ended.append(name)
             if name == "a":
-                app._spawn(forever("late"))  # started while Oracle quits: never runs
+                app._spawn(forever("late"))  # started while Architect quits: never runs
 
     a = app._spawn(forever("a"))
     events = app._events_task = asyncio.ensure_future(forever("events"))
@@ -1060,7 +1060,7 @@ def three_models(tmp_path: Path) -> list[LocalModel]:
     return [local(name, str(tmp_path / f"{name}.gguf")) for name in ("alpha", "beta", "gamma")]
 
 
-async def loaded_in_oracle_and_llama(ns: SimpleNamespace, mid: str, timeout: float = 10.0) -> None:
+async def loaded_in_architect_and_llama(ns: SimpleNamespace, mid: str, timeout: float = 10.0) -> None:
     def ready() -> bool:
         m = ns.app.status()["model"]
         return ns.router.models[mid].status == "loaded" and m.get("id") == mid and m.get("state") == "loaded"
@@ -1071,13 +1071,13 @@ async def loaded_in_oracle_and_llama(ns: SimpleNamespace, mid: str, timeout: flo
 @pytest.mark.parametrize("events", [True, False])
 async def test_switching_waits_until_the_old_model_is_gone(make_app, tmp_path: Path, events: bool) -> None:
     """llama.cpp keeps a model "loaded" until its process has exited and refuses to load another
-    one meanwhile ("model limit reached"): Oracle waits for the old model to go, shows the new
+    one meanwhile ("model limit reached"): Architect waits for the old model to go, shows the new
     one as loading all along and never as failed."""
     ns = await make_app(router=True, speed=4.0, unload_seconds=2.0, local_models=three_models(tmp_path))
     app, router = ns.app, ns.router
     async with watching(app) if events else polling(app):
         await app.select_model("alpha")
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
         seen: list[str] = []
 
         async def watch_status() -> None:
@@ -1094,7 +1094,7 @@ async def test_switching_waits_until_the_old_model_is_gone(make_app, tmp_path: P
             assert router.models["alpha"].status == "loaded" and router.models["alpha"].stopping
             listed = {m["id"]: m["state"] for m in await app.models()}
             assert listed["alpha"] == "unloaded" and listed["beta"] == "loading"
-            await loaded_in_oracle_and_llama(ns, "beta")
+            await loaded_in_architect_and_llama(ns, "beta")
         finally:
             sampler.cancel()
         assert set(seen) <= {"loading", "loaded"}, sorted(set(seen))
@@ -1110,12 +1110,12 @@ async def test_picking_another_model_and_straight_back_keeps_the_first_loaded(ma
     app, router = ns.app, ns.router
     async with watching(app):
         await app.select_model("alpha")
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
         await app.select_model("beta")
         await asyncio.sleep(gap)
         await app.select_model("alpha")
         await asyncio.sleep(1.5)  # far longer than unloading and loading take here
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
         assert not router.models["alpha"].stopping and router.models["beta"].status == "unloaded"
         listed = {m["id"]: m["state"] for m in await app.models()}
         assert listed["alpha"] == "loaded" and listed["beta"] == "unloaded"
@@ -1127,28 +1127,28 @@ async def test_the_last_of_several_quick_picks_is_the_one_loaded(make_app, tmp_p
     app, router = ns.app, ns.router
     async with watching(app):
         await app.select_model("alpha")
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
         for pick in ("beta", "gamma", "beta"):
             await app.select_model(pick)
             await asyncio.sleep(gap)
         await asyncio.sleep(1.5)
-        await loaded_in_oracle_and_llama(ns, "beta")
+        await loaded_in_architect_and_llama(ns, "beta")
         states = {mid: m.status for mid, m in router.models.items()}
         assert states == {"alpha": "unloaded", "beta": "loaded", "gamma": "unloaded", CACHE: "unloaded"}
         listed = {m["id"]: m["state"] for m in await app.models()}  # (none of them "failed")
         assert listed == {"alpha": "unloaded", "beta": "loaded", "gamma": "unloaded", CACHE: "unloaded"}
 
 
-async def test_a_model_oracle_did_not_know_was_running_is_unloaded_first(make_app, tmp_path: Path) -> None:
-    """A request through the API can make llama.cpp load a model behind Oracle's back: a load
+async def test_a_model_architect_did_not_know_was_running_is_unloaded_first(make_app, tmp_path: Path) -> None:
+    """A request through the API can make llama.cpp load a model behind Architect's back: a load
     that is refused for lack of room looks again, unloads what is running and tries again."""
     ns = await make_app(router=True, speed=2.0, local_models=three_models(tmp_path))
     app, router = ns.app, ns.router
     router.start_load(router.models["alpha"])  # still loading: llama.cpp won't push it out itself
-    assert app._router_models["alpha"].status == "unloaded"  # (what Oracle last heard)
+    assert app._router_models["alpha"].status == "unloaded"  # (what Architect last heard)
     async with polling(app):
         await app.select_model("beta")
-        await loaded_in_oracle_and_llama(ns, "beta")
+        await loaded_in_architect_and_llama(ns, "beta")
         assert router.models["alpha"].status == "unloaded"
         listed = {m["id"]: m["state"] for m in await app.models()}
         assert listed["alpha"] == "unloaded" and listed["beta"] == "loaded"
@@ -1159,7 +1159,7 @@ async def test_unload_pressed_during_a_switch_stops_the_switch(make_app, tmp_pat
     app, router = ns.app, ns.router
     async with watching(app):
         await app.select_model("alpha")
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
         await app.select_model("beta")
         await asyncio.sleep(0.1)  # alpha is on its way out, beta waits for it
         await app.unload_model()
@@ -1181,7 +1181,7 @@ async def test_unload_pressed_in_the_same_instant_as_a_pick_wins(make_app, tmp_p
         m = app.status()["model"]
         assert m["id"] == "alpha" and m["state"] == "unloaded" and "message" not in m
         await app.select_model("alpha")  # and picking it again loads it
-        await loaded_in_oracle_and_llama(ns, "alpha")
+        await loaded_in_architect_and_llama(ns, "alpha")
 
 
 @pytest.mark.parametrize("case", ["unload", "switch"])
@@ -1190,7 +1190,7 @@ async def test_a_model_stopped_while_loading_is_never_shown_as_failed_later(make
     """llama.cpp kills a model that is unloaded while it loads and reports that like a crash
     until the model is loaded again. That must not surface as "Failed" once some time has
     passed (the owner pressed Unload, or picked another model, on purpose)."""
-    monkeypatch.setattr("oracle.app.ORACLE_UNLOAD_GRACE", 0.3)
+    monkeypatch.setattr("architect.app.ARCHITECT_UNLOAD_GRACE", 0.3)
     ns = await make_app(router=True, speed=1.0, local_models=three_models(tmp_path))
     app, router = ns.app, ns.router
     async with watching(app):
@@ -1211,7 +1211,7 @@ async def test_a_model_stopped_while_loading_is_never_shown_as_failed_later(make
                 m = app.status()["model"]
                 assert m["state"] == "unloaded" and "message" not in m
         if case == "switch":
-            await loaded_in_oracle_and_llama(ns, "beta")
+            await loaded_in_architect_and_llama(ns, "beta")
         # A load that really fails afterwards is still reported.
         router.fail_load.add("alpha")
         await app.select_model("alpha")
@@ -1293,7 +1293,7 @@ async def test_a_chat_with_a_picture_goes_on_with_a_text_only_model(make_app, tm
     app.chat_manager._complete = complete
     async with watching(app):
         await app.select_model("sees")
-        await loaded_in_oracle_and_llama(ns, "sees")
+        await loaded_in_architect_and_llama(ns, "sees")
         chat = await app.create_chat()
         await app.send_message(chat["id"], "What is in this picture?", [PICTURE])
         first = await reply_of(app, chat["id"])
@@ -1301,7 +1301,7 @@ async def test_a_chat_with_a_picture_goes_on_with_a_text_only_model(make_app, tm
         assert sent[-1][-1]["content"][1]["type"] == "image_url"
 
         await app.select_model("reads")
-        await loaded_in_oracle_and_llama(ns, "reads")
+        await loaded_in_architect_and_llama(ns, "reads")
         assert app.status()["model"]["vision"] is False
         with pytest.raises(UserError, match="can't look at pictures"):
             await app.send_message(chat["id"], "And this one?", [PICTURE])
@@ -1319,11 +1319,11 @@ async def test_a_chat_with_a_picture_goes_on_with_a_text_only_model(make_app, tm
         # Answering the picture message itself with a model that can't read it says so.
         other = await app.create_chat()
         await app.select_model("sees")
-        await loaded_in_oracle_and_llama(ns, "sees")
+        await loaded_in_architect_and_llama(ns, "sees")
         await app.send_message(other["id"], "Describe it", [PICTURE])
         assert (await reply_of(app, other["id"]))["type"] == "done"
         await app.select_model("reads")
-        await loaded_in_oracle_and_llama(ns, "reads")
+        await loaded_in_architect_and_llama(ns, "reads")
         await app.regenerate(other["id"])
         again = await reply_of(app, other["id"])
         assert again["type"] == "error" and again["error"] == llamasrv.MSG_NO_VISION
@@ -1476,21 +1476,21 @@ async def test_download_progress_reaches_the_status(make_app) -> None:
 
 @pytest.mark.parametrize("enabled", [False, True])
 async def test_the_start_with_windows_switch_is_applied(make_app, monkeypatch, enabled: bool) -> None:
-    from oracle import winsys
+    from architect import winsys
 
     app = (await make_app()).app
     await no_restart(app, monkeypatch)
     app.config.update(lambda c: c["settings"].__setitem__("startAtLogin", not enabled))
     applied: list[tuple[bool, str]] = []
-    monkeypatch.setattr("oracle.app.sys", SimpleNamespace(platform="win32"))
-    monkeypatch.setattr(winsys, "app_command", lambda autostart=True: f"Oracle.exe autostart={autostart}")
+    monkeypatch.setattr("architect.app.sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(winsys, "app_command", lambda autostart=True: f"Architect.exe autostart={autostart}")
     monkeypatch.setattr(winsys, "set_start_at_login", lambda on, command: applied.append((on, command)))
     tray: list[bool] = []
     app.tray = SimpleNamespace(set_start_at_login=tray.append, set_status=lambda text: None,
                                set_models=lambda items: None)
     saved = await app.update_settings({"startAtLogin": enabled})
     assert saved["startAtLogin"] is enabled
-    assert applied == [(enabled, "Oracle.exe autostart=True")] and tray == [enabled]
+    assert applied == [(enabled, "Architect.exe autostart=True")] and tray == [enabled]
     await app.update_settings({"startAtLogin": enabled, "digitalRain": False})  # unchanged: not applied again
     assert len(applied) == 1
     app.tray = None
@@ -1512,7 +1512,7 @@ async def test_the_daily_check_for_a_newer_llama_cpp(make_app, monkeypatch) -> N
         async def stop_after_one(seconds: float) -> None:
             raise asyncio.CancelledError
 
-        monkeypatch.setattr("oracle.app.asyncio.sleep", stop_after_one)
+        monkeypatch.setattr("architect.app.asyncio.sleep", stop_after_one)
         try:
             with pytest.raises(asyncio.CancelledError):
                 await app._update_check_loop()
@@ -1552,7 +1552,7 @@ async def test_what_a_model_can_do_is_asked_at_every_load(make_app, tmp_path: Pa
     app, router = ns.app, ns.router
     async with watching(app):
         await app.select_model(mid)
-        await loaded_in_oracle_and_llama(ns, mid)
+        await loaded_in_architect_and_llama(ns, mid)
         model = await wait_for(lambda: "tools" in app.status()["model"] and app.status()["model"], what="the caps")
         assert (model["tools"], model["contextSize"]) == (True, 32768)
         first = app.caps.epoch
@@ -1681,16 +1681,16 @@ async def test_a_switch_made_from_a_device_is_named_in_the_reply(make_app) -> No
 
 
 async def test_test_mode_runs_a_forced_tool_and_canned_search(make_app, monkeypatch, tmp_path: Path) -> None:
-    """ORACLE_TEST_TOOLS=1 (read when Oracle starts): the tool get_code is forced in a reply to a
+    """ARCHITECT_TEST_TOOLS=1 (read when Architect starts): the tool get_code is forced in a reply to a
     message that names it, with one round, and web search answers from canned pages."""
-    monkeypatch.setenv("ORACLE_TEST_TOOLS", "1")
+    monkeypatch.setenv("ARCHITECT_TEST_TOOLS", "1")
     mid = "qwen3.6-local"
     ns = await make_app(router=True, local_models=[local(mid, str(tmp_path / "q.gguf"))])
     app, router = ns.app, ns.router
     assert app.testing is True
     async with watching(app):
         await app.select_model(mid)
-        await loaded_in_oracle_and_llama(ns, mid)
+        await loaded_in_architect_and_llama(ns, mid)
         chat = await app.create_chat()
         await app.send_message(chat["id"], "Use get_code and tell me the code.", from_pc=True, via="pc")
         done = await reply_of(app, chat["id"])
@@ -1724,7 +1724,7 @@ ROOF_NOTES = "The roof offer is 12,400 euros. The tiles are red."
 
 async def read_as_text(source: Path, kind: str) -> Any:
     """Stands in for the child process that reads files (tests/test_extract.py covers that)."""
-    from oracle.extract import Extracted
+    from architect.extract import Extracted
 
     text = (await asyncio.to_thread(Path(source).read_bytes)).decode("utf-8")
     return Extracted(text, 0, False, "ready" if text.strip() else "empty", "")
@@ -1755,7 +1755,7 @@ async def test_a_project_chat_gets_its_instructions_files_and_sources(make_app, 
 
     async with watching(app):
         await app.select_model(mid)
-        await loaded_in_oracle_and_llama(ns, mid)
+        await loaded_in_architect_and_llama(ns, mid)
         await wait_for(lambda: "contextSize" in app.status()["model"], what="the caps")
         knowledge = (await app.get_project(project_id))["knowledge"]
         assert knowledge == {"mode": "full", "tokens": knowledge["tokens"], "budget": 13_107, "contextSize": 32_768,
@@ -1833,7 +1833,7 @@ async def test_a_chat_whose_project_is_gone_is_an_ordinary_chat(make_app, tmp_pa
     assert all("projectId" not in c for c in await app.chats())
     async with watching(app):
         await app.select_model(mid)
-        await loaded_in_oracle_and_llama(ns, mid)
+        await loaded_in_architect_and_llama(ns, mid)
         await app.send_message(chat["id"], "What does the roof cost?", from_pc=True, via="pc")
         done = await reply_of(app, chat["id"])
     assert done["type"] == "done" and "sources" not in done["message"]
@@ -1964,7 +1964,7 @@ async def screen_app(make_app, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     ns.yes, ns.asked, ns.fake, ns.clock = True, asked, fake, clock
     async with watching(app):
         await app.select_model("sees")
-        await loaded_in_oracle_and_llama(ns, "sees")
+        await loaded_in_architect_and_llama(ns, "sees")
     assert (await app.screen_check())["ok"] is True
     if tested:
         app.toolstate.set_screen_model(app._screen_key("sees"), {"verdict": "pass", "coords": "grid", "hits": 9})
@@ -1978,7 +1978,7 @@ async def screen_app(make_app, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 async def test_a_screen_run_from_the_pc_acts_and_ends_with_one_done(make_app, tmp_path: Path, monkeypatch) -> None:
     ns = await screen_app(make_app, tmp_path, monkeypatch, answers=["allow"] * 30)
     app, fake = ns.app, ns.fake
-    assert app.settings()["screenControl"] is True and ns.asked[0][0] == "Oracle: screen control"
+    assert app.settings()["screenControl"] is True and ns.asked[0][0] == "Architect: screen control"
     chat = await app.create_chat("Notepad", tools={"screen": True}, from_pc=True, by="pc")
     assert chat["tools"]["screen"] is True and app.status()["screen"]["armed"] == [chat["id"]]
     events: list[dict] = []
@@ -2019,7 +2019,7 @@ async def test_a_paired_device_message_gets_the_notice_and_never_the_screen(make
     assert reply["type"] == "done", reply
     # Nothing but the status's reads (is the desktop there, the display): no look, no input.
     assert set(fake.names_called()) <= {"problem", "display"} and fake.inputs == []
-    from oracle import screen as screen_mod
+    from architect import screen as screen_mod
 
     notice = screen_mod.SKIPPED_NOTICE.format(reason=screen_mod.SKIP_NOT_PC)
     assert notice in (reply["message"].get("notices") or []), reply["message"]
@@ -2089,7 +2089,7 @@ async def test_native_confirmations_are_asked_only_while_screen_control_is_on(ma
     ns.asked.clear()
     ns.yes = False
     assert await app.confirm_native("pair-code") is False
-    assert ns.asked[0][0] == "Oracle: please confirm" and "pairing code" in ns.asked[0][1]
+    assert ns.asked[0][0] == "Architect: please confirm" and "pairing code" in ns.asked[0][1]
 
     async def busy(title: str, message: str) -> bool:
         raise UserError("Another question is open.", 409)
@@ -2105,8 +2105,8 @@ async def test_during_a_run_the_api_is_locked_but_the_four_ways_out(make_app, tm
     import aiohttp
     from aiohttp.test_utils import TestClient, TestServer
 
-    from oracle.gateway import create_app
-    from oracle.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
+    from architect.gateway import create_app
+    from architect.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
     from tests.test_gateway import bearer, local, pair, remote
 
     loop = asyncio.get_running_loop()
@@ -2139,8 +2139,8 @@ async def test_during_a_run_the_api_is_locked_but_the_four_ways_out(make_app, tm
     app, fake = ns.app, ns.fake
     web_dir = tmp_path / "web"
     web_dir.mkdir()
-    (web_dir / "index.html").write_text("<!doctype html><title>Oracle</title>", encoding="utf-8")
-    gw = create_app(app, port=8484, devices_path=tmp_path / "devices.json", web_dir=web_dir, version="2.0.0")
+    (web_dir / "index.html").write_text("<!doctype html><title>Architect</title>", encoding="utf-8")
+    gw = create_app(app, port=8686, devices_path=tmp_path / "devices.json", web_dir=web_dir, version="2.0.0")
     client = TestClient(TestServer(gw), cookie_jar=aiohttp.DummyCookieJar())
     await client.start_server()
     try:
@@ -2148,7 +2148,7 @@ async def test_during_a_run_the_api_is_locked_but_the_four_ways_out(make_app, tm
         # Pairing while screen control is on waits for the native question.
         ns.asked.clear()
         r = await client.post("/api/devices/pair-code", json={}, headers=local(client))
-        assert r.status == 200 and ns.asked and ns.asked[0][0] == "Oracle: please confirm"
+        assert r.status == 200 and ns.asked and ns.asked[0][0] == "Architect: please confirm"
         ns.yes = False
         r = await client.post("/api/devices/pair-code", json={}, headers=local(client))
         assert r.status == 403, await r.text()

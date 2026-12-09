@@ -1,4 +1,4 @@
-// Tests for oracle/web/sw.js: the app shell it keeps for offline starts.
+// Tests for architect/web/sw.js: the app shell it keeps for offline starts.
 //   node --test tests/web/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'oracle', 'web');
+const WEB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'architect', 'web');
 const SW = readFileSync(join(WEB, 'sw.js'), 'utf8');
 
 function shellList() {
@@ -32,7 +32,7 @@ test('every script and style sheet of the app is kept for offline starts', () =>
     .map((p) => `/${relative(WEB, p).split(sep).join('/')}`);
   assert.ok(assets.includes('/assets/ui/access.js') && assets.includes('/assets/app.js'));
   const missing = assets.filter((a) => !shell.has(a));
-  assert.deepEqual(missing, [], `add these to SHELL in oracle/web/sw.js (and bump CACHE): ${missing.join(', ')}`);
+  assert.deepEqual(missing, [], `add these to SHELL in architect/web/sw.js (and bump CACHE): ${missing.join(', ')}`);
 });
 
 test('every file in the shell exists, so installing the cache never fails', () => {
@@ -152,7 +152,7 @@ const slow = (value) => new Promise((resolve) => setTimeout(() => resolve(value)
 
 test('a new version is copied whole from the PC itself before it takes over', async () => {
   const sw = serviceWorker((path) => file('v2', path));
-  sw.store('oracle-shell-old').set('/assets/app.js', file('v1', '/assets/app.js'));
+  sw.store('architect-shell-old').set('/assets/app.js', file('v1', '/assets/app.js'));
   await sw.install();
   const copy = sw.stores.get(sw.cacheName);
   assert.deepEqual([...copy.keys()].sort(), [...shellList()].sort());
@@ -169,10 +169,10 @@ test('a new version that cannot be copied whole does not take over', async () =>
     if (path === '/assets/ui/queue.js') throw new TypeError('Failed to fetch');
     return file('v2', path);
   });
-  sw.store('oracle-shell-old').set('/assets/app.js', file('v1', '/assets/app.js'));
+  sw.store('architect-shell-old').set('/assets/app.js', file('v1', '/assets/app.js'));
   await assert.rejects(sw.install());
   assert.equal(sw.skipped, false, 'it took over without a whole copy');
-  assert.deepEqual([...sw.stores.keys()], ['oracle-shell-old'], 'half a copy was kept, or the old one was removed');
+  assert.deepEqual([...sw.stores.keys()], ['architect-shell-old'], 'half a copy was kept, or the old one was removed');
 });
 
 test('a page that opens from the copy takes every file from the copy, even when the PC has a newer version', async () => {

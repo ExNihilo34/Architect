@@ -1,0 +1,62 @@
+{
+  "id": "9f2c4e1ab07d4c11",
+  "name": "House renovation",
+  "description": "Offers and notes for the new roof and the attic insulation, so the decision is in one place.",
+  "starred": true,
+  "updatedAt": "2026-12-06T01:46:29.704Z",
+  "files": [
+    {
+      "id": "9c64c04e37f0",
+      "name": "Offer roof.pdf",
+      "kind": "pdf",
+      "sizeBytes": 482113,
+      "addedAt": "2026-12-05T03:46:29.704Z",
+      "addedBy": "pc",
+      "status": "ready",
+      "note": "",
+      "textChars": 2310,
+      "pages": 8,
+      "truncated": false
+    },
+    {
+      "id": "0443298b2c7a",
+      "name": "Insulation notes.md",
+      "kind": "text",
+      "sizeBytes": 384,
+      "addedAt": "2026-12-04T03:46:29.704Z",
+      "addedBy": "dev1a2b3c",
+      "status": "ready",
+      "note": "",
+      "textChars": 384,
+      "pages": 0,
+      "truncated": false
+    },
+    {
+      "id": "afb3c98b2adb",
+      "name": "Site photos.pdf",
+      "kind": "pdf",
+      "sizeBytes": 3912448,
+      "addedAt": "2026-12-03T03:46:29.704Z",
+      "addedBy": "pc",
+      "status": "empty",
+      "note": "No text found. This PDF is probably a scan, which Architect can't read yet.",
+      "textChars": 0,
+      "pages": 6,
+      "truncated": false
+    }
+  ],
+  "chats": 2,
+  "createdAt": "2026-11-16T01:46:29.704Z",
+  "instructions": "Answer briefly. Prices in euros, with VAT.",
+  "instructionsBy": "pc",
+  "knowledge": {
+    "tokens": 958,
+    "exact": true,
+    "modelId": "gemma-4-12b-it-Q4_K_M",
+    "modelName": "Gemma 4 12B",
+    "mode": "full",
+    "budget": 6553,
+    "contextSize": 16384,
+    "canSearch": true
+  }
+}

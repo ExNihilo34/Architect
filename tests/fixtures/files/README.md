@@ -1,13 +1,13 @@
 # Project-file fixtures
 
 What `tests/test_extract.py`, `tests/test_projects.py` and `tests/test_main.py` read: one small
-file of every kind Oracle reads for a project.
+file of every kind Architect reads for a project.
 
 | File | What it is |
 |---|---|
 | `report.pdf` | Three pages of text, written by hand |
 | `scan.pdf` | Four pages without text, as a scanned paper has |
-| `aes_owner_only.pdf` | `report.pdf` protected with AES-256 and an owner password only (readable with a program that has `cryptography`, which Oracle does not have) |
+| `aes_owner_only.pdf` | `report.pdf` protected with AES-256 and an owner password only (readable with a program that has `cryptography`, which Architect does not have) |
 | `rc4_password.pdf` | `report.pdf` protected with RC4 and a password to open it |
 | `report.docx`, `deck.pptx`, `book.xlsx` | Written by python-docx, python-pptx and openpyxl, as people's programs write them |
 | `book.epub` | Two chapters whose reading order differs from their file order, a script, a space in a file name |

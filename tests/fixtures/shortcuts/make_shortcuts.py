@@ -1,5 +1,5 @@
 """Writes the Windows shortcut files (``.lnk``, [MS-SHLLINK]) that tests/test_screen.py reads
-with ``oracle.screen.read_shortcut``. Run it from anywhere to make them again:
+with ``architect.screen.read_shortcut``. Run it from anywhere to make them again:
 
     python tests/fixtures/shortcuts/make_shortcuts.py
 

@@ -1,8 +1,8 @@
-"""Oracle's voice (oracle/speech.py): the text it reads aloud, the worker process, downloads.
+"""Architect's voice (architect/speech.py): the text it reads aloud, the worker process, downloads.
 
-The worker runs for real (``python -m oracle --speak-worker``); with ORACLE_SPEAK_FAKE=1 it makes
+The worker runs for real (``python -m architect --speak-worker``); with ARCHITECT_SPEAK_FAKE=1 it makes
 a short tone per word instead of speech, so no voice model is needed. One test speaks with the
-real Kokoro model when it is on this computer (ORACLE_TEST_KOKORO = the unpacked folder)."""
+real Kokoro model when it is on this computer (ARCHITECT_TEST_KOKORO = the unpacked folder)."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from oracle import llamasrv, schema, speech
-from oracle.schema import UserError
+from architect import llamasrv, schema, speech
+from architect.schema import UserError
 
 
 def wav_seconds(data: bytes) -> float:
@@ -315,7 +315,7 @@ async def test_cancel_download(tmp_path, monkeypatch, host):
 # The real voice (when the model is here)
 # ---------------------------------------------------------------------------
 
-KOKORO_DIR = os.environ.get("ORACLE_TEST_KOKORO", "/tmp/tts-dl/kokoro-multi-lang-v1_0")
+KOKORO_DIR = os.environ.get("ARCHITECT_TEST_KOKORO", "/tmp/tts-dl/kokoro-multi-lang-v1_0")
 
 
 @pytest.mark.skipif(not (Path(KOKORO_DIR) / "model.onnx").is_file(), reason="the Kokoro model isn't on this computer")

@@ -1,4 +1,4 @@
-// Unit tests for oracle/web/assets/ui/projectops.js (the words and pure helpers of the Projects
+// Unit tests for architect/web/assets/ui/projectops.js (the words and pure helpers of the Projects
 // pages and the upload queue's states).   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import {
   T, projectsSupported, projectName, plural, metaLine, filterProjects, fmtSize, kindLabel, estTokens, capacity,
   instructionsWarning, instructionsPreview, fileLine, plainPreview, nameFromFile, isPicture, precheck, uploadOutcome,
   uploadText, stillReading, chatsOf, starredProjects, moveTargets, MAX_FILE_BYTES, UPLOAD_BUSY,
-} from '../../oracle/web/assets/ui/projectops.js';
+} from '../../architect/web/assets/ui/projectops.js';
 
 const projects = [
   { id: 'a1', name: 'House renovation', description: 'Offers for the new roof', starred: true, files: 3, chats: 2 },
@@ -16,7 +16,7 @@ const projects = [
 
 test('projects are only offered when the PC lists the feature', () => {
   assert.equal(projectsSupported({ features: ['tools', 'projects'] }), true);
-  assert.equal(projectsSupported({ features: ['tools'] }), false); // an Oracle without projects
+  assert.equal(projectsSupported({ features: ['tools'] }), false); // an Architect without projects
   assert.equal(projectsSupported({}), false);
   assert.equal(projectsSupported(null), false);
   assert.equal(projectsSupported({ features: 'projects' }), false);
@@ -53,7 +53,7 @@ test('sizes and kinds of files', () => {
   assert.equal(kindLabel('<img>'), 'File');
 });
 
-test('estTokens counts like oracle.tools.est_tokens', () => {
+test('estTokens counts like architect.tools.est_tokens', () => {
   assert.equal(estTokens(''), 0);
   assert.equal(estTokens('abc'), 1);
   assert.equal(estTokens('abcd'), 2); // rounded up
@@ -76,11 +76,11 @@ test('the capacity line in each of its states', () => {
   const tiny = capacity({ mode: 'full', tokens: 3, budget: 6553, contextSize: 16384, modelName: 'M' }, ready);
   assert.match(tiny.text, /· 1 % of M's/); // never "0 %" while something is read
   const search = capacity({ mode: 'search', tokens: 90000, budget: 6553, contextSize: 16384 }, ready);
-  assert.equal(search.text, 'Too much to read at once. Oracle picks the best passages for each message, and the model can search the files.');
+  assert.equal(search.text, 'Too much to read at once. Architect picks the best passages for each message, and the model can search the files.');
   assert.equal(search.warn, true);
   assert.equal(search.fill, 1);
   const auto = capacity({ mode: 'auto', tokens: 90000, budget: 6553, contextSize: 16384 }, ready);
-  assert.equal(auto.text, "Too much to read at once. Oracle picks the best passages for each message. This model can't search the files itself, so answers may miss things.");
+  assert.equal(auto.text, "Too much to read at once. Architect picks the best passages for each message. This model can't search the files itself, so answers may miss things.");
   // A model whose context size isn't known (not loaded): the "no model" line, whatever mode says.
   assert.equal(capacity({ mode: 'full', tokens: 10, budget: 100 }, ready).text, T.noModel);
 });
@@ -99,7 +99,7 @@ test('a file row says what it is, or why it has no text', () => {
   assert.deepEqual(fileLine({ status: 'ready', kind: 'pdf', sizeBytes: 482113, note: '', addedBy: 'pc' }),
     { text: 'PDF · 471 KB', warn: false, by: '', note: '' });
   assert.equal(fileLine({ status: 'processing' }).text, 'Reading…');
-  const scan = fileLine({ status: 'empty', note: "No text found. This PDF is probably a scan, which Oracle can't read yet." });
+  const scan = fileLine({ status: 'empty', note: "No text found. This PDF is probably a scan, which Architect can't read yet." });
   assert.equal(scan.warn, true);
   assert.match(scan.text, /probably a scan/);
   assert.equal(fileLine({ status: 'failed', note: '' }).text, 'No text found in this file.');

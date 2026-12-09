@@ -1,4 +1,4 @@
-// Unit tests for oracle/web/assets/ui/talkstate.js (voice conversations without a page, a
+// Unit tests for architect/web/assets/ui/talkstate.js (voice conversations without a page, a
 // microphone or a speaker).
 //   node --test tests/web/
 import test from 'node:test';
@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import {
   T, talkShown, talkAction, readAloudShown, speechAction, missingParts, partsText, installProgress, withoutCode, sentences, scriptLanguage,
   TurnDetector, orbScale,
-} from '../../oracle/web/assets/ui/talkstate.js';
+} from '../../architect/web/assets/ui/talkstate.js';
 
 const st = (voice, speech, features = ['voice', 'talk']) => ({ features, voice, speech });
 const ready = { enabled: true, state: 'ready' };
 
-test('talkAction and talkShown need both voice typing and Oracle’s voice', () => {
+test('talkAction and talkShown need both voice typing and Architect’s voice', () => {
   assert.equal(talkAction(st(ready, ready)), 'talk');
   assert.equal(talkAction(st(ready, { enabled: true, state: 'missing', downloadMB: 334 })), 'setup');
   assert.equal(talkAction(st({ enabled: true, state: 'failed' }, ready)), 'setup');
@@ -31,8 +31,8 @@ test('talkAction and talkShown need both voice typing and Oracle’s voice', () 
 test('what still has to be downloaded, in words', () => {
   const both = st({ state: 'missing', downloadMB: 1227 }, { state: 'missing', downloadMB: 334 });
   assert.deepEqual(missingParts(both), [{ what: 'voice', mb: 1227 }, { what: 'speech', mb: 334 }]);
-  assert.equal(partsText(missingParts(both)), 'voice typing (about 1.2 GB) and Oracle’s voice (about 334 MB)');
-  assert.equal(partsText(missingParts(st(ready, { state: 'failed', downloadMB: 334 }))), 'Oracle’s voice (about 334 MB)');
+  assert.equal(partsText(missingParts(both)), 'voice typing (about 1.2 GB) and Architect’s voice (about 334 MB)');
+  assert.equal(partsText(missingParts(st(ready, { state: 'failed', downloadMB: 334 }))), 'Architect’s voice (about 334 MB)');
   assert.deepEqual(missingParts(st(ready, ready)), []);
   assert.equal(installProgress(st({ state: 'installing', progress: 0.5 }, { state: 'installing', progress: 1 })), 0.75);
   assert.equal(installProgress(st(ready, ready)), 0);
@@ -49,9 +49,9 @@ test('code is never read out', () => {
 });
 
 test('sentences grow while the reply is written, and never change', () => {
-  const reply = 'Hello there! I’m Oracle. Dr. Smith said 3.5 is fine, e.g. for tests. Is that right? Yes…  Done';
+  const reply = 'Hello there! I’m Architect. Dr. Smith said 3.5 is fine, e.g. for tests. Is that right? Yes…  Done';
   const done = sentences(reply, true);
-  assert.deepEqual(done, ['Hello there!', 'I’m Oracle.', 'Dr. Smith said 3.5 is fine, e.g. for tests.', 'Is that right?', 'Yes…', 'Done']);
+  assert.deepEqual(done, ['Hello there!', 'I’m Architect.', 'Dr. Smith said 3.5 is fine, e.g. for tests.', 'Is that right?', 'Yes…', 'Done']);
   let seen = [];
   for (let n = 1; n <= reply.length; n++) {
     const now = sentences(reply.slice(0, n), false);
@@ -101,7 +101,7 @@ test('TurnDetector hears a turn start and end', () => {
   assert.equal(d.talking, false);
 });
 
-test('TurnDetector learns a noisy room and is strict while Oracle speaks', () => {
+test('TurnDetector learns a noisy room and is strict while Architect speaks', () => {
   const d = new TurnDetector();
   let t = 0;
   for (let k = 0; k < 200; k++) d.feed(0.3, (t += 50)); // a fan
@@ -112,7 +112,7 @@ test('TurnDetector learns a noisy room and is strict while Oracle speaks', () =>
   const s = new TurnDetector({ strict: true });
   events = [];
   for (let k = 0; k < 20; k++) { const e = s.feed(0.5, (t += 50)); if (e) events.push(e); }
-  assert.deepEqual(events, []); // Oracle's own voice in the microphone
+  assert.deepEqual(events, []); // Architect's own voice in the microphone
   for (let k = 0; k < 10; k++) { const e = s.feed(0.8, (t += 50)); if (e) events.push(e); }
   assert.deepEqual(events, ['start']);
   // A turn that never pauses ends at maxMs.
@@ -128,7 +128,7 @@ test('orbScale', () => {
   assert.ok(orbScale(0.5) > 1 && orbScale(0.5) < orbScale(1));
 });
 
-test('Read aloud needs only Oracle’s voice', () => {
+test('Read aloud needs only Architect’s voice', () => {
   const missing = { enabled: true, state: 'missing', downloadMB: 334 };
   assert.equal(speechAction(st(null, ready)), 'speak');
   assert.equal(speechAction(st(null, missing)), 'setup');
@@ -148,7 +148,7 @@ test('Read aloud needs only Oracle’s voice', () => {
 test('a reply’s letters pick the voice for its language', () => {
   assert.equal(scriptLanguage('Hello there, how are you?'), '');
   assert.equal(scriptLanguage('¿Dónde está la biblioteca?'), ''); // Latin letters: the chosen voice
-  assert.equal(scriptLanguage('你好，我是 Oracle。今天想聊什么？'), 'zh');
+  assert.equal(scriptLanguage('你好，我是 Architect。今天想聊什么？'), 'zh');
   assert.equal(scriptLanguage('こんにちは、元気ですか'), ''); // Japanese: no voice yet
   assert.equal(scriptLanguage('Καλημέρα, τι κάνεις;'), 'el');
   assert.equal(scriptLanguage('مرحبا كيف حالك'), 'ar');

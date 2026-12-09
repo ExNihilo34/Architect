@@ -1,4 +1,4 @@
-# The exact versions CI tests with and the release build puts inside Oracle.exe (Python 3.12;
+# The exact versions CI tests with and the release build puts inside Architect.exe (Python 3.12;
 # these versions need Python 3.11 or newer).
 # A pip constraints file: it installs nothing by itself, it only fixes the version of whatever
 # requirements.txt / requirements-dev.txt bring in, on every system:
@@ -6,10 +6,10 @@
 #     pip install -r requirements-dev.txt -c requirements-lock.txt
 #
 # To move to newer versions, change the numbers here in a pull request, so the tests run with
-# them before a release is built with them. requirements*.txt keep the oldest versions Oracle
+# them before a release is built with them. requirements*.txt keep the oldest versions Architect
 # works with. tests/test_packaging.py checks that everything named there is pinned here.
 
-# Inside Oracle.exe
+# Inside Architect.exe
 aiohttp==3.14.5
 aiohappyeyeballs==2.7.1
 aiosignal==1.4.0
@@ -26,10 +26,10 @@ Pillow==13.0.0
 segno==1.6.6
 pypdf==7.2.0  # reads the PDFs added to projects (pure Python, no dependencies here)
 truststore==0.10.5  # web tools check certificates the way Windows does (pure Python)
-sherpa-onnx==1.13.8  # Oracle's voice (Kokoro); 2.0.x lacks the espeak frontend the voices need
+sherpa-onnx==1.13.8  # Architect's voice (Kokoro); 2.0.x lacks the espeak frontend the voices need
 sherpa-onnx-core==1.13.8
 
-# Building Oracle.exe
+# Building Architect.exe
 pyinstaller==6.22.3
 pyinstaller-hooks-contrib==2026.10
 altgraph==0.17.5

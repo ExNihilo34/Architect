@@ -9,13 +9,13 @@ Prints:
 
 1. the input desktop's name, the main screen's size and scaling under the per-monitor DPI
    context, the virtual desktop, the pointer, whether this process runs as administrator, and
-   what ``ScreenController.available()`` says (an elevated runner: "Oracle was started as
+   what ``ScreenController.available()`` says (an elevated runner: "Architect was started as
    administrator");
 2. a capture: its size and its share of black pixels;
 3. the checks of "Check this PC" (``WinScreen.run_checks``), run even on an elevated runner:
-   the pointer to five points, typing into a test window of Oracle's own, a window of a known
+   the pointer to five points, typing into a test window of Architect's own, a window of a known
    colour found in a capture and one with the capture exclusion absent, the hook seeing
-   Oracle's tagged probe key and an untagged Esc, the bar shown.
+   Architect's tagged probe key and an untagged Esc, the bar shown.
 
 It moves the mouse pointer and types into its own window for a few seconds: don't use the PC
 while it runs.
@@ -34,11 +34,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oracle import screen  # noqa: E402
+from architect import screen  # noqa: E402
 
 
 def _desktop_name() -> str:
-    from oracle import winscreen
+    from architect import winscreen
 
     api = winscreen._api()
     desk = api.user32.OpenInputDesktop(0, False, winscreen.DESKTOP_READOBJECTS)
@@ -60,7 +60,7 @@ def probe() -> dict[str, Any]:
     if sys.platform != "win32":
         report["note"] = "Not Windows: screen control is not available here, nothing to probe."
         return report
-    from oracle import winscreen
+    from architect import winscreen
 
     ws = winscreen.WinScreen()
     ws.init_worker()

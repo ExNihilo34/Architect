@@ -1,4 +1,4 @@
-"""oracle.tools.files: the tools search_files and read_file over a real ProjectStore (with a fake
+"""architect.tools.files: the tools search_files and read_file over a real ProjectStore (with a fake
 reader of files), their exact result texts, numbering, budgets and hostile file text."""
 
 from __future__ import annotations
@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from oracle.extract import Extracted
-from oracle.projects import ProjectStore
-from oracle.schema import MAX_SOURCES, Source
-from oracle.tools.files import CUT_MARK, ReadFileTool, SearchFilesTool
+from architect.extract import Extracted
+from architect.projects import ProjectStore
+from architect.schema import MAX_SOURCES, Source
+from architect.tools.files import CUT_MARK, ReadFileTool, SearchFilesTool
 from tests.fakes_tools import tool_context
 
 ROOF = ("[page 1]\nOffer for the roof from Example Roofing.\n\n[page 2]\n" + "Scope of the work, tile by tile. " * 150

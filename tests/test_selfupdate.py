@@ -1,6 +1,6 @@
-"""Oracle updating itself (oracle/selfupdate.py), against a stand-in for GitHub on this machine:
+"""Architect updating itself (architect/selfupdate.py), against a stand-in for GitHub on this machine:
 the check, the download with its three checks, starting Setup, what the next start finds, going
-back, and the app's loop that installs an update once Oracle has nothing to do."""
+back, and the app's loop that installs an update once Architect has nothing to do."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-from oracle import selfupdate
-from oracle.schema import UserError
+from architect import selfupdate
+from architect.schema import UserError
 
 INSTALLER = b"MZ" + b"\x00setup" * 40_000  # ~280 KB: several chunks
 OLD_INSTALLER = b"MZ-old" * 1000
@@ -30,16 +30,16 @@ def gh_release(version: str, *, base: str, data: bytes = INSTALLER, sums: str | 
     if installer:
         assets.append({"name": name, "browser_download_url": f"{base}/dl/{version}/{name}", "size": len(data),
                        "digest": digest if digest is not None else f"sha256:{sha}"})
-    assets.append({"name": f"Oracle-v{version}-portable.zip", "browser_download_url": f"{base}/dl/zip",
+    assets.append({"name": f"Architect-v{version}-portable.zip", "browser_download_url": f"{base}/dl/zip",
                    "size": 10})
     if sums is not False:
         assets.append({"name": "SHA256SUMS.txt", "browser_download_url": f"{base}/dl/{version}/SHA256SUMS.txt",
                        "size": 100})
     return {"tag_name": tag or f"v{version}", "draft": draft, "prerelease": prerelease,
-            "html_url": f"https://github.com/ExNihilo34/Oracle/releases/tag/v{version}",
-            "published_at": "2026-12-09T03:00:00Z", "body": f"## Oracle {version}\n\n- New things",
+            "html_url": f"https://github.com/ExNihilo34/Architect/releases/tag/v{version}",
+            "published_at": "2026-12-09T03:00:00Z", "body": f"## Architect {version}\n\n- New things",
             "assets": assets, "_data": data,
-            "_sums": sums if sums is not None else f"{sha}  {name}\n{'0' * 64}  Oracle-v{version}-portable.zip\n"}
+            "_sums": sums if sums is not None else f"{sha}  {name}\n{'0' * 64}  Architect-v{version}-portable.zip\n"}
 
 
 class FakeGitHub:
@@ -53,8 +53,8 @@ class FakeGitHub:
 
     def app(self) -> web.Application:
         a = web.Application()
-        a.router.add_get("/repos/ExNihilo34/Oracle/releases", self.list)
-        a.router.add_get("/repos/ExNihilo34/Oracle/releases/tags/{tag}", self.by_tag)
+        a.router.add_get("/repos/ExNihilo34/Architect/releases", self.list)
+        a.router.add_get("/repos/ExNihilo34/Architect/releases/tags/{tag}", self.by_tag)
         a.router.add_get("/dl/{version}/{name}", self.download)
         return a
 
@@ -139,18 +139,18 @@ def make_updater(tmp_path: Path, gh: FakeGitHub, *, current: str = "2.1.1", can_
 
 def test_versions_and_which_releases_count():
     assert selfupdate.parse_version("v2.1.0") == (2, 1, 0) == selfupdate.parse_version("2.1.0")
-    for bad in ("Oracle", "b12939", "v2.1", "2.1.0-beta", None, 2):
+    for bad in ("Architect", "b12939", "v2.1", "2.1.0-beta", None, 2):
         assert selfupdate.parse_version(bad) is None
     assert (2, 10, 0) > (2, 9, 9)  # compared as numbers, not text
     base = "https://github.com"
     data = [gh_release("2.1.0", base=base), gh_release("2.10.0", base=base, draft=True),
-            gh_release("2.3.0", base=base, prerelease=True), gh_release("9.9.9", base=base, tag="Oracle"),
+            gh_release("2.3.0", base=base, prerelease=True), gh_release("9.9.9", base=base, tag="Architect"),
             gh_release("2.2.0", base=base), {"tag_name": "v3.0.0", "draft": False}]
     for d in data:
         d.pop("_data", None), d.pop("_sums", None)
     found = selfupdate.releases_from_github(data)
-    assert [r.version for r in found] == ["3.0.0", "2.2.0", "2.1.0"]  # drafts, pre-releases, "Oracle": out
-    assert found[0].installer is None and found[1].installer.name == "Oracle-Setup-v2.2.0.exe"
+    assert [r.version for r in found] == ["3.0.0", "2.2.0", "2.1.0"]  # drafts, pre-releases, "Architect": out
+    assert found[0].installer is None and found[1].installer.name == "Architect-Setup-v2.2.0.exe"
     assert found[1].sums.name == "SHA256SUMS.txt" and found[1].installer.digest.startswith("sha256:")
     with pytest.raises(ValueError):
         selfupdate.releases_from_github({"message": "Not Found"})
@@ -160,13 +160,13 @@ def test_versions_and_which_releases_count():
 
 def test_sha256sums_lines():
     a, b = "a" * 64, "B" * 64
-    text = f"{a}  Oracle-Setup-v2.2.0.exe\n{b} *Oracle-v2.2.0-portable.zip\nnot a line\n{'c' * 10}  short\n"
-    assert selfupdate.parse_sums(text) == {"Oracle-Setup-v2.2.0.exe": a, "Oracle-v2.2.0-portable.zip": b.lower()}
+    text = f"{a}  Architect-Setup-v2.2.0.exe\n{b} *Architect-v2.2.0-portable.zip\nnot a line\n{'c' * 10}  short\n"
+    assert selfupdate.parse_sums(text) == {"Architect-Setup-v2.2.0.exe": a, "Architect-v2.2.0-portable.zip": b.lower()}
 
 
 def test_only_github_hosts_are_trusted():
     t = selfupdate.TRUSTED_HOSTS
-    assert selfupdate._host_ok("https://github.com/ExNihilo34/Oracle/releases/download/v2.2.0/x.exe", t)
+    assert selfupdate._host_ok("https://github.com/ExNihilo34/Architect/releases/download/v2.2.0/x.exe", t)
     assert selfupdate._host_ok("https://objects.githubusercontent.com/github-production-release-asset/x", t)
     assert selfupdate._host_ok("https://release-assets.githubusercontent.com/x", t)
     for bad in ("http://github.com/x", "https://github.com.evil.example/x", "https://evilgithub.com/x",
@@ -189,14 +189,14 @@ async def test_check_finds_a_newer_version_and_remembers_it(tmp_path, github):
     assert st["state"] == "available" and st["latest"] == "2.2.0" and st["current"] == "2.1.1" and st["checkedAt"]
     assert "notes" not in st  # the status goes out with every change: the notes only with GET
     info = up.info()
-    assert info["notes"].startswith("## Oracle 2.2.0") and info["url"].endswith("/v2.2.0")
+    assert info["notes"].startswith("## Architect 2.2.0") and info["url"].endswith("/v2.2.0")
     assert info["size"] == len(INSTALLER)
     # Remembered across a restart, and asked again with the ETag (GitHub answers 304 for free).
     again = make_updater(tmp_path, github)
     assert again.status()["latest"] == "2.2.0"
     assert (await again.check()).version == "2.2.0"
     assert github.list_calls[-1].get("If-None-Match")
-    assert github.list_calls[0]["User-Agent"].startswith("Oracle/")
+    assert github.list_calls[0]["User-Agent"].startswith("Architect/")
 
 
 async def test_check_ignores_older_and_equal_versions(tmp_path, github):
@@ -204,7 +204,7 @@ async def test_check_ignores_older_and_equal_versions(tmp_path, github):
     up = make_updater(tmp_path, github)
     assert await up.check() is None
     assert up.status()["state"] == "current" and "latest" not in up.status()
-    # The running Oracle is newer than every release (a build being tested): nothing either.
+    # The running Architect is newer than every release (a build being tested): nothing either.
     assert await make_updater(tmp_path / "b", github, current="2.2.0").check() is None
 
 
@@ -249,7 +249,7 @@ async def test_download_checks_the_installer_and_resumes(tmp_path, github):
     up._on_change = lambda: seen.append(up.status()["state"])
     await up.check()
     path = await up.download()
-    assert path.read_bytes() == INSTALLER and path.name == "Oracle-Setup-v2.2.0.exe"
+    assert path.read_bytes() == INSTALLER and path.name == "Architect-Setup-v2.2.0.exe"
     ranges = [r for n, r in github.downloads if n.endswith(".exe")]
     assert ranges[0] == "" and ranges[1] == "bytes=100000-"  # continued where it stopped
     assert "downloading" in seen and up.status()["state"] == "ready"
@@ -262,7 +262,7 @@ async def test_download_checks_the_installer_and_resumes(tmp_path, github):
 @pytest.mark.parametrize("how", ["sums", "github-digest"])
 async def test_a_damaged_download_is_deleted_and_never_run(tmp_path, github, how):
     if how == "sums":
-        rel = gh_release("2.2.0", base=github.base, sums=f"{'0' * 64}  Oracle-Setup-v2.2.0.exe\n")
+        rel = gh_release("2.2.0", base=github.base, sums=f"{'0' * 64}  Architect-Setup-v2.2.0.exe\n")
     else:
         rel = gh_release("2.2.0", base=github.base, digest="sha256:" + "1" * 64)
     github.releases = [rel]
@@ -319,7 +319,7 @@ async def test_install_starts_setup_and_the_next_start_sees_the_result(tmp_path,
     pending = json.loads((tmp_path / "data" / "update.json").read_text())["pending"]
     assert pending["from"] == "2.1.1" and pending["to"] == "2.2.0" and pending["kind"] == "update"
 
-    # Setup did its work: the new Oracle starts.
+    # Setup did its work: the new Architect starts.
     new = make_updater(tmp_path, github, current="2.2.0")
     new.startup()
     st = new.status()
@@ -332,7 +332,7 @@ async def test_an_update_that_didnt_arrive_is_reported(tmp_path, github):
     up = make_updater(tmp_path, github)
     await up.check()
     await up.install()
-    # The old Oracle starts again right away (Setup may still be at work): no verdict yet.
+    # The old Architect starts again right away (Setup may still be at work): no verdict yet.
     again = make_updater(tmp_path, github)
     again.startup()
     assert "message" not in again.status()
@@ -402,8 +402,8 @@ async def test_going_back_installs_the_previous_version_and_skips_the_newer(tmp_
 
 @pytest.fixture
 async def app_with_updates(tmp_path, github):
-    from oracle.app import App
-    from oracle.config import Paths
+    from architect.app import App
+    from architect.config import Paths
 
     from tests.test_llamasrv import free_port
 
@@ -420,7 +420,7 @@ async def app_with_updates(tmp_path, github):
         app._emit_handle.cancel()
 
 
-async def test_automatic_mode_installs_once_oracle_has_been_quiet(app_with_updates, github):
+async def test_automatic_mode_installs_once_architect_has_been_quiet(app_with_updates, github):
     app = app_with_updates
     github.releases = [gh_release("2.2.0", base=github.base)]
     assert app.settings()["appUpdates"] == "auto"
@@ -471,8 +471,8 @@ async def test_a_skipped_version_waits_for_the_owner(app_with_updates, github):
     assert len(app.launched) == 1 and "skipped" not in app.app_update()
 
 
-def test_only_an_installed_oracle_exe_installs_updates(tmp_path, monkeypatch):
-    exe = tmp_path / "Oracle" / "Oracle.exe"
+def test_only_an_installed_architect_exe_installs_updates(tmp_path, monkeypatch):
+    exe = tmp_path / "Architect" / "Architect.exe"
     exe.parent.mkdir()
     exe.write_bytes(b"MZ")
     monkeypatch.setattr(selfupdate.sys, "platform", "win32")
@@ -487,7 +487,7 @@ def test_only_an_installed_oracle_exe_installs_updates(tmp_path, monkeypatch):
 
 async def test_a_failed_download_waits_before_trying_again(app_with_updates, github):
     app = app_with_updates
-    github.releases = [gh_release("2.2.0", base=github.base, sums=f"{'0' * 64}  Oracle-Setup-v2.2.0.exe\n")]
+    github.releases = [gh_release("2.2.0", base=github.base, sums=f"{'0' * 64}  Architect-Setup-v2.2.0.exe\n")]
     t0 = time.time()
     await app._app_update_round(t0)
     tries = len([n for n, _ in github.downloads if n.endswith(".exe")])
@@ -506,7 +506,7 @@ async def test_an_install_that_failed_is_not_retried_by_itself_for_a_day(app_wit
     for i in range(12):
         await app._app_update_round(t0 + i * 60)
     assert len(app.launched) == 1
-    # Setup failed, put the old files back and started the old Oracle again: its log has ended.
+    # Setup failed, put the old files back and started the old Architect again: its log has ended.
     restarted = make_updater(tmp_path / "home", github)
     (tmp_path / "home" / "data" / "logs").mkdir(parents=True, exist_ok=True)
     (tmp_path / "home" / "data" / "logs" / selfupdate.INSTALL_LOG).write_text("... Rolling back changes.\nLog closed.\n")
@@ -527,7 +527,7 @@ async def test_while_setup_may_still_be_at_work_nothing_is_started(app_with_upda
     github.releases = [gh_release("2.2.0", base=github.base)]
     await app.check_app_update()
     await app.updater.install()
-    app.updater._activity = ""  # (as after a restart of the old Oracle)
+    app.updater._activity = ""  # (as after a restart of the old Architect)
     n = len(app.launched)
     for i in range(15):
         await app._app_update_round(time.time() + i * 60)

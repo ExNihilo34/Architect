@@ -1,14 +1,14 @@
-// Unit tests for oracle/web/assets/rain.js (which strength a settings object asks for, and that a
+// Unit tests for architect/web/assets/rain.js (which strength a settings object asks for, and that a
 // page that can't or shouldn't animate gets a quiet no-op).   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RAIN_LEVELS, rainLevel, startRain } from '../../oracle/web/assets/rain.js';
+import { RAIN_LEVELS, rainLevel, startRain } from '../../architect/web/assets/rain.js';
 
 test('the level a settings object asks for', () => {
   assert.equal(rainLevel({ digitalRain: true, rainStrength: 'quiet' }), 'quiet');
   assert.equal(rainLevel({ digitalRain: true, rainStrength: 'full' }), 'full');
   assert.equal(rainLevel({ digitalRain: false, rainStrength: 'full' }), 'off'); // off wins
-  assert.equal(rainLevel({ digitalRain: true }), 'quiet'); // a PC with Oracle 2.0: no strength yet
+  assert.equal(rainLevel({ digitalRain: true }), 'quiet'); // a PC with Architect 2.0: no strength yet
   assert.equal(rainLevel({ digitalRain: true, rainStrength: 'storm' }), 'quiet');
   assert.equal(rainLevel({}), 'quiet');
   assert.equal(rainLevel(null), 'off'); // settings not loaded yet: nothing moves

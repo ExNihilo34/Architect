@@ -1,11 +1,11 @@
-// Unit tests for oracle/web/assets/ui/artifactparse.js: the same cases as the PC's own parser
+// Unit tests for architect/web/assets/ui/artifactparse.js: the same cases as the PC's own parser
 // (tests/fixtures/artifact_cases.json, also read by tests/test_artifacts.py).   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   parseArtifacts, kindOf, cleanTitle, titleKey, fileName, extensionOf, describeArtifact, artifactIcon, MAX_TITLE,
-} from '../../oracle/web/assets/ui/artifactparse.js';
+} from '../../architect/web/assets/ui/artifactparse.js';
 
 const cases = JSON.parse(fs.readFileSync(new URL('../fixtures/artifact_cases.json', import.meta.url), 'utf8'));
 

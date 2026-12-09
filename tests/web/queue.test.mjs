@@ -1,8 +1,8 @@
-// Tests for oracle/web/assets/ui/queuestate.js: the words and helpers of the message queue.
+// Tests for architect/web/assets/ui/queuestate.js: the words and helpers of the message queue.
 //   node --test tests/web/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T, queueLabel, previewOf, queueOf, canQueue } from '../../oracle/web/assets/ui/queuestate.js';
+import { T, queueLabel, previewOf, queueOf, canQueue } from '../../architect/web/assets/ui/queuestate.js';
 
 test('the line above the waiting messages says when they go out', () => {
   assert.equal(queueLabel(1, true), '1 message waiting · goes out when this reply finishes');

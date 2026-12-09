@@ -1,4 +1,4 @@
-"""Tests for oracle/gguf.py. Also home of the tiny GGUF writer the model-scan tests use."""
+"""Tests for architect/gguf.py. Also home of the tiny GGUF writer the model-scan tests use."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from oracle import gguf
-from oracle.gguf import GGUFMeta, read_meta
+from architect import gguf
+from architect.gguf import GGUFMeta, read_meta
 
 # ---------------------------------------------------------------------------
 # A tiny GGUF writer (test fixture)
@@ -245,7 +245,7 @@ def test_string_larger_than_read_chunk(tmp_path: Path) -> None:
     assert (m.name, m.context_length) == (name, 777)
 
 
-def test_only_the_values_oracle_uses_are_decoded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_only_the_values_architect_uses_are_decoded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A file with thousands of long general.* texts (licenses, descriptions, URLs) must not
     make the scan hold all of them in memory: only the name/type strings are decoded."""
     decoded: list[int] = []

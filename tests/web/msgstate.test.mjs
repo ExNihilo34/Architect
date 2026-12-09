@@ -1,17 +1,17 @@
-// Unit tests for oracle/web/assets/ui/msgstate.js (message actions without a page).
+// Unit tests for architect/web/assets/ui/msgstate.js (message actions without a page).
 //   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   REASONS, MAX_NOTE, T, editable, ownMessage, versionsOf, versionText, versionLabel, reactionOf, reactionBody, deleteText,
   withoutMessage, actionsFor,
-} from '../../oracle/web/assets/ui/msgstate.js';
+} from '../../architect/web/assets/ui/msgstate.js';
 
 const chat = (extra = {}) => ({ id: 'c1', messages: [], ...extra });
 const user = (id, extra = {}) => ({ id, role: 'user', content: `said ${id}`, ...extra });
 const reply = (id, extra = {}) => ({ id, role: 'assistant', content: `answer ${id}`, ...extra });
 
-test('the reasons are the PC’s (oracle/schema.py FEEDBACK_REASONS)', () => {
+test('the reasons are the PC’s (architect/schema.py FEEDBACK_REASONS)', () => {
   assert.deepEqual(REASONS, ['Not true', "Didn't do what I asked", 'Too long', 'Too short', 'Should have searched the web', 'Hard to follow', 'Other']);
   assert.equal(MAX_NOTE, 500);
 });
@@ -25,9 +25,9 @@ test('messages can be changed in the person’s own chats only', () => {
   assert.equal(editable(null), false);
 });
 
-test('a note Oracle sent itself in a thread is not the person’s own', () => {
+test('a note Architect sent itself in a thread is not the person’s own', () => {
   assert.equal(ownMessage(user('u1')), true);
-  assert.equal(ownMessage(user('u1', { via: 'oracle:task' })), false);
+  assert.equal(ownMessage(user('u1', { via: 'architect:task' })), false);
   assert.equal(ownMessage(reply('a1')), false);
 });
 
@@ -79,7 +79,7 @@ test('which actions a message offers', () => {
   assert.deepEqual(actionsFor(c, user('u1'), { live: true }), { copy: true, edit: false, delete: false, versions: false });
   assert.deepEqual(actionsFor(c, user('u1', { versionCount: 2, version: 0 })).versions, true);
   assert.deepEqual(actionsFor(chat({ kind: 'thread' }), user('u1')), { copy: true, edit: false, delete: false, versions: false });
-  assert.deepEqual(actionsFor(c, user('u1', { via: 'oracle:task' })), { copy: false, edit: false, delete: false, versions: false });
+  assert.deepEqual(actionsFor(c, user('u1', { via: 'architect:task' })), { copy: false, edit: false, delete: false, versions: false });
 
   assert.deepEqual(actionsFor(c, reply('a1')), { copy: true, react: true, retry: true, delete: true, versions: false });
   assert.deepEqual(actionsFor(c, reply('a1', { pending: true })), { copy: false, react: false, retry: false, delete: false, versions: false });

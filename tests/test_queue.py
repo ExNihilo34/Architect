@@ -1,4 +1,4 @@
-"""The message queue: messages typed while a reply is being written (oracle/chats.py
+"""The message queue: messages typed while a reply is being written (architect/chats.py
 ChatManager.queue_*, and the /api/chats/{id}/queue routes)."""
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from oracle import chats
-from oracle.chats import ChatManager, ChatStore
-from oracle.gateway import create_app
-from oracle.schema import MAX_QUEUE, Busy, NotFound, UserError
+from architect import chats
+from architect.chats import ChatManager, ChatStore
+from architect.gateway import create_app
+from architect.schema import MAX_QUEUE, Busy, NotFound, UserError
 from tests.fakes import FakeBackend
 
 MODEL = ("gemma-3-4b-it-Q4_K_M", "Gemma 3 4B")
@@ -421,8 +421,8 @@ async def gw(tmp_path):
     backend = FakeBackend()
     web_dir = tmp_path / "web"
     (web_dir / "assets").mkdir(parents=True)
-    (web_dir / "index.html").write_text("<!doctype html><title>Oracle</title>", encoding="utf-8")
-    app = create_app(backend, port=8484, devices_path=tmp_path / "devices.json", web_dir=web_dir, version="2.0.0")
+    (web_dir / "index.html").write_text("<!doctype html><title>Architect</title>", encoding="utf-8")
+    app = create_app(backend, port=8686, devices_path=tmp_path / "devices.json", web_dir=web_dir, version="2.0.0")
     client = TestClient(TestServer(app), cookie_jar=aiohttp.DummyCookieJar())
     await client.start_server()
     yield client, backend

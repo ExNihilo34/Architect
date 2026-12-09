@@ -19,11 +19,11 @@ from typing import Any
 
 import pytest
 
-from oracle.chats import ChatManager, ChatStore
-from oracle.tools import RunPlan
-from oracle.tools import loop as loop_mod
-from oracle.tools import prompt as texts
-from oracle.tools.web import MSG_PROVENANCE, ReadPageTool, WebSearchTool
+from architect.chats import ChatManager, ChatStore
+from architect.tools import RunPlan
+from architect.tools import loop as loop_mod
+from architect.tools import prompt as texts
+from architect.tools.web import MSG_PROVENANCE, ReadPageTool, WebSearchTool
 from tests.fakes_tools import FakePages, FakeSearch, ScriptedCompleter, call, hits, said, unavailable
 
 MODEL = ("qwen3.6-test", "Qwen Test")

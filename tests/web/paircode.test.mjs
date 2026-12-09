@@ -1,8 +1,8 @@
-// Unit tests for oracle/web/assets/ui/paircode.js (the pairing code as it is typed).
+// Unit tests for architect/web/assets/ui/paircode.js (the pairing code as it is typed).
 //   node --test tests/web/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCode, caretAfter, editCode } from '../../oracle/web/assets/ui/paircode.js';
+import { formatCode, caretAfter, editCode } from '../../architect/web/assets/ui/paircode.js';
 
 test('formatCode: capitals, eight characters, a dash after the fourth', () => {
   assert.equal(formatCode('abcd'), 'ABCD');

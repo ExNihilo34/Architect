@@ -1,4 +1,4 @@
-"""Tests for oracle/config.py: reading config.json safely, value limits, the data folder."""
+"""Tests for architect/config.py: reading config.json safely, value limits, the data folder."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from oracle import config
-from oracle.config import MAX_IDLE_UNLOAD_MINUTES, ConfigStore, normalize
+from architect import config
+from architect.config import MAX_IDLE_UNLOAD_MINUTES, ConfigStore, normalize
 
 
 def _write(path: Path, cfg: dict) -> None:
@@ -73,7 +73,7 @@ def test_refresh_switches_to_the_file_once_it_can_be_read(tmp_path: Path, monkey
     path = tmp_path / "config.json"
     _write(path, {"settings": {"userName": "Jo", "requireLoginOnPC": True}})
     count = _flaky_reads(monkeypatch, path, 10 ** 6)
-    with caplog.at_level("INFO", logger="oracle.config"):
+    with caplog.at_level("INFO", logger="architect.config"):
         store = ConfigStore(path)
         reads = count[0]
         for _ in range(3):
@@ -105,22 +105,22 @@ def test_a_config_that_disappears_while_it_couldnt_be_read_is_started_afresh(
     assert json.loads(path.read_text(encoding="utf-8"))["settings"]["userName"] == "Sam"
 
 
-def test_folders_saved_with_variables_by_an_older_oracle_are_still_scanned(
+def test_folders_saved_with_variables_by_an_older_architect_are_still_scanned(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Oracle 1.0 stored folders as typed and filled in the variables at every scan; the scan now
+    """Architect 1.0 stored folders as typed and filled in the variables at every scan; the scan now
     uses stored folders as they are, so they are filled in once, when config.json is read."""
-    from oracle import models
+    from architect import models
     from tests.test_models import mk
 
     mk(tmp_path / "Somewhere" / "Models" / "tiny.gguf")
-    monkeypatch.setenv("ORACLE_TEST_SOMEWHERE", str(tmp_path / "Somewhere"))
+    monkeypatch.setenv("ARCHITECT_TEST_SOMEWHERE", str(tmp_path / "Somewhere"))
     monkeypatch.setenv("HOME", str(tmp_path / "Somewhere"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "Somewhere"))
-    var = "%ORACLE_TEST_SOMEWHERE%" if sys.platform == "win32" else "$ORACLE_TEST_SOMEWHERE"
+    var = "%ARCHITECT_TEST_SOMEWHERE%" if sys.platform == "win32" else "$ARCHITECT_TEST_SOMEWHERE"
     full = str(tmp_path / "Somewhere" / "Models")
     sep = os.sep
     path = tmp_path / "config.json"
-    _write(path, {"settings": {"modelFolders": [f"{var}{sep}Models", "${ORACLE_TEST_SOMEWHERE}" + f"{sep}Models",
+    _write(path, {"settings": {"modelFolders": [f"{var}{sep}Models", "${ARCHITECT_TEST_SOMEWHERE}" + f"{sep}Models",
                                                 f"~{sep}Models", full, "D:\\AI", "$NOT_A_VARIABLE_ANYWHERE/x"]}})
     store = ConfigStore(path)
     folders = store.get()["settings"]["modelFolders"]
@@ -147,11 +147,11 @@ def test_a_damaged_config_is_set_aside(tmp_path: Path) -> None:
     {"engine": ["b9000"]}, {"models": {"m": 5, "n": "default", "ok": {"topK": 40}}}, {"models": []},
     {"engine": {"lastUpdateCheck": "2026-01-01T00:00:00Z", "latest": 9000, "tag": None, "note": ["x"]}},
     {"engine": {"lastUpdateCheck": True}}, {"engine": {"lastUpdateCheck": float("nan")}},
-    {"lastModelId": 7, "downloaded": {"a": 1}, "port": "8484", "installedVersion": 1, "version": "one"},
+    {"lastModelId": 7, "downloaded": {"a": 1}, "port": "8686", "installedVersion": 1, "version": "one"},
 ])
 def test_a_config_with_values_of_the_wrong_kind_still_opens(tmp_path: Path, raw: dict) -> None:
     """A hand-edited file that is valid JSON but holds the wrong kind of value somewhere must not
-    stop Oracle from starting: such a value is replaced by its default, the rest is kept."""
+    stop Architect from starting: such a value is replaced by its default, the rest is kept."""
     path = tmp_path / "config.json"
     _write(path, {**raw, "classicPort": 9001})
     store = ConfigStore(path)
@@ -180,8 +180,8 @@ def test_good_engine_values_are_kept() -> None:
     assert normalize({"engine": dict(engine)})["engine"] == engine
 
 
-def test_a_config_oracle_cannot_make_sense_of_is_set_aside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Whatever goes wrong while the file's contents are tidied up, Oracle still opens (with the
+def test_a_config_architect_cannot_make_sense_of_is_set_aside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever goes wrong while the file's contents are tidied up, Architect still opens (with the
     defaults) and keeps the file for inspection, as it does for a file that isn't JSON."""
     path = tmp_path / "config.json"
     _write(path, {"settings": {"userName": "Jo"}})
@@ -222,10 +222,10 @@ def test_new_data_folder_variable_wins_over_the_old_one(tmp_path: Path, monkeypa
     assert config.Paths.default().data_dir == tmp_path / "old"  # not created yet: still honoured
 
 
-def test_a_legacy_data_folder_with_every_file_oracle_writes_is_still_oracles(
+def test_a_legacy_data_folder_with_every_file_architect_writes_is_still_architects(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Each file Oracle keeps in its data folder (remote.json included, written once Tailscale
-    has been used) must not make an old ORACLE_HOME folder look like someone else's."""
+    """Each file Architect keeps in its data folder (remote.json included, written once Tailscale
+    has been used) must not make an old ARCHITECT_HOME folder look like someone else's."""
     old = tmp_path / "old"
     paths = config.Paths.at(old)
     paths.ensure()
@@ -236,12 +236,12 @@ def test_a_legacy_data_folder_with_every_file_oracle_writes_is_still_oracles(
     monkeypatch.delenv(config.ENV_HOME, raising=False)
     monkeypatch.setenv(config.LEGACY_ENV_HOME, str(old))
     assert config.custom_home() == str(old)
-    (old / "sqlnet.ora").write_text("", encoding="utf-8")  # an Oracle Database file is not ours
+    (old / "sqlnet.ora").write_text("", encoding="utf-8")  # an Architect Database file is not ours
     assert config.custom_home() == ""
 
 
 # ---------------------------------------------------------------------------
-# Oracle 2.0: the settings of web search and screen control, toolstate.json, and the App's stubs
+# Architect 2.0: the settings of web search and screen control, toolstate.json, and the App's stubs
 # ---------------------------------------------------------------------------
 
 TOOL_DEFAULTS = {"webSearch": True, "webSearchDefault": False, "searxngUrl": "", "screenControl": False,
@@ -251,7 +251,7 @@ TOOL_DEFAULTS = {"webSearch": True, "webSearchDefault": False, "searxngUrl": "",
 def test_the_new_settings_have_their_defaults() -> None:
     settings = config.default_settings()
     assert {key: settings[key] for key in TOOL_DEFAULTS} == TOOL_DEFAULTS
-    # A config written by Oracle 1.0.x has none of them: it opens with the defaults.
+    # A config written by Architect 1.0.x has none of them: it opens with the defaults.
     old = {key: value for key, value in settings.items() if key not in TOOL_DEFAULTS}
     opened = normalize({"settings": old})["settings"]
     assert {key: opened[key] for key in TOOL_DEFAULTS} == TOOL_DEFAULTS
@@ -263,7 +263,7 @@ def test_the_background_animation_has_a_strength_and_old_configs_get_quiet() -> 
     settings = config.default_settings()
     assert settings["digitalRain"] is True and settings["rainStrength"] == "quiet"
     assert config.CHOICES["rainStrength"] == ("quiet", "full")
-    # A config written by Oracle 2.0 has no strength: the animation stays as quiet as it was.
+    # A config written by Architect 2.0 has no strength: the animation stays as quiet as it was.
     old = {key: value for key, value in settings.items() if key != "rainStrength"}
     assert normalize({"settings": old})["settings"]["rainStrength"] == "quiet"
     assert normalize({"settings": {**settings, "rainStrength": "full"}})["settings"]["rainStrength"] == "full"
@@ -330,7 +330,7 @@ def test_the_data_folder_has_room_for_projects_screenshots_and_tool_state(tmp_pa
         tmp_path / "home" / "projects", tmp_path / "home" / "screens", tmp_path / "home" / "toolstate.json")
     paths.ensure()
     assert paths.projects_dir.is_dir() and paths.screens_dir.is_dir() and not paths.toolstate_file.exists()
-    # They are Oracle's own: an old ORACLE_HOME folder that holds them is still Oracle's.
+    # They are Architect's own: an old ARCHITECT_HOME folder that holds them is still Architect's.
     assert {"projects", "screens", "toolstate.json"} <= config._OWN_NAMES
 
 
@@ -411,13 +411,13 @@ def test_tool_state_survives_a_disk_that_cannot_be_written(tmp_path: Path, monke
 
 
 def _app(tmp_path: Path):
-    from oracle.app import App
+    from architect.app import App
 
     return App(config.Paths.at(tmp_path / "home"), headless=True, port=18484)
 
 
 async def test_the_app_accepts_the_new_settings(tmp_path: Path) -> None:
-    from oracle.schema import MSG_NOT_YET, UserError
+    from architect.schema import MSG_NOT_YET, UserError
 
     app = _app(tmp_path)
     loaded = app.settings()
@@ -452,7 +452,7 @@ async def test_the_app_accepts_the_new_settings(tmp_path: Path) -> None:
             assert refused.value.status == 400, (key, value)
             assert refused.value.message.endswith("."), (key, value)
     assert app.settings() == before, "a refused change changes nothing"
-    with pytest.raises(UserError, match=r"^Oracle 2\.0 asks before every action\.$"):
+    with pytest.raises(UserError, match=r"^Architect 2\.0 asks before every action\.$"):
         await app.update_settings({"screenConfirm": "never"})
     with pytest.raises(UserError, match="Actions per screen run must be a whole number from 5 to 30"):
         await app.update_settings({"screenMaxActions": 31})
@@ -474,7 +474,7 @@ async def test_the_app_accepts_the_new_settings(tmp_path: Path) -> None:
 async def test_the_toolkit_is_wired_in(tmp_path: Path) -> None:
     """What the App answers now that the parts are there: only the parts that are there are
     listed in Status.features, one test report at a time, and what always works already works."""
-    from oracle.schema import MSG_WEB_OFF_IN_CHAT, Backend, NotFound, UserError
+    from architect.schema import MSG_WEB_OFF_IN_CHAT, Backend, NotFound, UserError
 
     app = _app(tmp_path)
     assert app.status()["features"][:3] == ["tools", "projects", "screen"]
@@ -553,7 +553,7 @@ def test_the_fake_backend_matches_the_backend_contract() -> None:
     """tests/fakes.py is what the gateway is tested against: it must have the real shapes."""
     import inspect
 
-    from oracle.schema import Backend
+    from architect.schema import Backend
     from tests.fakes import FakeBackend
 
     for name, member in vars(Backend).items():

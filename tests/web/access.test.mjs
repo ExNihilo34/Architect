@@ -1,11 +1,11 @@
-// Unit tests for oracle/web/assets/ui/access.js (what the PC and paired devices may do).
+// Unit tests for architect/web/assets/ui/access.js (what the PC and paired devices may do).
 //   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PC_ONLY_SETTINGS, PC_ONLY_NOTE, onPC, canManageDevice, reachableFromOtherDevices, apiBaseUrls, setupDoneElsewhere,
   remoteConflictView, REMOTE_CONFLICT_TITLE, REMOTE_CONFLICT_PC_NOTE,
-} from '../../oracle/web/assets/ui/access.js';
+} from '../../architect/web/assets/ui/access.js';
 
 test('onPC: only an answer that says local is the PC', () => {
   assert.equal(onPC({ authenticated: true, local: true }), true);
@@ -37,41 +37,41 @@ test('PC-only settings match the gateway', () => {
     'screenMaxActions', 'screenMaxMinutes', 'searxngUrl', 'startAtLogin', 'voiceDevice', 'webSearch', 'webSearchDefault',
   ]);
   assert.ok(Object.isFrozen(PC_ONLY_SETTINGS));
-  assert.equal(PC_ONLY_NOTE, 'You can change this on the PC running Oracle.');
+  assert.equal(PC_ONLY_NOTE, 'You can change this on the PC running Architect.');
 });
 
 test('reachableFromOtherDevices: loopback and non-http addresses are PC-only', () => {
   assert.equal(reachableFromOtherDevices('https://my-pc.tail1234.ts.net'), true);
-  assert.equal(reachableFromOtherDevices('http://192.168.1.20:8484'), true);
-  assert.equal(reachableFromOtherDevices('http://127.0.0.1:8484'), false);
-  assert.equal(reachableFromOtherDevices('http://localhost:8484/'), false);
-  assert.equal(reachableFromOtherDevices('http://[::1]:8484/'), false);
+  assert.equal(reachableFromOtherDevices('http://192.168.1.20:8686'), true);
+  assert.equal(reachableFromOtherDevices('http://127.0.0.1:8686'), false);
+  assert.equal(reachableFromOtherDevices('http://localhost:8686/'), false);
+  assert.equal(reachableFromOtherDevices('http://[::1]:8686/'), false);
   assert.equal(reachableFromOtherDevices('ftp://my-pc'), false);
   assert.equal(reachableFromOtherDevices('not a url'), false);
   assert.equal(reachableFromOtherDevices(''), false);
 });
 
 test('apiBaseUrls: this PC, plus the remote address only while remote access is on', () => {
-  const origin = 'http://127.0.0.1:8484';
+  const origin = 'http://127.0.0.1:8686';
   assert.deepEqual(apiBaseUrls(origin, { mode: 'off', state: 'off' }), [
-    { id: 'pc', label: 'On this PC', url: 'http://127.0.0.1:8484/v1' },
+    { id: 'pc', label: 'On this PC', url: 'http://127.0.0.1:8686/v1' },
   ]);
   assert.deepEqual(apiBaseUrls(origin, { mode: 'tailscale', state: 'on', url: 'https://my-pc.tail1234.ts.net' }), [
-    { id: 'pc', label: 'On this PC', url: 'http://127.0.0.1:8484/v1' },
+    { id: 'pc', label: 'On this PC', url: 'http://127.0.0.1:8686/v1' },
     { id: 'remote', label: 'From your other devices', url: 'https://my-pc.tail1234.ts.net/v1' },
   ]);
-  assert.deepEqual(apiBaseUrls(origin, { mode: 'lan', state: 'on', url: 'http://192.168.1.20:8484/' }).map((u) => [u.label, u.url]), [
-    ['On this PC', 'http://127.0.0.1:8484/v1'],
-    ['From your home network', 'http://192.168.1.20:8484/v1'],
+  assert.deepEqual(apiBaseUrls(origin, { mode: 'lan', state: 'on', url: 'http://192.168.1.20:8686/' }).map((u) => [u.label, u.url]), [
+    ['On this PC', 'http://127.0.0.1:8686/v1'],
+    ['From your home network', 'http://192.168.1.20:8686/v1'],
   ]);
   // Not yet working, or an address only the PC can open: no second line.
   assert.equal(apiBaseUrls(origin, { mode: 'tailscale', state: 'needs-login', url: 'https://my-pc.tail1234.ts.net' }).length, 1);
-  assert.equal(apiBaseUrls(origin, { mode: 'lan', state: 'on', url: 'http://localhost:8484' }).length, 1);
+  assert.equal(apiBaseUrls(origin, { mode: 'lan', state: 'on', url: 'http://localhost:8686' }).length, 1);
   assert.equal(apiBaseUrls(origin, { mode: 'lan', state: 'on', url: 'javascript:alert(1)' }).length, 1);
   assert.equal(apiBaseUrls(origin, null).length, 1);
   assert.equal(apiBaseUrls(origin, undefined).length, 1);
   // A trailing slash or path is kept tidy.
-  assert.equal(apiBaseUrls('http://localhost:8484/', null)[0].url, 'http://localhost:8484/v1');
+  assert.equal(apiBaseUrls('http://localhost:8686/', null)[0].url, 'http://localhost:8686/v1');
   assert.equal(apiBaseUrls('null', null).length, 0);
 });
 
@@ -87,7 +87,7 @@ test('setupDoneElsewhere: close setup only when the server says it is done and t
 // What the gateway says when something else is shared on the PC's Tailscale address (docs/API.md).
 const conflictStatus = (conflict = {}) => ({
   mode: 'tailscale', state: 'error', url: '',
-  message: 'Another program on this PC (example-notes.exe) is using this PC\'s Tailscale address. It is running right now at http://127.0.0.1:8765. Oracle won\'t replace it without asking.',
+  message: 'Another program on this PC (example-notes.exe) is using this PC\'s Tailscale address. It is running right now at http://127.0.0.1:8765. Architect won\'t replace it without asking.',
   conflict: {
     target: 'http://127.0.0.1:8765', listening: true, program: 'example-notes.exe',
     summary: 'Another program on this PC (example-notes.exe) is using this PC\'s Tailscale address. It is running right now at http://127.0.0.1:8765.',
@@ -108,8 +108,8 @@ test('remoteConflictView: on the PC, two choices that say what they do and what 
   const [replace, keep] = view.choices;
   assert.deepEqual(replace.body, { mode: 'tailscale', resolve: 'replace', target: 'http://127.0.0.1:8765' });
   assert.deepEqual(keep.body, { mode: 'tailscale', resolve: 'keep-both' });
-  assert.match(replace.desc, /Oracle will be at https:\/\/pc\.tail1234\.ts\.net\.$/);
-  assert.match(keep.desc, /Oracle will be at https:\/\/pc\.tail1234\.ts\.net:8443\.$/);
+  assert.match(replace.desc, /Architect will be at https:\/\/pc\.tail1234\.ts\.net\.$/);
+  assert.match(keep.desc, /Architect will be at https:\/\/pc\.tail1234\.ts\.net:8443\.$/);
   // The terminal command is small print, and it is the one the PC gave.
   assert.deepEqual(view.notes, [{ text: 'Or remove it yourself: in a terminal, run', command: 'tailscale serve --https=443 --set-path=/ off', after: 'then choose Tailscale again.' }]);
 });

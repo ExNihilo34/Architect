@@ -1,4 +1,4 @@
-"""Tests for oracle.gateway: auth, pairing, CSRF, API routes, SSE, static files,
+"""Tests for architect.gateway: auth, pairing, CSRF, API routes, SSE, static files,
 the /v1 and classic proxies, and the Gateway listeners."""
 
 from __future__ import annotations
@@ -24,14 +24,14 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer, make_mocked_request
 from multidict import CIMultiDict
 
-from oracle.gateway import Auth, Gateway, create_app, create_classic_app, get_auth
-from oracle.gateway import auth as auth_mod
-from oracle.gateway import proxy as proxy_mod
-from oracle.gateway import server as server_mod
-from oracle.gateway.auth import (
+from architect.gateway import Auth, Gateway, create_app, create_classic_app, get_auth
+from architect.gateway import auth as auth_mod
+from architect.gateway import proxy as proxy_mod
+from architect.gateway import server as server_mod
+from architect.gateway.auth import (
     CODE_ALPHABET, COOKIE_NAME, DeviceStore, PairingCodes, RateLimiter, normalize_code, normalize_origin,
 )
-from oracle.schema import Busy, NotFound, UserError
+from architect.schema import Busy, NotFound, UserError
 from tests.fakes import (
     CURRENT_MODEL, ECHO_CLIENT_GONE, ECHO_GATE, ECHO_REQUESTS, FAKE_REPLY, FakeBackend, create_echo_app, echo_hung_up,
 )
@@ -70,9 +70,9 @@ def web_dir(tmp_path):
     d = tmp_path / "web"
     (d / "assets").mkdir(parents=True)
     (d / "icons").mkdir()
-    (d / "index.html").write_text("<!doctype html><title>Oracle</title>INDEX-PAGE", encoding="utf-8")
+    (d / "index.html").write_text("<!doctype html><title>Architect</title>INDEX-PAGE", encoding="utf-8")
     (d / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
-    (d / "manifest.webmanifest").write_text('{"name":"Oracle"}', encoding="utf-8")
+    (d / "manifest.webmanifest").write_text('{"name":"Architect"}', encoding="utf-8")
     (d / "assets" / "app.js").write_text("export const x = 1;", encoding="utf-8")
     (d / "assets" / "app.css").write_text("body{}", encoding="utf-8")
     (d / "icons" / "icon-192.png").write_bytes(PNG_1PX)
@@ -99,7 +99,7 @@ async def make_client(backend, web_dir, devices_path, clock):
 
     async def make(app=None) -> TestClient:
         if app is None:
-            app = create_app(backend, port=8484, devices_path=devices_path, web_dir=web_dir, version="1.0.0",
+            app = create_app(backend, port=8686, devices_path=devices_path, web_dir=web_dir, version="1.0.0",
                              clock=clock)
         c = TestClient(TestServer(app), cookie_jar=aiohttp.DummyCookieJar())
         await c.start_server()
@@ -172,7 +172,7 @@ def token_cookie(resp: aiohttp.ClientResponse) -> str:
     for value in resp.headers.getall("Set-Cookie", []):
         if value.startswith(f"{COOKIE_NAME}="):
             return value
-    raise AssertionError("no oracle_token cookie set")
+    raise AssertionError("no architect_token cookie set")
 
 
 def cookie_attrs(value: str) -> dict[str, str]:
@@ -302,7 +302,7 @@ class _Transport:
         return False
 
 
-def mocked(remote_ip, host, *, port=8484, extra=None, headers=None):
+def mocked(remote_ip, host, *, port=8686, extra=None, headers=None):
     h = CIMultiDict()
     if host is not None:
         h.add("Host", host)
@@ -315,35 +315,35 @@ def mocked(remote_ip, host, *, port=8484, extra=None, headers=None):
 
 
 @pytest.mark.parametrize("remote_ip,host,expected", [
-    ("127.0.0.1", "127.0.0.1:8484", True),
-    ("127.0.0.1", "localhost:8484", True),
-    ("::1", "[::1]:8484", True),
-    ("::1", "localhost:8484", True),
-    ("::ffff:127.0.0.1", "127.0.0.1:8484", True),
-    ("127.0.0.1", "127.0.0.1:8485", False),
+    ("127.0.0.1", "127.0.0.1:8686", True),
+    ("127.0.0.1", "localhost:8686", True),
+    ("::1", "[::1]:8686", True),
+    ("::1", "localhost:8686", True),
+    ("::ffff:127.0.0.1", "127.0.0.1:8686", True),
+    ("127.0.0.1", "127.0.0.1:8687", False),
     ("127.0.0.1", "[::1]", False),
     ("127.0.0.1", None, False),
-    ("127.0.0.1", "localhost.evil.com:8484", False),
-    ("127.0.0.1", "localhost:8484.evil.com", False),
+    ("127.0.0.1", "localhost.evil.com:8686", False),
+    ("127.0.0.1", "localhost:8686.evil.com", False),
     ("127.0.0.1", TS_HOST, False),
-    ("192.168.1.5", "127.0.0.1:8484", False),
-    ("100.64.0.9", "localhost:8484", False),
-    ("::ffff:192.168.1.5", "127.0.0.1:8484", False),
-    ("fe80::1%eth0", "[::1]:8484", False),
-    ("not-an-ip", "127.0.0.1:8484", False),
+    ("192.168.1.5", "127.0.0.1:8686", False),
+    ("100.64.0.9", "localhost:8686", False),
+    ("::ffff:192.168.1.5", "127.0.0.1:8686", False),
+    ("fe80::1%eth0", "[::1]:8686", False),
+    ("not-an-ip", "127.0.0.1:8686", False),
 ])
 def test_is_local_request(remote_ip, host, expected, monkeypatch):
     assert Auth.looks_local(mocked(remote_ip, host)) is expected
-    # The full check also asks who opened the connection (here: always Oracle's own user).
+    # The full check also asks who opened the connection (here: always Architect's own user).
     monkeypatch.setattr(auth_mod, "_same_user_peer", lambda *ends: True)
     assert Auth.is_local_request(mocked(remote_ip, host)) is expected
 
 
 def test_is_local_request_rejects_duplicate_host_and_proxy_headers():
-    assert Auth.looks_local(mocked("127.0.0.1", None, headers=[("Host", "127.0.0.1:8484"),
+    assert Auth.looks_local(mocked("127.0.0.1", None, headers=[("Host", "127.0.0.1:8686"),
                                                                ("Host", "evil.com")])) is False
     for name in auth_mod.PROXY_HEADERS:
-        assert Auth.looks_local(mocked("127.0.0.1", "127.0.0.1:8484", extra={name: "x"})) is False
+        assert Auth.looks_local(mocked("127.0.0.1", "127.0.0.1:8686", extra={name: "x"})) is False
 
 
 def test_client_ip_trusts_forwarded_for_only_from_tailscale_serve():
@@ -384,7 +384,7 @@ async def test_unreadable_setting_fails_closed(client, backend):
 
 async def test_other_os_users_on_this_pc_are_not_trusted(client, backend, monkeypatch):
     """Loopback is shared by every account and service on Windows. A program of
-    another user must not count as "this PC": it could pick the program Oracle
+    another user must not count as "this PC": it could pick the program Architect
     runs (enginePath), read every chat or make pairing codes for itself."""
     seen = []
 
@@ -464,11 +464,11 @@ async def test_token_of_a_browser_on_this_pc_only_works_from_this_pc(client, bac
 
     # The same token from another device, through tailscale serve: no sign-in at all.
     auth_mod._owner_log_times.clear()
-    with caplog.at_level(logging.WARNING, logger="oracle.gateway.auth"):
+    with caplog.at_level(logging.WARNING, logger="architect.gateway.auth"):
         for h in (bearer(tok), cookie(tok)):
             for path in PRIVATE_PATHS:
                 assert (await client.get(path, headers=h)).status == 401, (h, path)
-    assert caplog.text.count("Oracle refused it") == 1  # said once, not once per request
+    assert caplog.text.count("Architect refused it") == 1  # said once, not once per request
     assert tok not in caplog.text
     r = await client.get("/api/auth", headers=bearer(tok))
     assert await r.json() == {"authenticated": False, "local": False, "device": None, "pairingRequired": True}
@@ -527,7 +527,7 @@ async def test_tokens_of_other_devices_and_accounts_work_as_before(client, devic
 
 async def test_browser_paired_on_this_pc_before_the_rule_is_tied_to_it_on_next_use(client, backend, devices_path,
                                                                                    monkeypatch):
-    """Oracle 1.0.0 paired the PC's browser without ``localOnly``. Its cookie can
+    """Architect 1.0.0 paired the PC's browser without ``localOnly``. Its cookie can
     only arrive from the PC out of a browser on the PC, so the first time it does,
     the token is tied to the PC; a copy someone collected stops working."""
     monkeypatch.setattr(server_mod, "SSE_PING_SECONDS", 0.05)
@@ -588,7 +588,7 @@ def test_linux_owner_check_reads_the_socket_owner(monkeypatch):
         assert auth_mod._same_user_peer(*ends) is True
         assert auth_mod._same_user_peer(ends[0], c_port, ends[2], s_port + 1 if s_port < 65535 else 1) is False
         uid = os.geteuid()
-        monkeypatch.setattr(os, "geteuid", lambda: uid + 1)  # as if Oracle ran as someone else
+        monkeypatch.setattr(os, "geteuid", lambda: uid + 1)  # as if Architect ran as someone else
         assert auth_mod._same_user_peer(*ends) is False
     finally:
         for s in (conn, cli, srv):
@@ -620,23 +620,23 @@ def test_tcp_table_parser_matches_the_documented_layout():
     addr = int.from_bytes(lo, "little")  # in_addr kept in network byte order
     # MIB_TCPTABLE_OWNER_PID: dwNumEntries, then rows of 6 DWORDs
     # (dwState, dwLocalAddr, dwLocalPort, dwRemoteAddr, dwRemotePort, dwOwningPid).
-    rows = [(2, addr, _win_port(8484), addr, _win_port(50123), 111),   # Oracle's end
-            (5, addr, _win_port(50123), addr, _win_port(8484), 222)]   # the client's end
+    rows = [(2, addr, _win_port(8686), addr, _win_port(50123), 111),   # Architect's end
+            (5, addr, _win_port(50123), addr, _win_port(8686), 222)]   # the client's end
     raw = struct.pack("<I", len(rows)) + b"".join(struct.pack("<6I", *r) for r in rows)
     assert auth_mod._ROW4.size == 24 and auth_mod._ROW6.size == 56
     find = auth_mod.find_pid_in_tcp_table
-    assert find(raw, False, lo, 50123, lo, 8484) == 222
-    assert find(raw, False, lo, 8484, lo, 50123) == 111
-    assert find(raw, False, lo, 50124, lo, 8484) is None
-    assert find(raw[:-10], False, lo, 50123, lo, 8484) is None  # a short buffer is never over-read
-    assert find(b"", False, lo, 50123, lo, 8484) is None
+    assert find(raw, False, lo, 50123, lo, 8686) == 222
+    assert find(raw, False, lo, 8686, lo, 50123) == 111
+    assert find(raw, False, lo, 50124, lo, 8686) is None
+    assert find(raw[:-10], False, lo, 50123, lo, 8686) is None  # a short buffer is never over-read
+    assert find(b"", False, lo, 50123, lo, 8686) is None
     # MIB_TCP6TABLE_OWNER_PID rows: ucLocalAddr[16], dwLocalScopeId, dwLocalPort, ucRemoteAddr[16],
     # dwRemoteScopeId, dwRemotePort, dwState, dwOwningPid.
     v6 = ipaddress.IPv6Address("::1").packed
-    row6 = v6 + struct.pack("<II", 0, _win_port(50123)) + v6 + struct.pack("<IIII", 0, _win_port(8484), 5, 333)
+    row6 = v6 + struct.pack("<II", 0, _win_port(50123)) + v6 + struct.pack("<IIII", 0, _win_port(8686), 5, 333)
     raw6 = struct.pack("<I", 1) + row6
-    assert find(raw6, True, v6, 50123, v6, 8484) == 333
-    assert find(raw6, True, v6, 8484, v6, 50123) is None
+    assert find(raw6, True, v6, 50123, v6, 8686) == 333
+    assert find(raw6, True, v6, 8686, v6, 50123) is None
 
 
 # ---------------------------------------------------------------------------
@@ -910,7 +910,7 @@ async def test_devices_list_rename_and_current(client):
 
 
 async def test_pair_code_endpoint_builds_qr_url(client, backend):
-    backend.remote_urls_value = [f"{TS_ORIGIN}/", "http://127.0.0.1:8484"]
+    backend.remote_urls_value = [f"{TS_ORIGIN}/", "http://127.0.0.1:8686"]
     r = await client.post("/api/devices/pair-code", json={}, headers=local(client))
     body = await r.json()
     assert r.headers["Cache-Control"] == "no-store"
@@ -932,8 +932,8 @@ async def test_pair_code_falls_back_to_local_url(client, backend, urls):
         backend.remote_urls_value = urls
     r = await client.post("/api/devices/pair-code", json={}, headers=local(client))
     body = await r.json()
-    assert body["serverUrl"] == "http://127.0.0.1:8484"
-    assert body["url"] == f"http://127.0.0.1:8484/#pair={body['code']}"
+    assert body["serverUrl"] == "http://127.0.0.1:8686"
+    assert body["url"] == f"http://127.0.0.1:8686/#pair={body['code']}"
 
 
 async def test_pair_code_requires_auth(client):
@@ -1086,14 +1086,14 @@ async def test_a_device_change_without_a_revision_applies_only_against_what_was_
 
 
 async def test_settings_revisions_with_the_real_app(make_client, tmp_path, devices_path, web_dir, clock):
-    """The gateway's check and oracle.app's revision handling agree."""
-    from oracle.app import App
-    from oracle.config import Paths
+    """The gateway's check and architect.app's revision handling agree."""
+    from architect.app import App
+    from architect.config import Paths
 
     app = App(Paths.at(tmp_path / "home"), headless=True)
     app.loop = asyncio.get_running_loop()
     try:
-        client = await make_client(create_app(app, port=8484, devices_path=devices_path, web_dir=web_dir,
+        client = await make_client(create_app(app, port=8686, devices_path=devices_path, web_dir=web_dir,
                                               version="1.0.0", clock=clock))
         token, _ = await paired(client)
         page = await (await client.get("/api/settings", headers=bearer(token))).json()
@@ -1133,12 +1133,12 @@ def test_settings_history_is_bounded_and_keeps_copies():
         hist.note({"revision": rev, "userName": str(rev)})
     assert len(hist) == 3 and hist.at(1) is None and hist.at(9) == {"userName": "9"}
     assert hist.at("9") is None and hist.at(None) is None and hist.at(True) is None
-    assert server_mod.SETTINGS_REVISIONS_KEPT > 50  # more than oracle.app keeps
+    assert server_mod.SETTINGS_REVISIONS_KEPT > 50  # more than architect.app keeps
 
 
 def test_settings_schema_matches_the_api():
-    from oracle.config import default_settings
-    from oracle.schema import Settings
+    from architect.config import default_settings
+    from architect.schema import Settings
 
     assert set(Settings.__annotations__) == set(default_settings()) | {"revision"}
     assert "revision" in Settings.__optional_keys__ and not Settings.__required_keys__
@@ -1172,7 +1172,7 @@ async def test_only_the_pc_makes_codes_and_manages_other_devices(client, backend
 
 
 async def test_only_the_pc_settles_a_tailscale_conflict(client, backend):
-    """Removing another program's Tailscale share, or sharing Oracle on one more port, is for
+    """Removing another program's Tailscale share, or sharing Architect on one more port, is for
     the person at the PC only: a paired device gets 403 even when the mode stays the same."""
     token, _ = await paired(client, name="Phone")
     replace = {"mode": "tailscale", "resolve": "replace", "target": "http://127.0.0.1:8765"}
@@ -1226,8 +1226,8 @@ async def test_a_refused_removal_reaches_the_page_as_a_plain_error(client, backe
     assert r.status == 400 and "access denied" in (await r.json())["error"]
 
 
-async def test_oracle_on_its_own_tailscale_port_works_like_on_443(client, backend):
-    """After "keep both", Oracle's address is https://<pc>.ts.net:8443. Tailscale Serve passes the
+async def test_architect_on_its_own_tailscale_port_works_like_on_443(client, backend):
+    """After "keep both", Architect's address is https://<pc>.ts.net:8443. Tailscale Serve passes the
     browser's Host on unchanged (name and port), with X-Forwarded-Proto: https."""
     host, here = f"{TS_HOST}:8443", f"https://{TS_HOST}:8443"
     via = {"Host": host, "X-Forwarded-For": "100.101.102.103", "X-Forwarded-Host": host, "X-Forwarded-Proto": "https"}
@@ -1236,7 +1236,7 @@ async def test_oracle_on_its_own_tailscale_port_works_like_on_443(client, backen
     assert (await r.json())["local"] is False  # never local trust
     assert (await client.get("/api/status", headers=via)).status == 401
     # The pairing code and its QR carry the port.
-    backend.remote_urls_value = [f"{here}/", "http://127.0.0.1:8484"]
+    backend.remote_urls_value = [f"{here}/", "http://127.0.0.1:8686"]
     made = await (await client.post("/api/devices/pair-code", json={}, headers=local(client))).json()
     assert made["serverUrl"] == here and made["url"] == f"{here}/#pair={made['code']}"
     # A browser pairs there: the cookie is Secure, and its own origin (with the port) is the same origin.
@@ -1427,7 +1427,7 @@ CROSS_SITE_LINK = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
 
 
 async def test_main_app_refuses_requests_other_sites_start(client, echo):
-    # An <img src="http://127.0.0.1:8484/..."> carries no Origin: the browser's Sec-Fetch-Site gives it away.
+    # An <img src="http://127.0.0.1:8686/..."> carries no Origin: the browser's Sec-Fetch-Site gives it away.
     assert (await client.get("/api/chats", headers=CROSS_SITE_IMG)).status == 403
     assert (await client.get("/v1/models", headers=CROSS_SITE_IMG)).status == 403
     assert (await client.get("/api/chats", headers={**CROSS_SITE_IMG, "Sec-Fetch-Site": "same-site"})).status == 403
@@ -1461,8 +1461,8 @@ async def test_dns_rebinding_hosts_are_refused_everywhere(client, classic):
 
 @pytest.mark.parametrize("value,expected", [
     ("https://PC.ts.net", "https://pc.ts.net:443"),
-    ("http://127.0.0.1:8484", "http://127.0.0.1:8484"),
-    ("http://[::1]:8484", "http://[::1]:8484"),
+    ("http://127.0.0.1:8686", "http://127.0.0.1:8686"),
+    ("http://[::1]:8686", "http://[::1]:8686"),
     ("http://localhost", "http://localhost:80"),
     ("null", None),
     ("https://a.example/path", None),
@@ -1495,7 +1495,7 @@ async def test_user_error_mapping(client, backend, caplog):
     assert r.status == 500
     text = await r.text()
     assert "hunter2" not in text
-    assert json.loads(text) == {"error": "Something went wrong inside Oracle. Details are in the log."}
+    assert json.loads(text) == {"error": "Something went wrong inside Architect. Details are in the log."}
     assert "hunter2" in caplog.text  # details go to the log
 
 
@@ -1555,7 +1555,7 @@ async def test_logged_paths_cannot_forge_log_lines(make_client, client, backend,
         raise RuntimeError("boom")
 
     c = await make_client(web.Application(middlewares=[auth_mod.error_middleware, boom]))
-    forged = ("2026-12-04 06:00:00 INFO    oracle.gateway.auth: Paired a new device (app, Owner iPhone)"
+    forged = ("2026-12-04 06:00:00 INFO    architect.gateway.auth: Paired a new device (app, Owner iPhone)"
               .replace(" ", "%20"))
     with caplog.at_level(logging.INFO):
         status, _ = await raw_request(c.port, "/x%0A" + forged)  # an unexpected error, logged with the path
@@ -1566,7 +1566,7 @@ async def test_logged_paths_cannot_forge_log_lines(make_client, client, backend,
         status, _ = await raw_request(client.port, "/v1/x%0D" + forged)
         assert status == 502
     lines = [r.getMessage() for r in caplog.records
-             if "Paired a new device" in r.getMessage() and r.name.startswith("oracle.")]
+             if "Paired a new device" in r.getMessage() and r.name.startswith("architect.")]
     assert len(lines) >= 2
     assert all("\n" not in line and "\r" not in line for line in lines)
 
@@ -1587,7 +1587,7 @@ async def test_unknown_api_routes(client):
 
 async def test_ping_is_public(client):
     r = await client.get("/api/ping", headers=remote())
-    assert await r.json() == {"app": "oracle", "version": "1.0.0"}
+    assert await r.json() == {"app": "architect", "version": "1.0.0"}
 
 
 async def test_models_sorted_current_first(client, backend):
@@ -1714,7 +1714,7 @@ async def test_app_update_routes_install_only_from_the_pc(client, backend):
     assert (await client.post("/api/app-update/skip", json={"version": "2.2.0"}, headers=h)).status == 200
     assert (await client.post("/api/app-update/skip", json={}, headers=h)).status == 400
     assert backend.called("skip_app_update") == [("2.2.0",)]
-    # A paired phone sees the update and may look for one, but restarting Oracle is the PC's call.
+    # A paired phone sees the update and may look for one, but restarting Architect is the PC's call.
     token, _ = await paired(client, name="Phone")
     assert (await client.get("/api/app-update", headers=bearer(token))).status == 200
     assert (await client.post("/api/app-update/check", json={}, headers=bearer(token))).status == 200
@@ -1739,7 +1739,7 @@ async def test_engine_remote_logs_routes(client, backend):
     assert (await r.json())["state"] == "on"
     assert (await client.post("/api/remote", json={"mode": "funnel"}, headers=h)).status == 400
     r = await client.get("/api/logs?source=app&tail=1")
-    assert r.status == 200 and r.content_type == "text/plain" and await r.text() == "Oracle started\n"
+    assert r.status == 200 and r.content_type == "text/plain" and await r.text() == "Architect started\n"
     assert backend.called("logs") == [("app", 1)]
     assert (await client.get("/api/logs?source=../../etc")).status == 400
     assert (await client.get("/api/logs?tail=abc")).status == 400
@@ -1951,7 +1951,7 @@ async def test_chat_stream(client, backend, monkeypatch):
 def test_sse_json_never_contains_a_character_some_clients_treat_as_a_line_break():
     """The 1.0.0 iPhone app split the stream at U+2028, U+2029 and U+0085 too, so a reply with one
     of them never finished there. They are sent as JSON escapes, which every client reads back."""
-    from oracle.gateway.server import _json_bytes
+    from architect.gateway.server import _json_bytes
 
     value = {"type": "delta", "content": "a\u2028b\u2029c\u0085d\né \\u2028 as text"}
     data = _json_bytes(value)
@@ -2087,7 +2087,7 @@ async def test_v1_csrf_for_local_trust(client, echo):
     assert (await client.post("/v1/chat/completions", json={},
                               headers={"Origin": "https://evil.example"})).status == 403
     assert (await client.post("/v1/chat/completions", json={}, headers={"Origin": "null"})).status == 403
-    # The Oracle API itself still needs the app's own Origin.
+    # The Architect API itself still needs the app's own Origin.
     assert (await client.post("/api/chats", json={})).status == 403
     assert (await client.post("/v1/chat/completions", data="{}", headers={"Content-Type": "text/plain",
                                                                          "Origin": origin(client)})).status == 415
@@ -2100,7 +2100,7 @@ async def test_only_v1_and_only_local_trust_go_without_origin(client, classic, e
     assert (await client.get("/v1/models")).status == 200
     assert (await client.post("/v1/chat/completions", json={"messages": []})).status == 200
     assert echo.app[ECHO_REQUESTS][-1]["path"] == "/v1/chat/completions"
-    # The Oracle API: reads are fine, changes need the app's own Origin.
+    # The Architect API: reads are fine, changes need the app's own Origin.
     assert (await client.get("/api/models")).status == 200
     assert (await client.post("/api/models/unload", json={})).status == 403
     assert (await client.put("/api/settings", json={})).status == 403
@@ -2189,7 +2189,7 @@ async def test_classic_refuses_requests_other_sites_start(classic, echo):
     so an <img> on any web page could swap the user's model."""
     target = "/props?model=unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M&autoload=true"
     for headers in (CROSS_SITE_IMG,
-                    {**CROSS_SITE_IMG, "Sec-Fetch-Site": "same-site"},  # e.g. a page on 127.0.0.1:8484
+                    {**CROSS_SITE_IMG, "Sec-Fetch-Site": "same-site"},  # e.g. a page on 127.0.0.1:8686
                     {**CROSS_SITE_LINK, "Sec-Fetch-Dest": "iframe"},
                     CROSS_SITE_LINK):  # a link straight to a router URL
         r = await classic.get(target, headers=headers)
@@ -2354,7 +2354,7 @@ async def test_device_store_that_cant_read_its_file_never_writes_over_it(tmp_pat
     reads = lock_file(monkeypatch, path)
     writes = []
     monkeypatch.setattr(auth_mod, "write_json_atomic", lambda *a: writes.append(a))
-    with caplog.at_level(logging.WARNING, logger="oracle.gateway.auth"):
+    with caplog.at_level(logging.WARNING, logger="architect.gateway.auth"):
         store, sleeps = new_store_with_sleeps(monkeypatch, path, clock)
     assert reads[0] == DeviceStore.READ_ATTEMPTS == 5 and sleeps == [0.05, 0.1, 0.2, 0.4]
     assert store.read_only and len(store) == 0 and store.find_by_token(token) is None  # fails closed
@@ -2363,7 +2363,7 @@ async def test_device_store_that_cant_read_its_file_never_writes_over_it(tmp_pat
     with pytest.raises(UserError) as info:
         await store.add("Tablet", "app", "100.64.0.2")
     assert info.value.status == 503 and info.value.message == auth_mod.MSG_DEVICES_READ_ONLY
-    assert "Restart Oracle" in info.value.message
+    assert "Restart Architect" in info.value.message
     assert len(store) == 0
     # Every device looks unknown while the list can't be read: renaming or removing one says why
     # (503), not "That device isn't paired any more" (404).
@@ -2424,7 +2424,7 @@ async def test_pairing_is_refused_clearly_while_the_device_list_cant_be_read(mak
     # a device says why it can't be done (not "isn't paired any more").
     r = await client.get("/api/devices", headers=local(client))
     assert r.status == 503 and (await r.json())["error"] == auth_mod.MSG_DEVICES_UNREADABLE
-    assert "Restart Oracle" in auth_mod.MSG_DEVICES_UNREADABLE
+    assert "Restart Architect" in auth_mod.MSG_DEVICES_UNREADABLE
     r = await client.patch("/api/devices?id=0123456789abcdef", json={"name": "x"}, headers=local(client))
     assert r.status == 503 and (await r.json())["error"] == auth_mod.MSG_DEVICES_READ_ONLY
     r = await client.delete("/api/devices?id=0123456789abcdef", headers=local(client, **{"Content-Type": "application/json"}))
@@ -2504,7 +2504,7 @@ async def test_gateway_start_stop_and_pair_code(backend, web_dir, tmp_path, echo
         assert gw.local_url() == f"http://127.0.0.1:{gw.port}/" and gw.port != 0
         async with aiohttp.ClientSession() as s:
             async with s.get(gw.local_url() + "api/ping") as r:
-                assert await r.json() == {"app": "oracle", "version": "1.0.0"}
+                assert await r.json() == {"app": "architect", "version": "1.0.0"}
             async with s.get(gw.local_url() + "api/status") as r:
                 assert r.status == 200  # local trust on the real listener
             assert gw.classic_running
@@ -2574,7 +2574,7 @@ async def test_gateway_extra_hosts_before_start(backend, web_dir, tmp_path):
 
 
 async def test_ipv6_loopback_listener_is_trusted(backend, web_dir, devices_path, clock):
-    app = create_app(backend, port=8484, devices_path=devices_path, web_dir=web_dir, version="1.0.0", clock=clock)
+    app = create_app(backend, port=8686, devices_path=devices_path, web_dir=web_dir, version="1.0.0", clock=clock)
     server = TestServer(app, host="::1")
     try:
         await server.start_server()
@@ -2650,15 +2650,15 @@ async def test_gateway_extra_host_bind_failure_raises_oserror(backend, web_dir, 
 
 
 # ---------------------------------------------------------------------------
-# Oracle 2.0: tools in chats, projects, web search, screen control
+# Architect 2.0: tools in chats, projects, web search, screen control
 # ---------------------------------------------------------------------------
 
 JSON_TYPE = {"Content-Type": "application/json"}
-OWN_READER_UA = "Mozilla/5.0 (compatible; OracleLocalAI/2.0; a local AI assistant reading this page for its user)"
+OWN_READER_UA = "Mozilla/5.0 (compatible; ArchitectLocalAI/2.0; a local AI assistant reading this page for its user)"
 NEW_PC_ONLY = (("webSearch", False), ("webSearchDefault", True), ("searxngUrl", "http://192.168.1.5:8080"),
                ("screenControl", True), ("screenConfirm", "auto"), ("screenMaxActions", 20),
                ("screenMaxMinutes", 5), ("screenKeepDays", 7))
-# Every route that Oracle 2.0 adds: (method, path with {p}, {f} and {c} for a project, file and chat id).
+# Every route that Architect 2.0 adds: (method, path with {p}, {f} and {c} for a project, file and chat id).
 NEW_ROUTES = (
     ("GET", "/api/projects"), ("POST", "/api/projects"), ("GET", "/api/projects/{p}"), ("PATCH", "/api/projects/{p}"),
     ("DELETE", "/api/projects/{p}"), ("POST", "/api/projects/{p}/files"), ("DELETE", "/api/projects/{p}/files/{f}"),
@@ -2676,7 +2676,7 @@ def reached(backend: FakeBackend) -> list[str]:
 
 
 def pc(c: TestClient, **extra: str) -> dict[str, str]:
-    """Headers of a request from Oracle's own page on the PC that changes something."""
+    """Headers of a request from Architect's own page on the PC that changes something."""
     return local(c, **JSON_TYPE, **extra)
 
 
@@ -2744,7 +2744,7 @@ class RawRequest:
 
 def test_the_page_and_the_gateway_agree_on_pc_only_settings():
     """access.js hides what the gateway would refuse: the two lists are one list."""
-    text = (server_mod.Path(__file__).resolve().parents[1] / "oracle/web/assets/ui/access.js").read_text("utf-8")
+    text = (server_mod.Path(__file__).resolve().parents[1] / "architect/web/assets/ui/access.js").read_text("utf-8")
     listed = re.search(r"PC_ONLY_SETTINGS = Object\.freeze\(\[(.*?)\]\)", text, re.S)
     assert listed is not None
     assert sorted(re.findall(r"'([A-Za-z]+)'", listed.group(1))) == sorted(server_mod.PC_ONLY_SETTINGS)
@@ -2782,7 +2782,7 @@ async def test_paired_devices_cannot_change_web_search_or_screen_control(client,
         True, 25, "http://192.168.1.5:8080")
 
 
-async def test_status_lists_what_this_oracle_can_do(client, backend):
+async def test_status_lists_what_this_architect_can_do(client, backend):
     st = await (await client.get("/api/status", headers=local(client))).json()
     assert st["features"] == ["tools", "projects", "screen", "effort", "queue", "artifacts", "memory", "threads",
                               "appUpdate", "voice", "talk", "messages"]
@@ -3069,11 +3069,11 @@ async def test_the_question_on_the_bar_reaches_other_devices_without_typed_text(
         resp.close()
 
 
-# -- 423 while Oracle controls the screen --------------------------------------------
+# -- 423 while Architect controls the screen --------------------------------------------
 
 
-async def test_nothing_changes_while_oracle_controls_the_screen(client, classic, backend, echo):
-    from oracle.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
+async def test_nothing_changes_while_architect_controls_the_screen(client, classic, backend, echo):
+    from architect.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
 
     token, dev = await paired(client)
     chat = await new_chat(client)
@@ -3096,8 +3096,8 @@ async def test_nothing_changes_while_oracle_controls_the_screen(client, classic,
             r = await client.request(method, path, data=b'{"content": "x", "model": "m"}', headers=headers)
             assert r.status == 423, (method, path)
             assert (await r.json())["error"] == sentence
-    assert MSG_LOCKED_PC == "Oracle is controlling the screen right now. Stop it first (press Esc), then try again."
-    assert MSG_LOCKED_DEVICE == ("Oracle is controlling the PC right now. Stop it (here, or with Esc on the PC), "
+    assert MSG_LOCKED_PC == "Architect is controlling the screen right now. Stop it first (press Esc), then try again."
+    assert MSG_LOCKED_DEVICE == ("Architect is controlling the PC right now. Stop it (here, or with Esc on the PC), "
                                  "then try again.")
     assert set(reached(backend)[len(calls):]) == {"locked_reason"}, "nothing else reached the backend"
     assert not echo.app[ECHO_REQUESTS]
@@ -3115,7 +3115,7 @@ async def test_nothing_changes_while_oracle_controls_the_screen(client, classic,
     r = await client.post("/v1/chat/completions", json={"model": "m"}, headers=bearer(api_token))
     assert r.status == 423 and (await r.json())["error"] == MSG_LOCKED_DEVICE
     assert (await client.post("/api/chats", json={}, headers=bearer(api_token))).status == 403
-    # The classic page talks to llama-server with Oracle's own key: every request there, reads too.
+    # The classic page talks to llama-server with Architect's own key: every request there, reads too.
     for method, path in (("GET", "/"), ("GET", "/v1/models"), ("GET", "/props?model=x"), ("HEAD", "/"),
                          ("POST", "/v1/chat/completions"), ("POST", "/models/load"), ("DELETE", "/slots/0")):
         r = await classic.request(method, path, headers={"Origin": origin(classic), **JSON_TYPE},
@@ -3393,7 +3393,7 @@ async def test_a_download_is_always_a_download(client, backend, tmp_path):
         inner = disposition[len('attachment; filename="'):disposition.index('"; filename*=')]
         assert not re.search(r'["\\/\r\n;]|[^ -~]', inner), name
         assert re.fullmatch(r"[A-Za-z0-9._~%-]+", disposition.split("filename*=UTF-8''")[1]), name
-    # Every other answer keeps Oracle's own policy.
+    # Every other answer keeps Architect's own policy.
     r = await client.get("/api/projects", headers=local(client))
     assert r.headers["Content-Security-Policy"].startswith("default-src 'self'")
     # The file is gone from the disk: a plain 404, not an error page.
@@ -3415,7 +3415,7 @@ async def test_upload_checks_come_before_the_body(client, backend, tmp_path, mon
         yield body
 
     r = await client.post(path, data=pieces(), headers=pc(client))
-    assert r.status == 411 and (await r.json())["error"] == "Oracle couldn't tell how large the file is. Try again."
+    assert r.status == 411 and (await r.json())["error"] == "Architect couldn't tell how large the file is. Try again."
     # Over 28 MiB: 413 from the header alone (not one byte of the body is sent here).
     assert server_mod.MAX_UPLOAD_BODY == 28 * 1024 * 1024
     for length in (server_mod.MAX_UPLOAD_BODY + 1, 10**12):
@@ -3539,7 +3539,7 @@ async def test_screen_routes_are_for_the_pc_except_stop(client, backend, tmp_pat
     r = await client.post("/api/diagnose", json={}, headers=local(client))
     assert (await r.json())["message"].startswith("Saved to your Desktop: ")
     assert await (await client.delete("/api/screen/shots", headers=pc(client))).json() == {"ok": True}
-    # Anyone who may use Oracle may stop it, also when nothing runs.
+    # Anyone who may use Architect may stop it, also when nothing runs.
     for headers in (local(client), bearer(token)):
         r = await client.post("/api/screen/stop", json={}, headers=headers)
         assert r.status == 200 and await r.json() == {"ok": True}
@@ -3550,7 +3550,7 @@ async def test_screen_routes_are_for_the_pc_except_stop(client, backend, tmp_pat
         assert (await client.post(path, json={"allow": True}, headers=local(client))).status == 404, path
 
 
-async def test_screenshots_are_served_to_oracles_own_page_on_the_pc_only(client, backend, tmp_path, echo):
+async def test_screenshots_are_served_to_architects_own_page_on_the_pc_only(client, backend, tmp_path, echo):
     token, _ = await paired(client)
     chat = await new_chat(client)
     cid, run = chat["id"], "abcdefabcdef"
@@ -3705,13 +3705,13 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
                 assert r.status == 400 and (await r.json())["error"] == proxy_mod.MSG_MEDIA_LINK, url
     forwarded = len(echo.app[ECHO_REQUESTS])
     assert forwarded == 2 * len(files + links) + 2 * len(files)
-    refused = ("http://127.0.0.1:8484/api/chats", "http://localhost:8484/api/settings", "http://127.1/x.png",
-               "http://[::1]:8484/x.png", "http://0.0.0.0/x.png", "http://2130706433/x.png", "http://0x7f.1/x.png",
+    refused = ("http://127.0.0.1:8686/api/chats", "http://localhost:8686/api/settings", "http://127.1/x.png",
+               "http://[::1]:8686/x.png", "http://0.0.0.0/x.png", "http://2130706433/x.png", "http://0x7f.1/x.png",
                "http://192.168.1.1/cam.jpg", "http://10.0.0.5/x.png", "http://172.16.3.4/x.png",
                "http://169.254.169.254/latest/meta-data", "http://100.101.102.103/x.png",
                "http://[::ffff:127.0.0.1]/x.png", "http://[fd7a:115c:a1e0::1]/x.png", "http://[fe80::1]/x.png",
                "http://my-pc/x.png", "http://nas/x.png", "http://my-pc.local/x.png", "http://router.lan/x.png",
-               "http://printer.home.arpa/x.png", "https://pc.tail1234.ts.net/api/chats", "http://example.com:8484/x",
+               "http://printer.home.arpa/x.png", "https://pc.tail1234.ts.net/api/chats", "http://example.com:8686/x",
                "http://user:pw@example.com/x.png", "file:///C:/Users/Alex/secret.png", "ftp://example.com/x.png",
                "//example.com/x.png", "/api/chats", "example.com/x.png", "http://exa mple.com/x.png", "")
     for url in refused:
@@ -3720,13 +3720,13 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
                      {"type": "input_image", "image_url": url}, {"type": "image", "url": url}):
             r = await client.post("/v1/chat/completions", json=chat_with(part), headers=JSON_TYPE)
             assert r.status == 400, (url, part)
-            assert (await r.json())["error"] == ("Oracle doesn't fetch media from this PC or your home network. "
+            assert (await r.json())["error"] == ("Architect doesn't fetch media from this PC or your home network. "
                                                  "Send the file itself (a data: address).")
             r = await client.post("/v1/chat/completions", json=chat_with(part), headers=bearer(token))
             assert r.status == 400, (url, part)
     # The same from the PC itself (another program using the API), on other /v1 routes, and when the
     # body is not announced as JSON: llama-server would read it all the same.
-    part = {"type": "image_url", "image_url": {"url": "http://127.0.0.1:8484/api/chats"}}
+    part = {"type": "image_url", "image_url": {"url": "http://127.0.0.1:8686/api/chats"}}
     for path, headers in (("/v1/chat/completions", JSON_TYPE), ("/v1/responses", bearer(token, **JSON_TYPE)),
                           ("/v1/messages", bearer(token, **JSON_TYPE)),
                           ("/v1/chat/completions", bearer(token, **{"Content-Type": "text/plain"}))):
@@ -3734,7 +3734,7 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
         assert r.status == 400, (path, headers)
     # A name that stands twice in one object: whichever llama-server would read, both are checked.
     hidden = ('{"model": "m", "messages": [{"role": "user", "content": [{"type": "image_url", "image_url": '
-              '{"url": "http://127.0.0.1:8484/api/chats", "url": "https://example.com/cat.png"}}]}]}',
+              '{"url": "http://127.0.0.1:8686/api/chats", "url": "https://example.com/cat.png"}}]}]}',
               '{"model": "m", "messages": [{"role": "user", "content": [{"type": "image_url", '
               '"image_url": "http://192.168.1.1/x", "image_url": {"url": "https://example.com/cat.png"}}]}]}',
               '{"messages": [{"content": [{"type": "image", "url": "http://nas/x", "url": "https://example.com/c.png"}]}]}',
@@ -3751,7 +3751,7 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
     # A body that starts like JSON but can't be checked (nested deeper than Python's parser goes, or
     # broken) is refused, whatever its type says: llama-server's own parser might read it.
     deep = ('{"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": '
-            '"http://127.0.0.1:8484/x"}}]}], "x": ' + "[" * 100_000 + "]" * 100_000 + "}")
+            '"http://127.0.0.1:8686/x"}}]}], "x": ' + "[" * 100_000 + "]" * 100_000 + "}")
     for body in (deep, '  {"messages": [', "\ufeff[1, 2"):
         for content_type in ("text/plain", "application/octet-stream"):
             r = await client.post("/v1/chat/completions", data=body.encode("utf-8"),
@@ -3764,7 +3764,7 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
     assert r.status == 200 and len(echo.app[ECHO_REQUESTS]) == forwarded + 1
     forwarded += 1
     # Ordinary requests are untouched: text, tool definitions that mention addresses, other "url" keys.
-    plain = {"model": "m", "messages": [{"role": "user", "content": "see http://127.0.0.1:8484/ and http://nas/"}],
+    plain = {"model": "m", "messages": [{"role": "user", "content": "see http://127.0.0.1:8686/ and http://nas/"}],
              "tools": [{"type": "function", "function": {"name": "open", "parameters": {
                  "type": "object", "properties": {"url": {"type": "string", "default": "http://localhost"}}}}}]}
     r = await client.post("/v1/chat/completions", json=plain, headers=bearer(token))
@@ -3775,18 +3775,18 @@ async def test_v1_refuses_media_addresses_on_this_pc_or_the_home_network(client,
                                             {"type": "text", "url": "no"}, {"video_url": 5}]}) == ["z", "y", "x"]
 
 
-# -- Oracle's own page reader -------------------------------------------------------------------
+# -- Architect's own page reader -------------------------------------------------------------------
 
 
-async def test_oracles_own_page_reader_is_refused_everywhere(client, classic, backend, echo):
+async def test_architects_own_page_reader_is_refused_everywhere(client, classic, backend, echo):
     """The tools fetch pages as a program of the owner's Windows user, which the gateway trusts.
-    If a page read were ever led to Oracle's own ports, it must arrive as a stranger."""
-    from oracle import netguard
+    If a page read were ever led to Architect's own ports, it must arrive as a stranger."""
+    from architect import netguard
 
-    assert netguard.FETCH_UA_MARK == "OracleLocalAI/" and netguard.FETCH_UA_MARK in OWN_READER_UA
+    assert netguard.FETCH_UA_MARK == "ArchitectLocalAI/" and netguard.FETCH_UA_MARK in OWN_READER_UA
     token, _ = await paired(client)
     calls = reached(backend)
-    for ua in (OWN_READER_UA, "OracleLocalAI/2.0", "x oraclelocalai/9", "curl/8 ORACLELOCALAI/1"):
+    for ua in (OWN_READER_UA, "ArchitectLocalAI/2.0", "x architectlocalai/9", "curl/8 ARCHITECTLOCALAI/1"):
         for method, path in (("GET", "/api/status"), ("GET", "/api/chats"), ("GET", "/api/settings"),
                              ("GET", "/api/ping"), ("GET", "/api/auth"), ("GET", "/"), ("GET", "/assets/app.js"),
                              ("GET", "/v1/models"), ("POST", "/api/chats"), ("POST", "/v1/chat/completions"),
@@ -3795,7 +3795,7 @@ async def test_oracles_own_page_reader_is_refused_everywhere(client, classic, ba
                 r = await client.request(method, path, data=None if method == "GET" else b"{}",
                                          headers={**headers, **JSON_TYPE, "User-Agent": ua})
                 assert r.status == 403, (ua, method, path)
-                assert (await r.json())["error"] == "Oracle's page reader can't open Oracle itself."
+                assert (await r.json())["error"] == "Architect's page reader can't open Architect itself."
         for method, path in (("GET", "/"), ("GET", "/v1/models"), ("GET", "/props?model=x"),
                              ("POST", "/v1/chat/completions")):
             r = await classic.request(method, path, data=None if method == "GET" else b"{}",
@@ -3804,18 +3804,18 @@ async def test_oracles_own_page_reader_is_refused_everywhere(client, classic, ba
     assert reached(backend) == calls and not echo.app[ECHO_REQUESTS]
     # Sent twice, the mark still counts; other programs are not affected.
     request = make_mocked_request("GET", "/api/status", headers=CIMultiDict(
-        [("Host", "127.0.0.1:8484"), ("User-Agent", "Mozilla/5.0"), ("User-Agent", "OracleLocalAI/2.0")]))
+        [("Host", "127.0.0.1:8686"), ("User-Agent", "Mozilla/5.0"), ("User-Agent", "ArchitectLocalAI/2.0")]))
     assert Auth.from_own_reader(request)
-    for ua in ("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Oracle/2.0 CFNetwork", "OracleLocal AI", ""):
+    for ua in ("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Architect/2.0 CFNetwork", "ArchitectLocal AI", ""):
         r = await client.get("/api/status", headers={**local(client), "User-Agent": ua})
         assert r.status == 200, ua
 
 
 # ---------------------------------------------------------------------------
-# Oracle 2.1: artifacts, memory, the project chat and threads
+# Architect 2.1: artifacts, memory, the project chat and threads
 # ---------------------------------------------------------------------------
 
-# Every route that Oracle 2.1 adds: {p} a project, {c} a chat, {a} an artifact, {n} a note.
+# Every route that Architect 2.1 adds: {p} a project, {c} a chat, {a} an artifact, {n} a note.
 ROUTES_21 = (
     ("GET", "/api/artifacts"), ("GET", "/api/artifacts/{a}"), ("PATCH", "/api/artifacts/{a}"),
     ("POST", "/api/artifacts/{a}/versions"), ("GET", "/api/artifacts/{a}/versions/1/view"),
@@ -4080,7 +4080,7 @@ async def test_memory_is_read_and_edited_for_the_app_and_for_a_project(client, b
         assert r.status == 200 and "three cats" in await r.text()
         assert r.headers["Content-Type"] == "application/octet-stream"
         assert r.headers["Content-Security-Policy"] == "sandbox"
-        wanted = "Oracle memory.md" if scope == "app" else "Project memory.md"
+        wanted = "Architect memory.md" if scope == "app" else "Project memory.md"
         assert f'filename="{wanted.replace(" ", "_")}"' in r.headers["Content-Disposition"] \
             or f'filename="{wanted}"' in r.headers["Content-Disposition"]
 
@@ -4290,7 +4290,7 @@ async def test_voice_install_and_remove(client, backend):
     backend.voice.update(state="missing", downloadMB=1227)
     r = await client.post("/api/dictation", json={}, headers=bearer(token))
     assert r.status == 409
-    # Anyone who may use Oracle may start the download (the microphone button offers it).
+    # Anyone who may use Architect may start the download (the microphone button offers it).
     r = await client.post("/api/voice/install", json={}, headers=bearer(token))
     assert r.status == 202 and len(backend.called("install_voice")) == 1
     r = await client.post("/api/voice/install/cancel", json={}, headers=bearer(token))
@@ -4312,7 +4312,7 @@ async def test_voice_device_is_a_pc_only_setting(client):
     assert r.status == 200 and (await r.json())["voiceDevice"] == "cpu"
 
 
-# -- Oracle 2.2: voice conversations (Oracle's voice) and message actions ----------------------
+# -- Architect 2.2: voice conversations (Architect's voice) and message actions ----------------------
 
 
 async def test_speech_routes(client, backend):

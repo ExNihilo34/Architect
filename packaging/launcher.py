@@ -1,20 +1,20 @@
-"""PyInstaller entry point for Oracle.exe (same as ``python -m oracle``).
+"""PyInstaller entry point for Architect.exe (same as ``python -m architect``).
 
 One extra mode, run by the uninstaller (installer.iss, [UninstallRun]):
 
-    Oracle.exe --cleanup-remote
+    Architect.exe --cleanup-remote
 
-removes the Tailscale Serve share that Oracle's remote access set up
-(``tailscale serve --bg`` outlives Oracle, so after an uninstall nothing else
+removes the Tailscale Serve share that Architect's remote access set up
+(``tailscale serve --bg`` outlives Architect, so after an uninstall nothing else
 would ever switch it off). Exactly as when the user turns remote access off in
-Oracle, the share is removed only when it points at Oracle's own port
+Architect, the share is removed only when it points at Architect's own port
 (``http://127.0.0.1:<port from config.json>``); anything else shared through
 Tailscale is left alone. It also forgets which version was installed (see
-forget_install). It never starts Oracle itself and always exits quickly.
+forget_install). It never starts Architect itself and always exits quickly.
 
-Oracle.exe is a windowed program: an exception that escaped from here would be
+Architect.exe is a windowed program: an exception that escaped from here would be
 shown by PyInstaller as an "Unhandled exception in script" window with a Python
-traceback. run() therefore reports any unexpected error the way Oracle reports
+traceback. run() therefore reports any unexpected error the way Architect reports
 its other fatal errors: in the log, and as one plain message box.
 """
 
@@ -24,32 +24,32 @@ import sys
 from typing import Any, Optional
 
 CLEANUP_REMOTE = "--cleanup-remote"
-MSG_CRASHED = "Oracle stopped because of an unexpected error. Details are in the log:\n{log}"
+MSG_CRASHED = "Architect stopped because of an unexpected error. Details are in the log:\n{log}"
 
 
 async def _cleanup_remote(ts: Any, paths: Any) -> int:
-    from oracle import remote
-    from oracle.config import normalize, read_json
+    from architect import remote
+    from architect.config import normalize, read_json
 
     data = read_json(paths.config, {})
     port = normalize(data if isinstance(data, dict) else {})["port"]
     manager = remote.RemoteManager(ts if ts is not None else remote.Tailscale(), port,
                                    state_path=paths.remote_state)
     try:
-        status = await manager.apply("off")  # removes the share only if it points at Oracle
+        status = await manager.apply("off")  # removes the share only if it points at Architect
     finally:
         await manager.close()
     return 0 if status.get("state") == "off" else 1
 
 
 def cleanup_remote(ts: Any = None, paths: Any = None) -> int:
-    """Remove Oracle's Tailscale Serve share, if there is one. 0 = nothing of Oracle's is
+    """Remove Architect's Tailscale Serve share, if there is one. 0 = nothing of Architect's is
     shared any more (or Tailscale isn't installed); 1 = it couldn't be checked or removed.
     Never raises: the uninstaller must go on either way."""
     import asyncio
 
     try:
-        from oracle.config import Paths
+        from architect.config import Paths
 
         return asyncio.run(_cleanup_remote(ts, paths if paths is not None else Paths.default()))
     except Exception:  # noqa: BLE001
@@ -57,19 +57,19 @@ def cleanup_remote(ts: Any = None, paths: Any = None) -> int:
 
 
 def forget_install(paths: Any = None) -> None:
-    """Forget which version of Oracle was installed (config.json's ``installedVersion``).
+    """Forget which version of Architect was installed (config.json's ``installedVersion``).
 
-    The uninstaller removes Oracle's "start with Windows" registration but keeps the data
-    folder. Oracle registers it again on the first start after an install, which it tells by
+    The uninstaller removes Architect's "start with Windows" registration but keeps the data
+    folder. Architect registers it again on the first start after an install, which it tells by
     this marker: left in place, installing the same version again would find nothing to do,
-    and Oracle would then show (and save) "Start with Windows" as off. The setting itself is
+    and Architect would then show (and save) "Start with Windows" as off. The setting itself is
     not touched. A config.json that is missing, damaged or can't be read is left exactly as it
     is. Never raises."""
     try:
         import json
         import time
 
-        from oracle.config import ConfigStore, Paths
+        from architect.config import ConfigStore, Paths
 
         paths = paths if paths is not None else Paths.default()
         data: Any = None
@@ -96,13 +96,13 @@ def _report_crash() -> None:
         import logging
         import os
 
-        from oracle.config import Paths
+        from architect.config import Paths
 
-        log_path = Paths.default().logs_dir / "oracle.log"
+        log_path = Paths.default().logs_dir / "architect.log"
         root = logging.getLogger()
         target = os.path.normcase(os.path.abspath(log_path))
         if not any(isinstance(h, logging.FileHandler) and os.path.normcase(h.baseFilename) == target
-                   for h in root.handlers):  # it happened before Oracle set up its log
+                   for h in root.handlers):  # it happened before Architect set up its log
             try:
                 log_path.parent.mkdir(parents=True, exist_ok=True)
                 handler: logging.Handler = logging.FileHandler(log_path, encoding="utf-8")
@@ -111,19 +111,19 @@ def _report_crash() -> None:
                 root.addHandler(handler)
             except OSError:
                 pass
-        logging.getLogger("oracle").critical("Oracle stopped because of an unexpected error", exc_info=True)
-        from oracle import winsys
+        logging.getLogger("architect").critical("Architect stopped because of an unexpected error", exc_info=True)
+        from architect import winsys
 
-        winsys.show_error("Oracle", MSG_CRASHED.format(log=log_path))
+        winsys.show_error("Architect", MSG_CRASHED.format(log=log_path))
     except Exception:  # noqa: BLE001
         pass
 
 
 def _quiet_error_boxes() -> None:
-    """No "System Error" boxes from Windows itself, for Oracle.exe and the programs it starts
-    (winsys.quiet_error_boxes; main() does it too, for ``python -m oracle``). Never raises."""
+    """No "System Error" boxes from Windows itself, for Architect.exe and the programs it starts
+    (winsys.quiet_error_boxes; main() does it too, for ``python -m architect``). Never raises."""
     try:
-        from oracle import winsys
+        from architect import winsys
 
         winsys.quiet_error_boxes()
     except Exception:  # noqa: BLE001
@@ -138,7 +138,7 @@ def run(argv: Optional[list[str]] = None) -> int:
         forget_install()
         return code
     try:
-        from oracle.main import main
+        from architect.main import main
 
         return main(argv)
     except Exception:  # noqa: BLE001 - never PyInstaller's traceback window

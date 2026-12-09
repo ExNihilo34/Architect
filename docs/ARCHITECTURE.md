@@ -1,8 +1,8 @@
-# Oracle architecture
+# Architect architecture
 
-Oracle is a Python app for Windows that makes llama.cpp feel like a polished chat app:
+Architect is a Python app for Windows that makes llama.cpp feel like a polished chat app:
 
-* **Prompt in under 60 seconds after turning the PC on.** Oracle starts at login, opens its chat
+* **Prompt in under 60 seconds after turning the PC on.** Architect starts at login, opens its chat
   window at once (you can type while the model is still loading) and loads the last model you used.
 * **One-click model switching** from the chat window, the iPhone, or the tray icon.
 * **Private access from anywhere** through Tailscale (a free private network between your own
@@ -16,17 +16,17 @@ Oracle is a Python app for Windows that makes llama.cpp feel like a polished cha
 * **Look and feel**: professional, modern and understated: a calm dark theme with a quiet
   phosphor-green accent as the Matrix nod (design tokens in docs/dev/WEB_UI.md), and a chat layout
   modeled on the Claude app (sidebar of chats, centered composer, model picker in the composer,
-  rich markdown, collapsible "thinking"). Oracle uses its own name, logo and artwork.
+  rich markdown, collapsible "thinking"). Architect uses its own name, logo and artwork.
 
 ## Big picture
 
 ```
  iPhone (web app or native app) ──Tailscale (HTTPS, private)──┐
                                                                │ tailscale serve
- PC: Edge app window / browser ────────────────────────────────┤ → 127.0.0.1:8484
+ PC: Edge app window / browser ────────────────────────────────┤ → 127.0.0.1:8686
                                                                ▼
-                    ┌──────────────────── Oracle (Python, asyncio + aiohttp) ─────────────────┐
-                    │ gateway: auth, pairing, /api/*, /v1/* proxy, web app (oracle/web)       │
+                    ┌──────────────────── Architect (Python, asyncio + aiohttp) ─────────────────┐
+                    │ gateway: auth, pairing, /api/*, /v1/* proxy, web app (architect/web)       │
                     │ chats: history on the PC + background generation, resumable streams    │
                     │ toolkit + tools/: the tool loop (web search, project files, screen)    │
                     │ projects + extract: project files, read in a child process              │
@@ -44,14 +44,14 @@ Oracle is a Python app for Windows that makes llama.cpp feel like a polished cha
                     → one child llama-server per loaded model (killed with the router's Job Object)
 ```
 
-* llama.cpp's own **Llama Chat** UI stays available on the PC at `http://127.0.0.1:8485`
+* llama.cpp's own **Llama Chat** UI stays available on the PC at `http://127.0.0.1:8687`
   (a loopback-only proxy that adds the secret key).
-* llama-server only listens on 127.0.0.1 and always requires a key only Oracle knows
-  (`--api-key-file`). Before any request carries that key, Oracle checks that the program
+* llama-server only listens on 127.0.0.1 and always requires a key only Architect knows
+  (`--api-key-file`). Before any request carries that key, Architect checks that the program
   listening on the port is the llama-server it started itself (`llamasrv.listener_owner`: the
-  port's owning process and Oracle's Job Object on Windows). If another program took the port,
-  the key is never sent to it: Oracle moves to another port, or the start fails with a plain
-  message. Requests with the key (Oracle's own and the ones it forwards for `/v1` and the
+  port's owning process and Architect's Job Object on Windows). If another program took the port,
+  the key is never sent to it: Architect moves to another port, or the start fails with a plain
+  message. Requests with the key (Architect's own and the ones it forwards for `/v1` and the
   classic page) are also held back while llama-server starts, restarts or stops, from the
   moment its process is gone.
 
@@ -61,34 +61,34 @@ llama-server (b7218+, Dec 2025) has a router mode: started without `-m`, it list
 preset INI (`--models-preset`) and the Hugging Face cache, loads/unloads them on request
 (`POST /models/load|unload`), downloads new ones (`POST /models`), streams progress
 (`GET /models/sse`) and routes each OpenAI request by its `"model"` field. `--fit` (on by
-default) picks GPU layers and context to fit the GPU. Oracle writes the preset INI from what it
+default) picks GPU layers and context to fit the GPU. Architect writes the preset INI from what it
 finds on disk plus your per-model settings. See `docs/dev/research/llamacpp-server.md`.
 
 ## Folders (Windows)
 
 | What | Where |
 |---|---|
-| Program (installer) | `%LOCALAPPDATA%\Programs\Oracle\Oracle.exe` (PyInstaller one-folder build) |
-| Data | `%LOCALAPPDATA%\Oracle\` (`config.json`, `devices.json`, `presets.ini`, `internal.key`, caches) |
-| Chats | `%LOCALAPPDATA%\Oracle\chats\<id>.json` |
-| Logs | `%LOCALAPPDATA%\Oracle\logs\` |
-| llama.cpp builds | `%LOCALAPPDATA%\Oracle\engine\<tag>-<backend>\` |
-| Voice typing (2.2) | `%LOCALAPPDATA%\Oracle\voice\engine\<tag>-cuda\` or `<tag>-cpu\` (whisper.cpp) and `voice\models\` (Whisper models) |
-| Oracle's voice (2.2) | `%LOCALAPPDATA%\Oracle\speech\<voice pack>\` (Kokoro, and Piper voices for other languages) |
+| Program (installer) | `%LOCALAPPDATA%\Programs\Architect\Architect.exe` (PyInstaller one-folder build) |
+| Data | `%LOCALAPPDATA%\Architect\` (`config.json`, `devices.json`, `presets.ini`, `internal.key`, caches) |
+| Chats | `%LOCALAPPDATA%\Architect\chats\<id>.json` |
+| Logs | `%LOCALAPPDATA%\Architect\logs\` |
+| llama.cpp builds | `%LOCALAPPDATA%\Architect\engine\<tag>-<backend>\` |
+| Voice typing (2.2) | `%LOCALAPPDATA%\Architect\voice\engine\<tag>-cuda\` or `<tag>-cpu\` (whisper.cpp) and `voice\models\` (Whisper models) |
+| Architect's voice (2.2) | `%LOCALAPPDATA%\Architect\speech\<voice pack>\` (Kokoro, and Piper voices for other languages) |
 | Downloaded models | llama.cpp's cache = Hugging Face hub cache (`%USERPROFILE%\.cache\huggingface\hub` unless `LLAMA_CACHE`/`HF_HOME` say otherwise) |
 | Your own GGUF files | folders in Settings (defaults: `%USERPROFILE%\Models`, `%USERPROFILE%\.lmstudio\models`, `%USERPROFILE%\Downloads`) |
 
-`ORACLE_LOCALAI_HOME` (or `--home`) overrides the data folder (tests, portable use). The old
-name `ORACLE_HOME` still works, but only for a folder that doesn't exist yet or holds nothing but
-Oracle's own files, because Oracle Database and Instant Client set `ORACLE_HOME` to their own
+`ARCHITECT_LOCALAI_HOME` (or `--home`) overrides the data folder (tests, portable use). The old
+name `ARCHITECT_HOME` still works, but only for a folder that doesn't exist yet or holds nothing but
+Architect's own files, because Architect Database and Instant Client set `ARCHITECT_HOME` to their own
 program folder. Linux/macOS run headless (no tray) for development and CI.
 
 ## Startup sequence (the 60-second promise)
 
-1. Windows login runs `Oracle.exe --autostart` (HKCU `Run` value `Oracle`).
-2. Single-instance check (named mutex `Local\OracleLocalAI`; a custom data folder gets its own
+1. Windows login runs `Architect.exe --autostart` (HKCU `Run` value `Architect`).
+2. Single-instance check (named mutex `Local\ArchitectLocalAI`; a custom data folder gets its own
    name). A second copy opens the window and exits.
-3. Load `config.json`, start the gateway on 127.0.0.1:8484 **immediately**.
+3. Load `config.json`, start the gateway on 127.0.0.1:8686 **immediately**.
 4. Open the chat window (Edge `--app` window, else the default browser). The page works at once;
    a message typed before the model is ready is queued and sent automatically.
 5. Write `presets.ini` from the cached model list, start the llama-server router, wait for
@@ -97,8 +97,8 @@ program folder. Linux/macOS run headless (no tray) for development and CI.
    `GET /models?reload=1` only if something changed), check Tailscale, check for llama.cpp
    updates (once a day).
 
-Oracle only updates llama.cpp. A newer Oracle is installed by running its Setup over the old
-copy (README, "Updating Oracle"): Setup closes the running Oracle (`Oracle.exe --quit`, then
+Architect only updates llama.cpp. A newer Architect is installed by running its Setup over the old
+copy (README, "Updating Architect"): Setup closes the running Architect (`Architect.exe --quit`, then
 `taskkill`), removes the old `_internal` folder and copies the new files; the data folder is
 not touched.
 
@@ -106,7 +106,7 @@ not touched.
 
 A phone can only reach a PC that is awake, and Windows counts only keyboard and mouse use as
 activity. While remote access is on and the PC runs on mains power, and while a reply is being
-written, Oracle therefore holds a Windows power request (`winsys.KeepAwake`, decided by
+written, Architect therefore holds a Windows power request (`winsys.KeepAwake`, decided by
 `main.wants_awake`) so the idle timer doesn't put the PC to sleep. The remote-access part can be
 switched off (Settings → Remote access → "Keep this PC awake", setting `keepAwake`, on by
 default). It never overrides the user: Start → Sleep, the power button and a closed laptop lid
@@ -123,13 +123,13 @@ chat changed from another device catches up), reconnects a reply stream that has
 
 * Gateway listens on 127.0.0.1 only (plus 0.0.0.0 in the optional "Home Wi-Fi only" mode).
 * Remote access = `tailscale serve` (tailnet-only HTTPS). Never Tailscale Funnel. The share
-  outlives Oracle: Oracle removes it when remote access is turned off, and the uninstaller removes
-  it too (`Oracle.exe --cleanup-remote`). Both only touch a share that points at Oracle's own port.
+  outlives Architect: Architect removes it when remote access is turned off, and the uninstaller removes
+  it too (`Architect.exe --cleanup-remote`). Both only touch a share that points at Architect's own port.
 * **Local trust**: a request counts as "this PC" only if it comes from a loopback address, its
   Host header is `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` (the port it arrived
   on), it has no proxy or forwarding header (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via`,
   `Tailscale-*`), **and** the program that opened the connection runs as the same Windows user
-  as Oracle. Loopback is shared by every account and service on the PC, so Oracle looks up the
+  as Architect. Loopback is shared by every account and service on the PC, so Architect looks up the
   connecting process (`GetExtendedTcpTable`) and compares its user with its own; a program of
   another user or a service must pair like any other device. (Linux checks the socket's owner
   in `/proc/net/tcp`. Where the system can't be asked at all, such as on macOS, which is used only
@@ -143,13 +143,13 @@ chat changed from another device catches up), reconnects a reply stream that has
   many addresses), every open code is cancelled; pairing itself is never blocked, and a new code
   made on the PC works at once. Redeeming yields a device token (32 random bytes; only its
   SHA-256 is stored in `devices.json`), sent to a browser as an HttpOnly, SameSite=Strict cookie
-  `oracle_token` (Secure on HTTPS) and returned in JSON for the native app
+  `architect_token` (Secure on HTTPS) and returned in JSON for the native app
   (`Authorization: Bearer <token>`; the app and API keys are not handed the cookie).
   A browser paired on the PC itself (possible when "Require pairing on this PC too" is on) gets a
   token that is accepted only from this PC (`"localOnly": true` in `devices.json`), as a cookie
   or as a Bearer token: browsers send a cookie for 127.0.0.1 to every local port, so another
   account's web server on the PC could otherwise collect and reuse it. A browser paired on
-  the PC by Oracle 1.0.0 is tied to the PC the first time its cookie arrives from the PC.
+  the PC by Architect 1.0.0 is tied to the PC the first time its cookie arrives from the PC.
 * **PC-only actions**: making pairing codes and API keys, renaming or removing other devices,
   remote access, installing llama.cpp, the llama.cpp program and version, "Start with Windows",
   "Require pairing on this PC too" and adding model folders can only be changed from the PC itself
@@ -159,9 +159,9 @@ chat changed from another device catches up), reconnects a reply stream that has
   only use `/v1/*`, `GET /api/models` and `POST /api/logout`.
 * Devices and API keys can be renamed or revoked in Settings. Revoking ends that device's open
   streams too: `/v1` responses re-check access every 2 seconds and stop (dropping the connection
-  to llama-server, which stops generating), and Oracle's own event streams stop at their next
+  to llama-server, which stops generating), and Architect's own event streams stop at their next
   event or keep-alive ping (within 20 seconds).
-* **DNS rebinding**: a request on loopback whose Host names Oracle's port under another name
+* **DNS rebinding**: a request on loopback whose Host names Architect's port under another name
   (a web page that pointed its own domain at 127.0.0.1) is refused with 403 on every route.
 * **Cross-site requests**: requests authenticated by cookie or local trust are refused (403)
   when they carry a foreign `Origin` or the browser marks them as started by another site
@@ -173,15 +173,15 @@ chat changed from another device catches up), reconnects a reply stream that has
 
 ## Tools (2.0)
 
-A reply that may use tools is a short loop (`oracle/tools/loop.py`): Oracle sends the chat with
+A reply that may use tools is a short loop (`architect/tools/loop.py`): Architect sends the chat with
 the tools the reply may use, llama.cpp's own tool-call parser turns the model's call into JSON,
-Oracle runs the tool, adds its result and asks again, until the model answers in text or a limit
-is reached (rounds, actions, time, context). `oracle/toolkit.py` decides per reply which tools are
+Architect runs the tool, adds its result and asks again, until the model answers in text or a limit
+is reached (rounds, actions, time, context). `architect/toolkit.py` decides per reply which tools are
 offered (`RunPlan`), sized for local models of 27B to 35B: few tools, short descriptions, results
 capped to the room left in the context.
 
 * **Web search** (`websearch.py`, `tools/web.py`): the owner's own SearXNG if set, then
-  DuckDuckGo's and Mojeek's plain pages, then Wikipedia. Pages are fetched by Oracle itself,
+  DuckDuckGo's and Mojeek's plain pages, then Wikipedia. Pages are fetched by Architect itself,
   turned into text (`pagetext.py`) and cut to fit. `netguard.py` lets the tools reach the public
   internet only: never this PC, the home network or Tailscale (every resolved address and every
   redirect is checked, and the gateway refuses any request that carries the tools' User-Agent).
@@ -194,11 +194,11 @@ capped to the room left in the context.
   report). Tool results never go into the next reply's context again; only the answer does.
 * **Screen control** (`screen.py`, `winscreen.py`; design 6): PC only, off until switched on in
   Settings after "Check this PC" and "Test this model". One action at a time, each checked
-  against fixed rules (Oracle's own windows, administrator programs, password managers and the
+  against fixed rules (Architect's own windows, administrator programs, password managers and the
   like are refused and blacked out in screenshots) and shown on a bar on the PC, where only the
   person at the PC allows it: a key press (`F8`) or a click on the bar's Allow. Neither the model's
   own input nor any API route can approve an action. (A program already running as the same
-  Windows user could fake a key press; Oracle doesn't claim to stop that, as such a program could
+  Windows user could fake a key press; Architect doesn't claim to stop that, as such a program could
   do anything that user can anyway.) While a run is active the API refuses every change with 423
   except Stop.
 * **Thinking level**: per chat (`effort`), sent to llama.cpp as `enable_thinking` and a thinking
@@ -216,10 +216,10 @@ Three additions, all kept as plain files on the PC and none tied to a model:
 * **Artifacts** (`artifacts.py`): a reply makes one by writing a line `Artifact: <title>` and
   one fenced code block, so no tool calling is needed and an old client just shows the code.
   When a reply ends, `App._seal_reply` keeps what it made with its versions
-  (`%LOCALAPPDATA%\Oracle\artifacts`). A preview is served as a document that may run its own
+  (`%LOCALAPPDATA%\Architect\artifacts`). A preview is served as a document that may run its own
   scripts but has an origin of its own and can load or reach nothing (`ARTIFACT_CSP`).
-* **Memory** (`memory.py`, `memkeeper.py`): Oracle's own memory and one memory per project,
-  each a folder of Markdown notes with an index (`%LOCALAPPDATA%\Oracle\memory`). The notes
+* **Memory** (`memory.py`, `memkeeper.py`): Architect's own memory and one memory per project,
+  each a folder of Markdown notes with an index (`%LOCALAPPDATA%\Architect\memory`). The notes
   are part of the system message of every reply. After a reply, when nothing else needs the
   model, the keeper asks the loaded model whether the person's own messages hold anything
   worth keeping, and records every change with the chat it came from. Only the person's own
@@ -243,7 +243,7 @@ the answer is the text so far, shown in the message box while the person talks.
 * **The program**: `whisper-server` from the releases of ggml-org/whisper.cpp (the CUDA build on
   an NVIDIA card, else the CPU build with OpenBLAS), with a Whisper model from Hugging Face
   (large-v3-turbo on a graphics card, small or base on the processor). Both are downloaded once,
-  when the person first presses the microphone or in Settings → Voice. Oracle starts it on
+  when the person first presses the microphone or in Settings → Voice. Architect starts it on
   127.0.0.1 when someone begins to speak, in the same kind of job object as llama-server, and
   stops it after 10 minutes without use so its graphics memory goes back to llama.cpp. When the
   card has no room for it, it starts again on the processor (`-ng`).
@@ -255,28 +255,28 @@ the answer is the text so far, shown in the message box while the person talks.
 * **What it never does**: send silence to Whisper (it invents "Thank you."), keep its typical
   inventions and noise tags, or let one device add to or read another's dictation.
 
-## Oracle's voice and voice conversations (2.2)
+## Architect's voice and voice conversations (2.2)
 
-`speech.py` makes Oracle's speaking voice on the PC. A voice conversation is three parts that
+`speech.py` makes Architect's speaking voice on the PC. A voice conversation is three parts that
 already exist working together: voice typing hears the person (a dictation per turn), the chat
 answers (the message carries `spoken: true`, and the reply is asked to sound natural read aloud),
 and `speech.py` says the reply sentence by sentence while it is still being written.
 
 * **The voice**: Kokoro (82M parameters) for English and Chinese, Piper voices for 22 other
-  languages, run with sherpa-onnx 1.13.8 (a Python package inside Oracle; version 2.0 lacks the
+  languages, run with sherpa-onnx 1.13.8 (a Python package inside Architect; version 2.0 lacks the
   phonemizer Kokoro needs). Downloaded once from sherpa-onnx's GitHub releases, checked against
   fixed checksums. It runs on the processor and never takes graphics memory from the model.
-* **A process of its own**: `Oracle.exe --speak-worker <port>` serves `POST /speak` on 127.0.0.1
-  with a random token. A crash in the speech engine can't take Oracle down, and making a sentence
+* **A process of its own**: `Architect.exe --speak-worker <port>` serves `POST /speak` on 127.0.0.1
+  with a random token. A crash in the speech engine can't take Architect down, and making a sentence
   doesn't hold up the rest. Started when a conversation begins (`/api/speech/warm`), stopped after
   10 minutes without use.
 * **The apps do the timing**: the web app (`ui/talk.js`, `ui/speaker.js`) and the iPhone app
   (`TalkController`, `Speaker`) listen with one microphone for the whole conversation, decide when
   a turn starts and ends by loudness (`TurnDetector`, which learns the room's noise), cut the
   reply into sentences as it streams (code is never read), fetch the next sentences while one
-  plays, and stop everything when the person talks over Oracle. The iPhone plays Oracle's voice
+  plays, and stop everything when the person talks over Architect. The iPhone plays Architect's voice
   through the same audio engine as its microphone with voice processing on, so the echo of
-  Oracle's own voice is taken out of what the microphone hears.
+  Architect's own voice is taken out of what the microphone hears.
 
 ## Message actions (2.2)
 
@@ -287,7 +287,7 @@ everything after it; `alt`: the one shown). The API never shows `alts`: a messag
 are kept per place. A reaction (`reaction` on a reply) is saved with the chat; the next reply in
 that chat is told about it, a reply written again after a thumbs down gets what was wrong
 (`RETRY_GUIDE`), and the memory keeper looks at it like something the person said. Project chats
-and threads refuse edits and deletes (they are the record of what Oracle did).
+and threads refuse edits and deletes (they are the record of what Architect did).
 
 The apps keep the page steady while a reply is written: the person's message is placed at the top
 of the screen and blank space below a short reply keeps it there, so the reply can be read from its
@@ -297,32 +297,32 @@ start; the page never follows the end of the reply.
 
 | Module | Job |
 |---|---|
-| `oracle/schema.py` | JSON shapes (TypedDicts), `Backend` protocol, `UserError`. |
-| `oracle/config.py` | Paths, `config.json` (atomic writes), defaults. |
-| `oracle/procutil.py` | Hidden helper processes, Job Objects (kill process trees). |
-| `oracle/hardware.py` | CPU / RAM / GPU / VRAM detection, backend recommendation. |
-| `oracle/engine.py` | Find / download / install / update llama.cpp builds. |
-| `oracle/gguf.py`, `oracle/models.py` | GGUF metadata, folder scan, names, catalog, fit verdicts. |
-| `oracle/llamasrv.py` | Router supervisor, preset writer, router + chat streaming client. |
-| `oracle/chats.py` | Chat files + background generation manager, the queue. |
-| `oracle/toolkit.py`, `oracle/tools/` | Which tools a reply gets; the tool loop; web, file and screen tools; `defang`. |
-| `oracle/websearch.py`, `oracle/pagetext.py`, `oracle/netguard.py` | Search services, page text, public-internet-only connections. |
-| `oracle/projects.py`, `oracle/extract.py`, `oracle/textindex.py` | Projects, reading files into text, searching them. |
-| `oracle/screen.py`, `oracle/winscreen.py` | Screen control: rules, the bar, pictures; the Windows side. |
-| `oracle/diagnose.py` | "Save a test report". |
-| `oracle/artifacts.py` | Artifacts: finding them in a reply, keeping their versions, the preview document. |
-| `oracle/memory.py`, `oracle/memkeeper.py` | Oracle's and each project's memory (Markdown notes); learning after a reply. |
-| `oracle/threads.py` | The project chat's and the threads' tools; the runner that makes threads work by themselves. |
-| `oracle/voice.py` | Voice typing: downloading whisper.cpp and its model, running `whisper-server`, dictations of any length. |
-| `oracle/speech.py` | Oracle's voice: downloading Kokoro and Piper voices, the `--speak-worker` helper process, cleaning text to be said. |
-| `oracle/remote.py` | Tailscale status / `serve`, LAN addresses. |
-| `oracle/gateway/` | aiohttp server: auth, pairing, API, proxies, static web app. |
-| `oracle/winsys.py`, `oracle/tray.py` | Start at login, window opening, single instance, tray icon. |
-| `oracle/app.py` | Wires everything; implements `Backend`. |
-| `oracle/main.py` | Command line + startup. |
-| `oracle/web/` | The web app (plain HTML/CSS/JS, no build step). |
+| `architect/schema.py` | JSON shapes (TypedDicts), `Backend` protocol, `UserError`. |
+| `architect/config.py` | Paths, `config.json` (atomic writes), defaults. |
+| `architect/procutil.py` | Hidden helper processes, Job Objects (kill process trees). |
+| `architect/hardware.py` | CPU / RAM / GPU / VRAM detection, backend recommendation. |
+| `architect/engine.py` | Find / download / install / update llama.cpp builds. |
+| `architect/gguf.py`, `architect/models.py` | GGUF metadata, folder scan, names, catalog, fit verdicts. |
+| `architect/llamasrv.py` | Router supervisor, preset writer, router + chat streaming client. |
+| `architect/chats.py` | Chat files + background generation manager, the queue. |
+| `architect/toolkit.py`, `architect/tools/` | Which tools a reply gets; the tool loop; web, file and screen tools; `defang`. |
+| `architect/websearch.py`, `architect/pagetext.py`, `architect/netguard.py` | Search services, page text, public-internet-only connections. |
+| `architect/projects.py`, `architect/extract.py`, `architect/textindex.py` | Projects, reading files into text, searching them. |
+| `architect/screen.py`, `architect/winscreen.py` | Screen control: rules, the bar, pictures; the Windows side. |
+| `architect/diagnose.py` | "Save a test report". |
+| `architect/artifacts.py` | Artifacts: finding them in a reply, keeping their versions, the preview document. |
+| `architect/memory.py`, `architect/memkeeper.py` | Architect's and each project's memory (Markdown notes); learning after a reply. |
+| `architect/threads.py` | The project chat's and the threads' tools; the runner that makes threads work by themselves. |
+| `architect/voice.py` | Voice typing: downloading whisper.cpp and its model, running `whisper-server`, dictations of any length. |
+| `architect/speech.py` | Architect's voice: downloading Kokoro and Piper voices, the `--speak-worker` helper process, cleaning text to be said. |
+| `architect/remote.py` | Tailscale status / `serve`, LAN addresses. |
+| `architect/gateway/` | aiohttp server: auth, pairing, API, proxies, static web app. |
+| `architect/winsys.py`, `architect/tray.py` | Start at login, window opening, single instance, tray icon. |
+| `architect/app.py` | Wires everything; implements `Backend`. |
+| `architect/main.py` | Command line + startup. |
+| `architect/web/` | The web app (plain HTML/CSS/JS, no build step). |
 | `tools/mockllama.py` | Fake llama-server router for tests and UI work. |
 | `tools/mockwhisper.py` | Fake whisper-server for tests and UI work (it "hears" tone bursts as numbered words). |
-| `tools/e2e_real.py` | What CI runs against the real thing: a real llama.cpp build and model (chat, the test report, the tool loop, a Thinking level, a project, the queue, 2.1's memory, artifacts and a thread, and 2.2's voice typing with real speech), llama.cpp's live release list (a download for every graphics card), the built Oracle.exe and the installer (install, upgrade, uninstall). |
+| `tools/e2e_real.py` | What CI runs against the real thing: a real llama.cpp build and model (chat, the test report, the tool loop, a Thinking level, a project, the queue, 2.1's memory, artifacts and a thread, and 2.2's voice typing with real speech), llama.cpp's live release list (a download for every graphics card), the built Architect.exe and the installer (install, upgrade, uninstall). |
 | `packaging/` | PyInstaller spec, Inno Setup installer, icons. |
 | `ios/` | Native SwiftUI iPhone app (Xcode project). |

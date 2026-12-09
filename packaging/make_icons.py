@@ -1,4 +1,4 @@
-"""Render Oracle's logo into every icon file the apps need.
+"""Render Architect's logo into every icon file the apps need.
 
 The mark (see docs/dev/WEB_UI.md, "Brand"): a thin, perfectly round ring in the accent green with
 one short vertical "falling glyph" stroke that enters through the top of the ring, right of centre,
@@ -16,10 +16,10 @@ Run from anywhere:
     python packaging/make_icons.py
 
 Writes:
-    oracle/web/icons/icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png,
+    architect/web/icons/icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png,
     favicon-32.png, favicon.svg, tray.png (for dark taskbars), tray-light.png (for light taskbars)
-    packaging/oracle.ico (16, 24, 32, 48, 64, 128, 256)
-    ios/Oracle/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+    packaging/architect.ico (16, 24, 32, 48, 64, 128, 256)
+    ios/Architect/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-WEB_ICONS = ROOT / "oracle" / "web" / "icons"
-ICO_PATH = ROOT / "packaging" / "oracle.ico"
-IOS_ICON = ROOT / "ios" / "Oracle" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon-1024.png"
+WEB_ICONS = ROOT / "architect" / "web" / "icons"
+ICO_PATH = ROOT / "packaging" / "architect.ico"
+IOS_ICON = ROOT / "ios" / "Architect" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon-1024.png"
 
 ACCENT = (61, 214, 140)  # --accent  #3dd68c
 TILE_TOP = (13, 15, 14)  # --bg      #0d0f0e

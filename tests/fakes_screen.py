@@ -25,8 +25,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
-from oracle import screen
-from oracle.screen import BarView, Grab, ScreenController, ScreenError, WindowInfo
+from architect import screen
+from architect.screen import BarView, Grab, ScreenController, ScreenError, WindowInfo
 
 SIZE = (1920, 1080)
 NOTEPAD = WindowInfo(hwnd=101, title="Untitled - Notepad", exe="notepad", cls="Notepad", rect=(320, 160, 1600, 900))
@@ -356,7 +356,7 @@ MODEL_KEY = "vision-model|1234|5678"
 def controller(fake: FakeScreen | None, tmp_path: Path, *, settings: dict | None = None, checked: bool = True,
                model: str = "pass", coords: str = "grid", clock: FakeClock | None = None,
                names: Sequence[str] = ("my-pc.tail1234.ts.net", "100.101.102.103"),
-               ports: Sequence[int] = (8484, 8485)) -> ScreenController:
+               ports: Sequence[int] = (8686, 8687)) -> ScreenController:
     """A controller around ``fake`` with screen control switched on, "Check this PC" passed at
     the fake's display, and the pointing test of ``MODEL_KEY`` stored as ``model`` ("pass",
     "fail", or "" for none). ``ctl.clock`` is a ``FakeClock``; ``ctl.changes`` counts status

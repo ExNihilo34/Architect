@@ -1,4 +1,4 @@
-"""oracle.tools.loop: the tool loop, with a scripted completer and fake tools."""
+"""architect.tools.loop: the tool loop, with a scripted completer and fake tools."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
-from oracle.llamasrv import MSG_CONTEXT_FULL, ModelOutputError
-from oracle.schema import UserError
-from oracle.tools import RunPlan, ToolContext, ToolResult, ToolSpec
-from oracle.tools import loop as loop_mod
-from oracle.tools import prompt as texts
-from oracle.tools.loop import run_loop
+from architect.llamasrv import MSG_CONTEXT_FULL, ModelOutputError
+from architect.schema import UserError
+from architect.tools import RunPlan, ToolContext, ToolResult, ToolSpec
+from architect.tools import loop as loop_mod
+from architect.tools import prompt as texts
+from architect.tools.loop import run_loop
 
 
 

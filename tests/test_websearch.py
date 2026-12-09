@@ -3,7 +3,7 @@
 No test here leaves this PC: the parsers read saved pages (``tests/fixtures/web``), the chain
 runs on made-up services and a clock of its own, and the real service classes talk to a small
 server on this PC (``fakes_tools.LocalSite``) through the real address checks. One optional test
-at the end asks the real services; it runs only with ``ORACLE_LIVE_WEB=1``.
+at the end asks the real services; it runs only with ``ARCHITECT_LIVE_WEB=1``.
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-from oracle import netguard, schema, websearch
-from oracle.websearch import (
+from architect import netguard, schema, websearch
+from architect.websearch import (
     BROWSER_UA,
     HONEST_UA,
     MSG_DDG_BLOCKED,
@@ -480,7 +480,7 @@ def test_results_are_checked_cleaned_and_spread_over_sites() -> None:
         Hit("Same again", "https://a.example.org/1", "s"),
         Hit("Three", "https://www.a.example.org/3", "s"),  # www. is the same site
         Hit("Home", "http://192.168.0.10/", "s"),
-        Hit("This PC", "http://localhost:8484/", "s"),
+        Hit("This PC", "http://localhost:8686/", "s"),
         Hit("Tailscale", "https://my-pc.tailnet.ts.net/", "s"),
         Hit("File", "file:///C:/Windows/win.ini", "s"),
         Hit("Script", "javascript:alert(1)", "s"),
@@ -586,7 +586,7 @@ async def test_duckduckgo_is_asked_like_a_browser_would() -> None:
         assert request["headers"]["User-Agent"] == BROWSER_UA
         assert request["headers"]["Referer"] == "http://ddg.example/"
         assert "Cookie" not in request["headers"]
-        assert not any(name.lower().startswith(("x-oracle", "authorization")) for name in request["headers"])
+        assert not any(name.lower().startswith(("x-architect", "authorization")) for name in request["headers"])
         await search.close()
 
 
@@ -600,7 +600,7 @@ async def test_the_honest_name_is_one_switch_away(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.parametrize("answer", [html("ddg_block.html", 202), html("ddg_block.html", 200),
                                     (403, "text/html", b"Forbidden"), (429, "text/plain", b"Slow down")])
-async def test_duckduckgo_turning_oracle_away_is_a_block(answer: tuple) -> None:
+async def test_duckduckgo_turning_architect_away_is_a_block(answer: tuple) -> None:
     async with LocalSite({"/html/": answer, "/search": html("mojeek_results.html")}) as site:
         search, _clock = real(site)
         out = await search.search("llama")
@@ -622,7 +622,7 @@ async def test_duckduckgo_being_broken_is_a_failure_without_a_rest(answer: tuple
         assert site.paths("ddg.example") == ["/html/", "/html/"]
 
 
-async def test_a_service_that_sends_oracle_elsewhere_counts_as_blocked() -> None:
+async def test_a_service_that_sends_architect_elsewhere_counts_as_blocked() -> None:
     """A redirect to another site (a consent page, a "bang" that got through) is never followed:
     that site would receive the query."""
     routes = {"/html/": (302, "text/html", b"", {"Location": "http://elsewhere.example/landing?q=llama"}),
@@ -822,7 +822,7 @@ async def test_what_goes_wrong_with_searxng_is_said_plainly(answer: tuple, sente
 def test_the_searxng_sentences() -> None:
     assert MSG_SEARXNG_NO_JSON == ('Your SearXNG doesn\'t allow JSON. Add "json" under "search: formats:" in its '
                                    "settings.yml and restart it.")
-    assert MSG_SEARXNG_LIMITER == ('Your SearXNG\'s limiter is blocking Oracle. Set "server: limiter: false" for a '
+    assert MSG_SEARXNG_LIMITER == ('Your SearXNG\'s limiter is blocking Architect. Set "server: limiter: false" for a '
                                    "private instance.")
     assert MSG_SEARXNG_DOWN == "Your SearXNG: nothing answers at that address. Is it running?"
 
@@ -971,11 +971,11 @@ async def test_the_default_session_is_the_guarded_one() -> None:
         await session.close()
 
 
-def test_the_names_oracle_goes_by() -> None:
-    assert HONEST_UA.startswith("Mozilla/5.0 (compatible; OracleLocalAI/")
-    assert HONEST_UA.endswith("; +https://github.com/ExNihilo34/Oracle)")
+def test_the_names_architect_goes_by() -> None:
+    assert HONEST_UA.startswith("Mozilla/5.0 (compatible; ArchitectLocalAI/")
+    assert HONEST_UA.endswith("; +https://github.com/ExNihilo34/Architect)")
     assert netguard.FETCH_UA_MARK not in BROWSER_UA
-    assert "Oracle" not in BROWSER_UA
+    assert "Architect" not in BROWSER_UA
     assert websearch.SEARCH_BROWSER_UA is True
 
 
@@ -1030,9 +1030,9 @@ def test_the_probe_tool_prints_one_line_per_request() -> None:
                                          "Mojeek answers only the browser name."]
     both = [_entry("duckduckgo", "DuckDuckGo", "browser", 200, 10), _entry("duckduckgo", "DuckDuckGo", "honest", 200, 9),
             _entry("mojeek", "Mojeek", "browser", 200, 8), _entry("mojeek", "Mojeek", "honest", 200, 8)]
-    assert tool.advice(both, True) == ["DuckDuckGo answers Oracle's honest name too.",
-                                       "Mojeek answers Oracle's honest name too.",
-                                       "SEARCH_BROWSER_UA in oracle/websearch.py could be set to False."]
+    assert tool.advice(both, True) == ["DuckDuckGo answers Architect's honest name too.",
+                                       "Mojeek answers Architect's honest name too.",
+                                       "SEARCH_BROWSER_UA in architect/websearch.py could be set to False."]
     assert tool.advice(both, False) == []
     nothing = [_entry("duckduckgo", "DuckDuckGo", "browser", 403, 0, True, "status 403"),
                _entry("duckduckgo", "DuckDuckGo", "honest", None, 0, False, "resting")]
@@ -1074,8 +1074,8 @@ def test_the_probe_tool_from_the_command_line(monkeypatch: pytest.MonkeyPatch, t
     assert "http or https address" in capsys.readouterr().err
 
 
-@pytest.mark.skipif(os.environ.get("ORACLE_LIVE_WEB") != "1",
-                    reason="asks the real search services; run with ORACLE_LIVE_WEB=1 and -k live")
+@pytest.mark.skipif(os.environ.get("ARCHITECT_LIVE_WEB") != "1",
+                    reason="asks the real search services; run with ARCHITECT_LIVE_WEB=1 and -k live")
 async def test_live_services_answer() -> None:
     """Asks each real service once (one fixed word). Not part of any normal run."""
     search = Search()

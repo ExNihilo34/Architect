@@ -16,25 +16,25 @@
 // and a failed send, Stop during a slow send, a second message during a slow one, a reply whose
 // connection stalls, a reply written out letter by letter (and at once with "Reduce motion", after
 // Stop, and when a chat is opened part-way), another device writing in the open chat, renaming while the list refreshes,
-// Undo with the keyboard, settings saved (also after Oracle restarted), unsaved model settings,
+// Undo with the keyboard, settings saved (also after Architect restarted), unsaved model settings,
 // downloads that stop half-way, a failed llama.cpp install, something else already shared on the
 // PC's Tailscale address (replace it or keep both), and the sizes of what a finger taps on.
 //
 // The phone part runs in Chromium with an iPhone profile, and again in WebKit (Safari's engine)
 // when Playwright has it installed ("npx playwright install webkit"). The last part runs the page
-// against the real Oracle gateway with tools/mockllama.py in place of llama.cpp.
+// against the real Architect gateway with tools/mockllama.py in place of llama.cpp.
 //
-// Screenshots go to $ORACLE_SHOTS (default /tmp/claude-0/oracle-shots/). Exits non-zero on any
-// failure. Needs Playwright with Chromium already installed and Python with Oracle's requirements
-// ($ORACLE_PYTHON to pick the interpreter). ORACLE_SMOKE_ONLY=name[,name] runs only those parts
+// Screenshots go to $ARCHITECT_SHOTS (default /tmp/claude-0/architect-shots/). Exits non-zero on any
+// failure. Needs Playwright with Chromium already installed and Python with Architect's requirements
+// ($ARCHITECT_PYTHON to pick the interpreter). ARCHITECT_SMOKE_ONLY=name[,name] runs only those parts
 // (setup, elsewhere, app, behaviour, reveal, conflict, updates, problems, paired, phone, tools, projects,
-// effort, queue, v21, voice, actions, talk, screen, real). The tools part runs at 1440x900 and as an iPhone 15 Pro; ORACLE_TOOLS_DESKTOP=1280x800 and
-// ORACLE_TOOLS_PHONE=390x844 change those sizes for a screenshot review (ORACLE_PROJECTS_DESKTOP
-// and ORACLE_PROJECTS_PHONE for the projects part, which also shows a project at 1,000 px;
-// ORACLE_EFFORT_DESKTOP and ORACLE_EFFORT_PHONE for the thinking part; ORACLE_SCREEN_DESKTOP and
-// ORACLE_SCREEN_PHONE for screen control: the PC's app window and a paired device, scenarios 9 and
+// effort, queue, v21, voice, actions, talk, screen, real). The tools part runs at 1440x900 and as an iPhone 15 Pro; ARCHITECT_TOOLS_DESKTOP=1280x800 and
+// ARCHITECT_TOOLS_PHONE=390x844 change those sizes for a screenshot review (ARCHITECT_PROJECTS_DESKTOP
+// and ARCHITECT_PROJECTS_PHONE for the projects part, which also shows a project at 1,000 px;
+// ARCHITECT_EFFORT_DESKTOP and ARCHITECT_EFFORT_PHONE for the thinking part; ARCHITECT_SCREEN_DESKTOP and
+// ARCHITECT_SCREEN_PHONE for screen control: the PC's app window and a paired device, scenarios 9 and
 // 10). The real part also runs screen control in the real app with a drawn stand-in for the
-// desktop (ORACLE_TEST_SCREEN=fake; scenario 12).
+// desktop (ARCHITECT_TEST_SCREEN=fake; scenario 12).
 import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -45,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SHOTS = process.env.ORACLE_SHOTS || '/tmp/claude-0/oracle-shots';
+const SHOTS = process.env.ARCHITECT_SHOTS || '/tmp/claude-0/architect-shots';
 const PAIR_CODE = 'ABCD-EFGH';
 
 let playwright;
@@ -89,16 +89,16 @@ async function shot(page, prefix, name) {
 function findPython() {
   const home = os.homedir();
   const candidates = [
-    process.env.ORACLE_PYTHON, process.env.PYTHON,
+    process.env.ARCHITECT_PYTHON, process.env.PYTHON,
     path.join(ROOT, '.venv', 'bin', 'python'), path.join(ROOT, '.venv', 'Scripts', 'python.exe'),
-    path.join(home, '.venv-oracle', 'bin', 'python'), path.join(ROOT, '..', '.venv-oracle', 'bin', 'python'),
+    path.join(home, '.venv-architect', 'bin', 'python'), path.join(ROOT, '..', '.venv-architect', 'bin', 'python'),
     'python3', 'python',
   ].filter(Boolean);
   for (const exe of candidates) {
     const r = spawnSync(exe, ['-c', 'import aiohttp, segno'], { stdio: 'ignore' });
     if (r.status === 0) return exe;
   }
-  throw new Error('No Python with aiohttp and segno found. Set ORACLE_PYTHON.');
+  throw new Error('No Python with aiohttp and segno found. Set ARCHITECT_PYTHON.');
 }
 
 function freePort() {
@@ -231,7 +231,7 @@ async function desktopSetup(browser, base) {
     await page.locator('#pair-code').waitFor();
     // This is the PC itself (pairing required): the page can't make a code, the tray icon can.
     const hint = await page.locator('#pair-msg .field-hint').innerText();
-    assert(/right-click the Oracle icon in the taskbar/.test(hint), `the PC is not told where to get a code: ${hint}`);
+    assert(/right-click the Architect icon in the taskbar/.test(hint), `the PC is not told where to get a code: ${hint}`);
     await shot(page, P, 'pairing');
     con.allow.push(/status of 400/);
     await page.locator('#pair-code').fill('zzzz9999');
@@ -577,7 +577,7 @@ async function desktopApp(browser, base) {
     await page.locator('button[data-report][aria-busy="true"] .spinner').waitFor({ timeout: 1000 });
     assert((await btn.innerText()).includes('Running the checks'), 'the button forgot the checks are running');
     await btn.click({ force: true });
-    await page.locator('.toast', { hasText: 'Saved to your Desktop: Oracle test report' }).waitFor({ timeout: 8000 });
+    await page.locator('.toast', { hasText: 'Saved to your Desktop: Architect test report' }).waitFor({ timeout: 8000 });
     assert(await page.locator('.toast', { hasText: 'already being made' }).count() === 0, 'a second test report was asked for');
     await shot(page, P, 'settings-about-report');
     assert(await btn.getAttribute('aria-busy') === null && await btn.getAttribute('aria-disabled') === null, 'the button stayed busy');
@@ -647,7 +647,7 @@ async function desktopApp(browser, base) {
     assert(await page.evaluate(() => navigator.clipboard.readText()) === token, 'Copy did not copy the key');
     // The PC stays itself: making a key must not sign this browser in as the key.
     const cookies = await page.context().cookies();
-    assert(!cookies.some((c) => c.name === 'oracle_token'), 'creating an API key set a sign-in cookie on the PC');
+    assert(!cookies.some((c) => c.name === 'architect_token'), 'creating an API key set a sign-in cookie on the PC');
     const auth = await page.evaluate(() => fetch('/api/auth').then((r) => r.json()));
     assert(auth.local === true && !auth.device, `the PC is now signed in as a device: ${JSON.stringify(auth)}`);
     await dlg.getByRole('button', { name: 'Done', exact: true }).click();
@@ -706,7 +706,7 @@ async function desktopPaired(browser, base) {
   await step(page, P, 'settings hide PC-only controls', async () => {
     await openSettingsTab(page, 'general');
     assert(await page.getByRole('switch', { name: 'Start with Windows' }).count() === 0, '"Start with Windows" is shown on a paired device');
-    await page.locator('.settings-page .pc-only-note', { hasText: 'You can change “Start with Windows” on the PC running Oracle.' }).waitFor();
+    await page.locator('.settings-page .pc-only-note', { hasText: 'You can change “Start with Windows” on the PC running Architect.' }).waitFor();
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
     await shot(page, P, 'settings-general');
 
@@ -714,7 +714,7 @@ async function desktopPaired(browser, base) {
     await page.locator('.settings-page .row.is-clickable').first().waitFor();
     assert(await page.locator('.settings-page form.add-row').count() === 0, 'the add-folder field is shown on a paired device');
     assert(await page.locator('.settings-page [aria-label^="Remove C:"]').count() > 0, 'removing a model folder should still work');
-    assert(/You can add folders on the PC running Oracle\./.test(await pageText(page)), 'missing the add-folders note');
+    assert(/You can add folders on the PC running Architect\./.test(await pageText(page)), 'missing the add-folders note');
     await shot(page, P, 'settings-models');
 
     await openSettingsTab(page, 'iphone');
@@ -727,13 +727,13 @@ async function desktopPaired(browser, base) {
     assert(await menus.count() === 1, `only this device should have options, found ${await menus.count()}`);
     const own = page.locator('.settings-page .device-row', { hasText: 'This device' });
     assert(await own.locator('[aria-label^="Options for"]').count() === 1, 'the options button is not on this device\'s row');
-    assert(/Other devices can be renamed or removed on the PC running Oracle\./.test(await pageText(page)), 'missing the other-devices note');
+    assert(/Other devices can be renamed or removed on the PC running Architect\./.test(await pageText(page)), 'missing the other-devices note');
     await page.waitForTimeout(200);
     await shot(page, P, 'settings-devices');
 
     await openSettingsTab(page, 'remote');
     assert(await page.locator('.settings-page .segmented').count() === 0, 'the remote access switch is shown on a paired device');
-    await page.locator('.settings-page .pc-only-note', { hasText: 'You can change this on the PC running Oracle.' }).waitFor();
+    await page.locator('.settings-page .pc-only-note', { hasText: 'You can change this on the PC running Architect.' }).waitFor();
     await page.locator('.settings-page .status-card').waitFor();
     // A paired device may change this one; it names the PC as seen from elsewhere.
     await page.getByRole('switch', { name: 'Keep the PC awake' }).waitFor();
@@ -741,7 +741,7 @@ async function desktopPaired(browser, base) {
     await shot(page, P, 'settings-remote');
 
     await openSettingsTab(page, 'engine');
-    await page.locator('.settings-page .pc-only-note', { hasText: 'You can install or update llama.cpp on the PC running Oracle.' }).waitFor();
+    await page.locator('.settings-page .pc-only-note', { hasText: 'You can install or update llama.cpp on the PC running Architect.' }).waitFor();
     assert(await page.locator('.settings-page').getByText('Install or update', { exact: true }).count() === 0, 'install/update is shown on a paired device');
     assert(await page.getByRole('switch', { name: 'Check for updates' }).count() === 1, '"Check for updates" should still be there');
     await shot(page, P, 'settings-engine');
@@ -908,7 +908,7 @@ async function setupOwnModels(browser, preview) {
     assert(await focusedFolder(page) === 'AI', `after opening a drive the keyboard is on "${await focusedFolder(page)}"`);
     assert(await dialog.locator('.folder-item', { hasText: 'AI' }).first().locator('.badge').innerText() === '3 models', 'the folder with models has no mark');
     assert(await dialog.locator('.folder-item', { hasText: 'Games' }).locator('.badge').count() === 0, 'a folder without models is marked');
-    assert(/Oracle sees 5 models in this folder\./.test(await status.innerText()), `the drive's line says: ${await status.innerText()}`);
+    assert(/Architect sees 5 models in this folder\./.test(await status.innerText()), `the drive's line says: ${await status.innerText()}`);
     assert(await dialog.getByRole('button', { name: 'Use this folder' }).getAttribute('aria-disabled') === 'false', 'a folder that can be read cannot be used');
     await page.mouse.move(100, 800);
     await shot(page, P, 'folder-dialog-drive');
@@ -948,7 +948,7 @@ async function setupOwnModels(browser, preview) {
     await field.fill('"e:/llm/"');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.folder-dialog input').value === 'E:\\LLM');
-    assert(/Oracle sees 1 model in this folder\./.test(await status.innerText()), `the typed folder's line says: ${await status.innerText()}`);
+    assert(/Architect sees 1 model in this folder\./.test(await status.innerText()), `the typed folder's line says: ${await status.innerText()}`);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
   });
@@ -982,12 +982,12 @@ async function setupOwnModels(browser, preview) {
   const con2 = watchConsole(page2, P);
   await page.close();
 
-  await step(page2, P, 'nothing found: where Oracle looked, "Choose a folder…" and the download list', async () => {
+  await step(page2, P, 'nothing found: where Architect looked, "Choose a folder…" and the download list', async () => {
     await previewHelper(base2, 'find?kind=none&seconds=0.4');
     await toModelStep(page2, base2);
     const note = page2.locator('.way-note', { hasText: 'found no models' });
     await note.waitFor();
-    assert(/^Oracle looked in your own folders, in other AI apps and on your drives and found no models\.$/.test(await note.innerText()), `the sentence reads: ${await note.innerText()}`);
+    assert(/^Architect looked in your own folders, in other AI apps and on your drives and found no models\.$/.test(await note.innerText()), `the sentence reads: ${await note.innerText()}`);
     await assertBothWays(page2, 'with nothing found');
     assert(await page2.getByRole('button', { name: 'Choose a folder…' }).isVisible(), '"Choose a folder…" is missing');
     const dl = await page2.locator('.choice[data-focus-key^="dl:"]').first().boundingBox();
@@ -1021,7 +1021,7 @@ async function setupOwnModels(browser, preview) {
     await dialog.getByRole('button', { name: 'Use this folder' }).click();
     await page2.locator('.way-wait', { hasText: 'Reading the models in' }).waitFor();
     assert(await focusIs(page2, '[data-focus-key="browse"]'), 'the keyboard was dropped while the folder was read');
-    await page2.locator('.way-note', { hasText: 'Oracle found no new models it can use in D:\\Backups' }).waitFor({ timeout: 15000 });
+    await page2.locator('.way-note', { hasText: 'Architect found no new models it can use in D:\\Backups' }).waitFor({ timeout: 15000 });
     assert(await page2.getByRole('button', { name: 'Continue' }).isDisabled(), 'Continue is on although the folder had no models');
     await assertBothWays(page2, 'after an empty folder');
     await shot(page2, P, 'onboarding-3-folder-empty');
@@ -1067,7 +1067,7 @@ async function setupOwnModels(browser, preview) {
   const page4 = await ctx.newPage();
   const con4 = watchConsole(page4, P);
   await page3.close();
-  await step(page4, P, 'models Oracle knows already come first; the search and the folder dialog stay within reach', async () => {
+  await step(page4, P, 'models Architect knows already come first; the search and the folder dialog stay within reach', async () => {
     const base5 = await preview(['--first-run']);
     const known = Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `Model ${i + 1}`, quant: 'Q4_K_M', params: '8B', sizeBytes: 5e9, vision: false,
       source: 'folder', path: `C:\\Users\\Alex\\Models\\m${i}.gguf`, state: 'unloaded', current: false, settings: {}, fit: i === 5 ? 'gpu' : 'cpu', fitText: i === 5 ? 'Fits your GPU' : 'Runs on the processor', usable: true }));
@@ -1082,7 +1082,7 @@ async function setupOwnModels(browser, preview) {
     assert(/Model 6/.test(await page4.locator('.way [role="radio"][aria-checked="true"]').innerText()), 'the model that fits best is not chosen, or not among those shown');
     assert(await page4.getByRole('button', { name: 'Continue' }).isEnabled(), 'Continue is off with models on the PC');
     await page4.waitForTimeout(500);
-    assert(searched === 0, 'the PC was searched although Oracle knows models already');
+    assert(searched === 0, 'the PC was searched although Architect knows models already');
     assert(await page4.getByRole('button', { name: 'Look in another folder…' }).isVisible() && await page4.getByRole('button', { name: 'Search this PC' }).isVisible(), 'the folder dialog or the search is out of reach');
     await assertBothWays(page4, 'with models known');
     await shot(page4, P, 'onboarding-3-models-known');
@@ -1185,7 +1185,7 @@ async function setupFinishedElsewhere(browser, base) {
     await postJSON(base, '/__preview/finish-setup');
     await page.locator('.onboard').waitFor({ state: 'detached' });
     await composer(page).waitFor();
-    await page.locator('.toast', { hasText: 'Oracle is set up and ready.' }).waitFor();
+    await page.locator('.toast', { hasText: 'Architect is set up and ready.' }).waitFor();
     await page.locator('.composer .model-btn', { hasText: 'Gemma 4 12B' }).waitFor();
     await shot(page, P, 'setup-finished-elsewhere');
   });
@@ -1221,7 +1221,7 @@ async function pairedSetup(browser, base) {
     await page.locator('.way-title').first().waitFor();
     await assertBothWays(page, 'on a paired device');
     const note = page.locator('.way .pc-only-note');
-    assert(await note.innerText() === 'To use models that are already on the PC, choose their folder on the PC running Oracle.', `the note reads: ${await note.innerText()}`);
+    assert(await note.innerText() === 'To use models that are already on the PC, choose their folder on the PC running Architect.', `the note reads: ${await note.innerText()}`);
     assert(await page.getByRole('button', { name: /Choose a folder|Look in another folder|Search/ }).count() === 0, 'a paired device is offered the PC\'s folders');
     assert(await hintText(page) === 'Download a model to continue. You can add more later.', `the hint reads: ${await hintText(page)}`);
     await page.waitForTimeout(600);
@@ -1342,7 +1342,7 @@ async function desktopBehaviour(browser, base) {
     await composer(page).fill('hello, what is in this picture?');
     con.allow.push(/status of 500/);
     await page.route('**/api/chats/*/send', (route) => route.fulfill({
-      status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Oracle couldn’t send that just now.' }),
+      status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Architect couldn’t send that just now.' }),
     }), { times: 1 });
     await page.locator(SEND).click();
     await page.locator('.toast.error', { hasText: 'couldn’t send that' }).waitFor();
@@ -1539,7 +1539,7 @@ async function desktopBehaviour(browser, base) {
     assert(await focusIs(page, '.settings-tab[data-tab="about"]'), 'End does not move to the last tab');
   });
 
-  await step(page, P, 'a changed setting is saved, also after Oracle restarted', async () => {
+  await step(page, P, 'a changed setting is saved, also after Architect restarted', async () => {
     await openSettingsTab(page, 'general');
     const stale = [];
     const watch = (r) => { if (r.status() === 409) stale.push(r.url()); };
@@ -1551,7 +1551,7 @@ async function desktopBehaviour(browser, base) {
     await page.reload();
     await page.locator('.settings').waitFor();
     assert(await page.getByRole('switch', { name: 'Open chat at startup' }).getAttribute('aria-checked') === 'false', 'the change was gone after a reload');
-    // Oracle restarts while this page stays open: it no longer knows the settings this page loaded.
+    // Architect restarts while this page stays open: it no longer knows the settings this page loaded.
     // (a) The page notices the break and loads them again by itself.
     con.allow.push(/status of 503/);
     await previewHelper(base, 'restart');
@@ -1940,7 +1940,7 @@ async function replyReveal(browser, base) {
   await step(page, P, 'a reply with Markdown shows no raw syntax on the way and ends exactly as before', async () => {
     await newChat();
     await watchReply(page);
-    await sendMessage(page, 'How does Oracle run models?');
+    await sendMessage(page, 'How does Architect run models?');
     await page.waitForURL(/#\/chat\//);
     await waitReplyDone(page);
     await lastAssistant(page).locator('.msg-actions:not([hidden])').waitFor();
@@ -2098,7 +2098,7 @@ async function replyReveal(browser, base) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Oracle's own updates (Settings → About → Updates, ui/updates.js): what's new, the confirmation,
+ * Architect's own updates (Settings → About → Updates, ui/updates.js): what's new, the confirmation,
  * the download's progress, installing, the page loading the new version by itself, and "Go back".
  * A paired device sees what's coming but has no Install button.
  */
@@ -2117,7 +2117,7 @@ async function appUpdates(browser, base) {
 
   await step(page, P, 'About shows the new version, what is new in it, and the update mode', async () => {
     await page.goto(`${base}/?as=pc#/settings/about`);
-    await pane.getByText(`Oracle ${next} is out.`).waitFor();
+    await pane.getByText(`Architect ${next} is out.`).waitFor();
     await pane.getByText(`What’s new in ${next}`).waitFor();
     assert(await pane.locator('.update-notes li').count() >= 2, 'the release notes are not shown as a list');
     assert(await pane.getByRole('radio', { name: 'Automatically' }).getAttribute('aria-checked') === 'true', 'Automatically should be the default');
@@ -2126,13 +2126,13 @@ async function appUpdates(browser, base) {
 
   await step(page, P, 'Install asks first, then downloads, installs and the page loads the new version', async () => {
     await pane.getByRole('button', { name: 'Install update' }).click();
-    const dlg = page.locator('.dialog', { hasText: `Update Oracle to ${next}?` });
+    const dlg = page.locator('.dialog', { hasText: `Update Architect to ${next}?` });
     await dlg.waitFor();
     await dlg.getByRole('button', { name: 'Update now' }).click();
     await pane.locator('.progress').first().waitFor();
-    await pane.getByText(`Installing Oracle ${next}`, { exact: false }).waitFor();
+    await pane.getByText(`Installing Architect ${next}`, { exact: false }).waitFor();
     // The PC now runs the new version; the settings dialog is open, so the page offers to reload.
-    await page.locator('.toast', { hasText: `Oracle is now version ${next}` }).waitFor();
+    await page.locator('.toast', { hasText: `Architect is now version ${next}` }).waitFor();
     await pane.getByText('You have the newest version.', { exact: false }).waitFor();
     await pane.getByText(`Go back to ${was}`).waitFor();
     await shot(page, P, 'updated');
@@ -2144,7 +2144,7 @@ async function appUpdates(browser, base) {
     await reloaded;
     await page.locator('.composer-input').waitFor();
     // The new page says once what happened, with a way to what's new.
-    const note = page.locator('.toast', { hasText: `Oracle was updated to ${next}.` });
+    const note = page.locator('.toast', { hasText: `Architect was updated to ${next}.` });
     await note.waitFor();
     await note.getByRole('button', { name: 'What’s new' }).click();
     await pane.getByText(`Go back to ${was}`).waitFor();
@@ -2156,7 +2156,7 @@ async function appUpdates(browser, base) {
     await phone.goto(`${base}/?as=device#pair=${PAIR_CODE}`);
     await phone.locator('.composer-input').waitFor();
     await phone.goto(`${base}/?as=device#/settings/about`);
-    await phone.locator('.settings-page').getByText('Updates are installed on the PC running Oracle', { exact: false }).waitFor();
+    await phone.locator('.settings-page').getByText('Updates are installed on the PC running Architect', { exact: false }).waitFor();
     assert(await phone.getByRole('button', { name: /Install update|Go back/ }).count() === 0, 'a paired device has an install button');
     const r = await phone.request.post(`${base}/api/app-update/install`, { data: {} });
     assert(r.status() === 403, `install from a paired device answered ${r.status()}`);
@@ -2204,14 +2204,14 @@ async function remoteConflict(browser, base) {
     assert(await isMain('Replace') && !(await isMain('Keep both')), 'for a leftover, Replace should be the main button');
     // Each button comes with one line on what happens, also for a screen reader.
     const told = (name) => choice(name).evaluate((b) => b.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id)?.innerText || '').join(' | '));
-    assert((await told('Replace')) === `Use this address for Oracle | Removes the leftover. Oracle will be at ${st.conflict.address}.`, `Replace is described as "${await told('Replace')}"`);
-    assert((await told('Keep both')) === `Give Oracle its own address | Leaves the other one as it is. Oracle will be at ${st.conflict.keepBothUrl}.`, `Keep both is described as "${await told('Keep both')}"`);
+    assert((await told('Replace')) === `Use this address for Architect | Removes the leftover. Architect will be at ${st.conflict.address}.`, `Replace is described as "${await told('Replace')}"`);
+    assert((await told('Keep both')) === `Give Architect its own address | Leaves the other one as it is. Architect will be at ${st.conflict.keepBothUrl}.`, `Keep both is described as "${await told('Keep both')}"`);
     assert(/:8443$/.test(st.conflict.keepBothUrl), `the second address is "${st.conflict.keepBothUrl}"`);
     // The command for doing it by hand is small print under the card, and it is the right one.
     const small = pane.locator('.remote-notes');
     assert((await small.locator('code').innerText()) === 'tailscale serve --https=443 --set-path=/ off', `the command shown is "${await small.locator('code').innerText()}"`);
     assert((await small.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))) < (await card.locator('.status-card-title').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))), 'the command line is not small print');
-    assert(await address.count() === 0, 'an address is shown while Oracle is not reachable');
+    assert(await address.count() === 0, 'an address is shown while Architect is not reachable');
     await shot(page, P, 'remote-conflict-leftover');
 
     // A program that is running there: keeping both is the main choice, and it is named.
@@ -2263,7 +2263,7 @@ async function remoteConflict(browser, base) {
     assert((await address.innerText()) === st.conflict.keepBothUrl, `the address shown is "${await address.innerText()}"`);
     assert((await card.locator('.status-card-title').innerText()) === 'On', 'the card is not "On" after keeping both');
     assert(await pane.locator('.remote-choice, .remote-notes').count() === 0, 'the choices are still there');
-    await toastSays(`Oracle is now at ${st.conflict.keepBothUrl}`);
+    await toastSays(`Architect is now at ${st.conflict.keepBothUrl}`);
     assert(JSON.stringify(sent) === JSON.stringify([{ mode: 'tailscale', resolve: 'keep-both' }]), `sent: ${JSON.stringify(sent)}`);
     assert(await focusIs(page, '.segmented [aria-checked="true"]'), 'the focus is lost once the buttons are gone');
     assert((await pane.locator('.segmented [aria-checked="true"]').innerText()) === 'Tailscale (recommended)', 'the switch is not on Tailscale');
@@ -2310,7 +2310,7 @@ async function remoteConflict(browser, base) {
     await address.waitFor();
     assert((await address.innerText()) === left.conflict.address, `after replacing, the address shown is "${await address.innerText()}"`);
     assert(!/:\d+$/.test(left.conflict.address), 'the ordinary address should have no port');
-    await toastSays(`Oracle is now at ${left.conflict.address}`);
+    await toastSays(`Architect is now at ${left.conflict.address}`);
     await shot(page, P, 'remote-conflict-replaced');
   });
 
@@ -2344,7 +2344,7 @@ async function remoteConflict(browser, base) {
     await openSettingsTab(page, 'remote');
     await card.locator('.status-card-title', { hasText: TITLE }).waitFor();
     assert((await card.locator('.status-card-msg').innerText()) === st.conflict.summary, 'the explanation is missing on a paired device');
-    await pane.locator('.pc-only-note', { hasText: 'You can sort this out on the PC running Oracle, in Settings → Remote access.' }).waitFor();
+    await pane.locator('.pc-only-note', { hasText: 'You can sort this out on the PC running Architect, in Settings → Remote access.' }).waitFor();
     assert(await pane.locator('.remote-choice, .remote-notes, .segmented').count() === 0, 'choices are shown on a paired device');
     assert(await pane.getByRole('button', { name: /Replace|Keep both/ }).count() === 0, 'a button that cannot work is shown on a paired device');
     assert(!/tailscale serve/.test(await pageText(page)), 'a terminal command is shown on a paired device');
@@ -2492,7 +2492,7 @@ async function phoneSetup(browser, base, webBrowserName) {
     await page.getByRole('button', { name: 'Continue' }).tap();
     await page.locator('.way-title').first().waitFor();
     await assertBothWays(page, 'on the phone');
-    await page.locator('.way .pc-only-note', { hasText: 'choose their folder on the PC running Oracle' }).waitFor();
+    await page.locator('.way .pc-only-note', { hasText: 'choose their folder on the PC running Architect' }).waitFor();
     await page.waitForTimeout(300);
     const fit = await page.evaluate(() => ({ wide: document.querySelector('.screen').scrollWidth > innerWidth + 1,
       second: document.querySelectorAll('.way-title')[1].getBoundingClientRect().bottom }));
@@ -2505,7 +2505,7 @@ async function phoneSetup(browser, base, webBrowserName) {
 
   await step(page, P, 'setup finished elsewhere: the message does not cover the message box', async () => {
     await postJSON(base, '/__preview/finish-setup');
-    const toast = page.locator('.toast', { hasText: 'Oracle is set up and ready.' });
+    const toast = page.locator('.toast', { hasText: 'Architect is set up and ready.' });
     await toast.waitFor();
     await composer(page).waitFor();
     await page.waitForTimeout(300);
@@ -2544,15 +2544,15 @@ async function narrowWindow(browser, base) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The real gateway (oracle.app.App) with tools/mockllama.py standing in for llama.cpp: the page is
+// The real gateway (architect.app.App) with tools/mockllama.py standing in for llama.cpp: the page is
 // served, answered and policed by the code that ships, not by the preview's fake.
 // ---------------------------------------------------------------------------------------------
 
 const REAL_LAUNCHER = `
 import asyncio, signal, sys
 from pathlib import Path
-from oracle.app import App
-from oracle.config import Paths
+from architect.app import App
+from architect.config import Paths
 
 async def main():
     app = App(Paths.at(Path(sys.argv[1])), headless=True, port=int(sys.argv[2]), server_path_override=sys.argv[3])
@@ -2567,9 +2567,9 @@ async def main():
 asyncio.run(main())
 `;
 
-async function startRealOracle(python, { launcher = REAL_LAUNCHER, env = {}, extraArgs = [] } = {}) {
+async function startRealArchitect(python, { launcher = REAL_LAUNCHER, env = {}, extraArgs = [] } = {}) {
   const port = await freePort();
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'oracle-smoke-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'architect-smoke-'));
   const proc = spawn(python, ['-c', launcher, home, String(port), path.join(ROOT, 'tools', 'mockllama.py'), ...extraArgs], {
     cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env, PYTHONPATH: ROOT },
   });
@@ -2580,14 +2580,14 @@ async function startRealOracle(python, { launcher = REAL_LAUNCHER, env = {}, ext
   proc.stderr.on('data', (d) => { out += d; });
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 300; i++) {
-    if (proc.exitCode !== null) throw new Error(`Oracle exited early:\n${out}`);
+    if (proc.exitCode !== null) throw new Error(`Architect exited early:\n${out}`);
     try {
       const res = await fetch(`${base}/api/status`);
       if (res.ok && (await res.json()).server?.state === 'running') return base;
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`Oracle did not start:\n${out.slice(-2000)}`);
+  throw new Error(`Architect did not start:\n${out.slice(-2000)}`);
 }
 
 async function realGateway(browser, python) {
@@ -2599,7 +2599,7 @@ async function realGateway(browser, python) {
   let base = '';
 
   await step(page, P, 'the page loads from the real gateway under its security headers', async () => {
-    base = await startRealOracle(python);
+    base = await startRealArchitect(python);
     const res = await page.goto(`${base}/`);
     const headers = res.headers();
     assert(/default-src 'self'/.test(headers['content-security-policy'] || ''), 'no Content-Security-Policy on the page');
@@ -2743,7 +2743,7 @@ async function phone(browser, base, P = 'phone') {
       if (!size || size.w < w - 0.5 || size.h < h - 0.5) small.push(`${name} ${size ? `${size.w}x${size.h}` : 'not found'}`);
     };
     // An empty box shows the voice conversation button in Send's place; typed words bring Send back.
-    if (await page2.locator('.composer .talk-start').isVisible()) await check('Talk with Oracle', '.composer .talk-start');
+    if (await page2.locator('.composer .talk-start').isVisible()) await check('Talk with Architect', '.composer .talk-start');
     await composer(page2).fill('x');
     await check('Send', SEND);
     await composer(page2).fill('');
@@ -2881,8 +2881,8 @@ const LLAMA = 'llama-3.3-8b-instruct-Q8_0';
 /** The screen sizes of the tools part: CI's, or others for a screenshot review. */
 function toolsSizes() {
   const parse = (v) => (/^(\d+)x(\d+)$/.exec(v || '') || []).slice(1).map(Number);
-  const [dw, dh] = parse(process.env.ORACLE_TOOLS_DESKTOP);
-  const [pw, ph] = parse(process.env.ORACLE_TOOLS_PHONE);
+  const [dw, dh] = parse(process.env.ARCHITECT_TOOLS_DESKTOP);
+  const [pw, ph] = parse(process.env.ARCHITECT_TOOLS_PHONE);
   return {
     desktop: { viewport: { width: dw || 1440, height: dh || 900 }, deviceScaleFactor: 1 },
     phone: pw ? { ...devices['iPhone 15 Pro'], viewport: { width: pw, height: ph }, deviceScaleFactor: 1 } : { ...devices['iPhone 15 Pro'] },
@@ -3069,7 +3069,7 @@ async function tools(browser, base, P) {
         });
         assert(r.pill && r.effort, `at ${width} px the pill or the Thinking button is missing`);
         if (r.send > r.box - 4 || r.chev > r.sendLeft || !r.cut) out.push(`${width} px: Send ends at ${Math.round(r.send)}, the box at ${Math.round(r.box)}, the chevron at ${Math.round(r.chev)}${r.cut ? '' : ', the name is not shortened'}`);
-        // (Send, or the sound-wave button in its place while the box is empty: Oracle 2.2)
+        // (Send, or the sound-wave button in its place while the box is empty: Architect 2.2)
         const sendOrTalk = '.composer .send-btn[type="submit"]:not([hidden]), .composer .talk-start:not([hidden])';
         for (const [name, sel] of [['"+"', '.composer .attach-btn'], ['the pill', '.tool-pill.is-icon'], ['Thinking', '.composer .effort-btn'], ['the microphone', '.composer .mic-btn'], ['Send', sendOrTalk]]) {
           if (name === 'the microphone' && !(await page.locator(sel).isVisible())) continue; // (voice typing off)
@@ -3296,7 +3296,7 @@ async function tools(browser, base, P) {
       const switches = await page.locator('.settings-page [role="switch"]').evaluateAll((all) => all.map((s) => s.getAttribute('aria-label')));
       assert(switches.join() === 'Artifacts', `a PC-only switch on another device: ${switches.join(', ')}`);
       assert(await page.getByRole('button', { name: 'Test search' }).count() === 0, '"Test search" on another device');
-      await page.locator('.settings-page .pc-only-note', { hasText: 'You can change these on the PC running Oracle.' }).waitFor();
+      await page.locator('.settings-page .pc-only-note', { hasText: 'You can change these on the PC running Architect.' }).waitFor();
       await shot(page, P, 'tools-settings-paired');
     } else {
       assert(text.includes('Your own SearXNG address (optional)') && text.includes('Example: http://127.0.0.1:8888'), 'no SearXNG field');
@@ -3318,30 +3318,30 @@ async function tools(browser, base, P) {
 
 // ---------------------------------------------------------------------------------------------
 // Screen control (design 1.4, 1.5; scenarios 9 and 10): the PC's own page (the app window) and a
-// paired device, at 1440x900 and as an iPhone 15 Pro (ORACLE_SCREEN_DESKTOP / ORACLE_SCREEN_PHONE)
+// paired device, at 1440x900 and as an iPhone 15 Pro (ARCHITECT_SCREEN_DESKTOP / ARCHITECT_SCREEN_PHONE)
 // ---------------------------------------------------------------------------------------------
 
 const SCREEN = Object.freeze({
   task: 'Shopping list: milk, eggs, bread',
   off: 'Off. Turn it on in Settings → Tools.',
   unchecked: 'Check this PC first: Settings → Tools.',
-  notApp: 'Screen control works from the Oracle app window. Open it from the tray icon.',
+  notApp: 'Screen control works from the Architect app window. Open it from the tray icon.',
   see: 'Screen control needs a model that can see pictures.',
   untested: 'Test this model first: Settings → Tools.',
   failed: 'This model points too poorly for screen control.',
   webRow: 'Off while screen control is on',
-  controlling: 'Oracle is controlling the PC.',
-  sendLocked: 'Oracle is controlling the PC. You can send again when it has finished.',
+  controlling: 'Architect is controlling the PC.',
+  sendLocked: 'Architect is controlling the PC. You can send again when it has finished.',
   waiting: 'Waiting for your answer on the bar at the bottom of the screen.',
-  pcOnly: 'You can change this on the PC running Oracle.',
+  pcOnly: 'You can change this on the PC running Architect.',
   stopped: 'Screen control stopped: you pressed Stop.',
   skipped: 'Screen control was skipped: it only works for messages sent from the PC itself.',
 });
 
 function screenSizes() {
   const parse = (v) => (/^(\d+)x(\d+)$/.exec(v || '') || []).slice(1).map(Number);
-  const [dw, dh] = parse(process.env.ORACLE_SCREEN_DESKTOP);
-  const [pw, ph] = parse(process.env.ORACLE_SCREEN_PHONE);
+  const [dw, dh] = parse(process.env.ARCHITECT_SCREEN_DESKTOP);
+  const [pw, ph] = parse(process.env.ARCHITECT_SCREEN_PHONE);
   return {
     desktop: { viewport: { width: dw || 1440, height: dh || 900 }, deviceScaleFactor: 1 },
     phone: pw ? { ...devices['iPhone 15 Pro'], viewport: { width: pw, height: ph }, deviceScaleFactor: 1 } : { ...devices['iPhone 15 Pro'] },
@@ -3449,7 +3449,7 @@ async function screenPC(browser, base, P) {
     assert(await sw.getAttribute('aria-disabled') === 'true', 'the switch can be used before "Check this PC"');
     let text = await pageText(page);
     for (const want of ['Screen control (experimental)', 'Check this PC', 'Check this PC first.', 'Test this model', 'Stop after',
-      'Keep screenshots', 'Delete screenshots now', 'Oracle asks you before every action.', 'it stops after 15 actions']) {
+      'Keep screenshots', 'Delete screenshots now', 'Architect asks you before every action.', 'it stops after 15 actions']) {
       assert(text.includes(want), `the section has no "${want}"`);
     }
     await showScreenSection(page);
@@ -3503,7 +3503,7 @@ async function screenPC(browser, base, P) {
       await closeToolsMenu(page);
     }
     await setScreenPreview(base, { available: '' });
-    // The same PC in an ordinary browser tab (not the app window Oracle opens).
+    // The same PC in an ordinary browser tab (not the app window Architect opens).
     const tab = await ctx.newPage();
     await tab.goto(`${base}/?as=pc`);
     await composer(tab).waitFor();
@@ -3535,7 +3535,7 @@ async function screenPC(browser, base, P) {
     await sendMessage(page, 'Open Notepad and write my shopping list');
     await screenCover(page).waitFor({ state: 'visible' });
     assert((await screenCover(page).innerText()).includes(SCREEN.controlling), 'the cover does not say what is going on');
-    assert(await page.title() === 'Oracle', `the window is called "${await page.title()}" during a run`);
+    assert(await page.title() === 'Architect', `the window is called "${await page.title()}" during a run`);
     assert(await page.evaluate(() => document.getElementById('app').hasAttribute('inert')), 'the page behind the cover can be used');
     await until(async () => (await screenNow(base)).state === 'waiting', 'the first question on the bar');
     // Every change waits during a run (423); the ways out answer.
@@ -3662,8 +3662,8 @@ async function screenPaired(browser, base, P) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Screen control against the real gateway (scenario 12): oracle.app.App with tools/mockllama.py and
-// ORACLE_TEST_SCREEN=fake (a drawn desktop that answers every question on the bar with Allow). A
+// Screen control against the real gateway (scenario 12): architect.app.App with tools/mockllama.py and
+// ARCHITECT_TEST_SCREEN=fake (a drawn desktop that answers every question on the bar with Allow). A
 // model folder holds a model that can see (its projector beside it); the page checks the PC, switches
 // screen control on, tests the model, switches a chat on and runs five scripted clicks.
 // ---------------------------------------------------------------------------------------------
@@ -3677,7 +3677,7 @@ folder = Path(sys.argv[1]) / "my-models" / "screen-helper"
 template = "{% for t in tools %}{{ t | tojson }}{% endfor %}{{ messages }}"
 write_gguf(folder / "screen-helper-7b-Q4_K_M.gguf", model_kvs(name="Screen Helper 7B", context=32768, chat_template=template))
 write_gguf(folder / "mmproj-F16.gguf", projector_kvs())
-import oracle.app as _oa
+import architect.app as _oa
 _start = _oa.App.start
 async def _start_with_folder(self):
     await _start(self)
@@ -3695,7 +3695,7 @@ async function realScreen(browser, python) {
   const clicks = 'mock:toolloop computer {"action":"left_click","x":4{n}0,"y":500}';
 
   await step(page, P, 'screen: the real app checks the PC, asks, tests the model and switches on', async () => {
-    const base = await startRealOracle(python, { launcher: SCREEN_LAUNCHER, env: { ORACLE_TEST_SCREEN: 'fake' }, extraArgs: [ROOT] });
+    const base = await startRealArchitect(python, { launcher: SCREEN_LAUNCHER, env: { ARCHITECT_TEST_SCREEN: 'fake' }, extraArgs: [ROOT] });
     await page.goto(`${base}/?w=app`);
     await composer(page).waitFor();
     const st = await page.evaluate(() => fetch('/api/status').then((r) => r.json()));
@@ -3729,7 +3729,7 @@ async function realScreen(browser, python) {
     await closeToolsMenu(page);
     await sendMessage(page, clicks);
     await screenCover(page).waitFor({ state: 'visible' });
-    assert(await page.title() === 'Oracle', `the window is called "${await page.title()}" during a run`);
+    assert(await page.title() === 'Architect', `the window is called "${await page.title()}" during a run`);
     await shot(page, P, 'cover');
     await screenCover(page).waitFor({ state: 'hidden', timeout: 60000 });
     await waitReplyDone(page, 30000);
@@ -3764,8 +3764,8 @@ const TAX = '4b1d0c9e7a2f3e55';
 
 function projectSizes() {
   const parse = (v) => (/^(\d+)x(\d+)$/.exec(v || '') || []).slice(1).map(Number);
-  const [dw, dh] = parse(process.env.ORACLE_PROJECTS_DESKTOP);
-  const [pw, ph] = parse(process.env.ORACLE_PROJECTS_PHONE);
+  const [dw, dh] = parse(process.env.ARCHITECT_PROJECTS_DESKTOP);
+  const [pw, ph] = parse(process.env.ARCHITECT_PROJECTS_PHONE);
   return {
     desktop: { viewport: { width: dw || 1440, height: dh || 900 }, deviceScaleFactor: 1 },
     phone: pw ? { ...devices['iPhone 15 Pro'], viewport: { width: pw, height: ph }, deviceScaleFactor: 1 } : { ...devices['iPhone 15 Pro'] },
@@ -3860,7 +3860,7 @@ async function projectsPart(browser, base, P) {
     await tap(page.locator('.projects-nav'));
     await page.waitForURL(/#\/projects$/);
     await page.locator('.proj-grid .proj-card:not(.is-skeleton)').first().waitFor();
-    assert(await page.title() === 'Projects – Oracle', `title ${await page.title()}`);
+    assert(await page.title() === 'Projects – Architect', `title ${await page.title()}`);
     const names = await page.locator('.proj-card-name').allInnerTexts();
     assert(names.join('|') === 'House renovation|Book club|Tax return 2026|Garden plans', `cards: ${names.join('|')}`);
     const meta = await page.locator('.proj-card', { hasText: 'House renovation' }).locator('.proj-card-meta').innerText();
@@ -3891,7 +3891,7 @@ async function projectsPart(browser, base, P) {
     await tap(page.locator('.proj-card', { hasText: 'House renovation' }));
     await page.waitForURL(new RegExp(`#/project/${HOUSE}$`));
     await page.locator('.proj-chats .proj-chat:not(.is-skeleton)').first().waitFor();
-    assert(await page.title() === 'House renovation – Oracle', `title ${await page.title()}`);
+    assert(await page.title() === 'House renovation – Architect', `title ${await page.title()}`);
     // (Since 2.1 a message typed here goes to the project chat; "New chat" is one click away.)
     const input = page.locator('.proj-composer .composer-input');
     assert(await input.getAttribute('placeholder') === 'What should this project work on?', 'placeholder (project chat)');
@@ -3909,7 +3909,7 @@ async function projectsPart(browser, base, P) {
     const cap = await page.locator('.files-box .capacity p').innerText();
     assert(/^Read in full with every message · \d+ % of Gemma 4 12B's context size$/.test(cap), `capacity: ${cap}`);
     const subs = await page.locator('.files-box .file-row .file-sub').allInnerTexts();
-    assert(subs[0] === 'PDF · 471 KB' && subs[2] === "No text found. This PDF is probably a scan, which Oracle can't read yet.", `file lines: ${subs.join(' | ')}`);
+    assert(subs[0] === 'PDF · 471 KB' && subs[2] === "No text found. This PDF is probably a scan, which Architect can't read yet.", `file lines: ${subs.join(' | ')}`);
     if (phone) {
       assert((await hitSize(page, '.files-box .file-more')).w >= 40, 'the file menu button is too small to tap');
       const add = await hitSize(page, '.full-sheet .files-add');
@@ -3940,7 +3940,7 @@ async function projectsPart(browser, base, P) {
       return page.locator('.files-box .capacity p').innerText();
     };
     await openProject(page, TAX);
-    await until(async () => (await capText()).startsWith('Too much to read at once. Oracle picks the best passages for each message, and the model can search the files.'), 'the "search" line');
+    await until(async () => (await capText()).startsWith('Too much to read at once. Architect picks the best passages for each message, and the model can search the files.'), 'the "search" line');
     if (!phone) assert(await page.locator('.files-box .capacity.is-warn').count() === 1, 'the bar is not in the warning colour');
     await shot(page, S, 'too-much');
     if (!phone) {
@@ -4297,7 +4297,7 @@ const QWEN36 = 'qwen3.6-35b-a3b-UD-Q4_K_XL';
 
 /** The screen sizes of the thinking part: CI's, or others for a screenshot review. */
 // ---------------------------------------------------------------------------------------------
-// Oracle 2.1: artifacts, the project chat and its threads, the library, memory
+// Architect 2.1: artifacts, the project chat and its threads, the library, memory
 // ---------------------------------------------------------------------------------------------
 
 async function v21Part(browser, base, P) {
@@ -4420,7 +4420,7 @@ async function v21Part(browser, base, P) {
     const p = await api(base, 'GET', `/api/projects/${HOUSE}`);
     await until(async () => {
       const chat = await api(base, 'GET', `/api/chats/${p.chatId}`);
-      return chat.messages.filter((m) => m.via === 'oracle:report').length >= 2 && !chat.generating;
+      return chat.messages.filter((m) => m.via === 'architect:report').length >= 2 && !chat.generating;
     }, 'both reports in the project chat', 30000);
     assert(await page.locator('.thread-bar .th-pill').getAttribute('data-state') === 'review', 'the open thread still shows as working');
     await tap(page.locator('.thread-bar .th-action[data-action="done"]'));
@@ -4484,7 +4484,7 @@ async function v21Part(browser, base, P) {
     await page.locator('.memory-dialog .mem-text').fill('The Smiths next door are away in July.');
     await tap(page.getByRole('button', { name: 'Add note' }));
     await until(async () => (await api(base, 'GET', `/api/projects/${HOUSE}/memory`)).notes.some((n) => n.name === 'Neighbours'), 'the note to be saved');
-    assert(!(await api(base, 'GET', '/api/memory')).notes.some((n) => n.name === 'Neighbours'), "a project's note went into Oracle's own memory");
+    assert(!(await api(base, 'GET', '/api/memory')).notes.some((n) => n.name === 'Neighbours'), "a project's note went into Architect's own memory");
     // (On a phone the window shows one pane at a time: the list is behind the open note.)
     await page.locator('.memory-dialog .mem-row', { hasText: 'Neighbours' }).waitFor({ state: 'attached' });
     await page.getByRole('button', { name: 'Save', exact: true }).waitFor();
@@ -4493,7 +4493,7 @@ async function v21Part(browser, base, P) {
     await page.locator('.memory-dialog').waitFor({ state: 'detached' });
   });
 
-  await step(page, P, 'memory: Settings → Memory shows what Oracle knows, with its switches', async () => {
+  await step(page, P, 'memory: Settings → Memory shows what Architect knows, with its switches', async () => {
     await page.evaluate(() => { location.hash = '#/settings/memory'; });
     await page.locator('.settings-page h1', { hasText: 'Memory' }).waitFor();
     await page.getByRole('button', { name: 'View and edit' }).waitFor();
@@ -4527,8 +4527,8 @@ async function v21Part(browser, base, P) {
 
 function effortSizes() {
   const parse = (v) => (/^(\d+)x(\d+)$/.exec(v || '') || []).slice(1).map(Number);
-  const [dw, dh] = parse(process.env.ORACLE_EFFORT_DESKTOP);
-  const [pw, ph] = parse(process.env.ORACLE_EFFORT_PHONE);
+  const [dw, dh] = parse(process.env.ARCHITECT_EFFORT_DESKTOP);
+  const [pw, ph] = parse(process.env.ARCHITECT_EFFORT_PHONE);
   return {
     desktop: { viewport: { width: dw || 1440, height: dh || 900 }, deviceScaleFactor: 1 },
     phone: pw ? { ...devices['iPhone 15 Pro'], viewport: { width: pw, height: ph }, deviceScaleFactor: 1 } : { ...devices['iPhone 15 Pro'] },
@@ -5036,7 +5036,7 @@ async function voicePart(base, P) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Oracle 2.2: message actions (Copy, Edit with versions, Retry, thumbs up and down, Delete, Read aloud)
+// Architect 2.2: message actions (Copy, Edit with versions, Retry, thumbs up and down, Delete, Read aloud)
 // ---------------------------------------------------------------------------------------------
 
 async function actionsPart(browser, base, P) {
@@ -5101,13 +5101,13 @@ async function actionsPart(browser, base, P) {
     }
   });
 
-  await step(page, P, 'actions: 👎 asks what went wrong, and Oracle keeps the answer', async () => {
+  await step(page, P, 'actions: 👎 asks what went wrong, and Architect keeps the answer', async () => {
     const before = (await reactions()).length;
     await tap(reply().locator('.react-down'));
     const panel = page.locator('.feedback');
     await panel.waitFor();
     const text = await page.locator(phone ? '.sheet' : '.popover.feedback-pop').innerText();
-    assert(/What went wrong\?/.test(text) && /Oracle learns from this/.test(text), `the panel says: ${text}`);
+    assert(/What went wrong\?/.test(text) && /Architect learns from this/.test(text), `the panel says: ${text}`);
     await shot(page, S, 'thumbs-down');
     const chip = panel.getByRole('button', { name: 'Too long' });
     await tap(chip);
@@ -5115,7 +5115,7 @@ async function actionsPart(browser, base, P) {
     await panel.locator('.fb-note').fill('Two sentences at most, please.');
     await tap(panel.locator('.btn-primary'));
     await panel.waitFor({ state: 'hidden' });
-    await page.locator('.toast', { hasText: 'Oracle will keep that in mind' }).first().waitFor();
+    await page.locator('.toast', { hasText: 'Architect will keep that in mind' }).first().waitFor();
     await until(async () => (await reactions()).length === before + 1, 'the 👎 to reach the PC');
     const all = await reactions();
     const r = all.at(-1);
@@ -5190,7 +5190,7 @@ async function actionsPart(browser, base, P) {
     await tap(last.getByRole('button', { name: 'Delete message' }));
     await alert.waitFor();
     const text = await alert.innerText();
-    assert(text.includes('Delete this message?') && text.includes('Your message and Oracle’s reply to it are deleted'), `the question: ${text}`);
+    assert(text.includes('Delete this message?') && text.includes('Your message and Architect’s reply to it are deleted'), `the question: ${text}`);
     await shot(page, S, 'delete-question');
     await alert.getByRole('button', { name: 'Delete' }).click();
     await until(async () => (await page.locator('.msg-user').count()) === count - 1, 'the message to go');
@@ -5199,24 +5199,24 @@ async function actionsPart(browser, base, P) {
     assert(pc.messages.length === 2, `the PC has ${pc.messages.length} messages left`);
   });
 
-  await step(page, P, 'actions: Read aloud asks once to download Oracle’s voice, then reads the reply', async () => {
+  await step(page, P, 'actions: Read aloud asks once to download Architect’s voice, then reads the reply', async () => {
     await tap(reply().getByRole('button', { name: 'Read aloud' }));
     await alert.waitFor();
     const text = await alert.innerText();
     assert(/Hear replies read aloud\?/.test(text) && /334 MB/.test(text), `the question: ${text}`);
     await alert.getByRole('button', { name: 'Download' }).click();
-    await until(async () => (await (await fetch(`${base}/api/status`)).json()).speech.state === 'ready', 'Oracle’s voice to download', 8000);
+    await until(async () => (await (await fetch(`${base}/api/status`)).json()).speech.state === 'ready', 'Architect’s voice to download', 8000);
     const before = (await spoken()).length;
     await tap(reply().getByRole('button', { name: 'Read aloud' }));
     await until(async () => (await spoken()).length > before, 'the reply to be said');
     const said = (await spoken()).slice(before);
     const content = (await pcChat()).messages.at(-1).content;
-    assert(said.every((s) => content.includes(s.text)), `Oracle said: ${JSON.stringify(said)}`);
+    assert(said.every((s) => content.includes(s.text)), `Architect said: ${JSON.stringify(said)}`);
     // While it reads, the button stops it.
     await until(async () => (await reply().locator('.read-btn').getAttribute('aria-pressed')) === 'false', 'the reading to end', 8000);
   });
 
-  await step(page, P, 'actions: in a thread Oracle works in by itself, replies can be copied and rated but not changed', async () => {
+  await step(page, P, 'actions: in a thread Architect works in by itself, replies can be copied and rated but not changed', async () => {
     const list = await (await fetch(`${base}/api/chats`)).json();
     const thread = list.find((c) => c.kind === 'thread' && c.title === 'Plan the attic insulation');
     assert(thread, 'the preview has no thread');
@@ -5225,7 +5225,7 @@ async function actionsPart(browser, base, P) {
     await page.waitForTimeout(400);
     const theirs = await labels(lastAssistant(page).locator('.msg-actions button'));
     assert(theirs.includes('Good reply') && theirs.includes('Copy reply') && !theirs.includes('Delete reply'), `a thread's reply: ${theirs.join(', ')}`);
-    assert(await page.locator('.msg-user .msg-actions').count() === 0, 'the task Oracle was given has actions');
+    assert(await page.locator('.msg-user .msg-actions').count() === 0, 'the task Architect was given has actions');
   });
 
   assert(!con.errors.length, `console errors: ${con.errors.join(' | ')}`);
@@ -5233,7 +5233,7 @@ async function actionsPart(browser, base, P) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Oracle 2.2: voice conversations, with a microphone the test makes talk
+// Architect 2.2: voice conversations, with a microphone the test makes talk
 // ---------------------------------------------------------------------------------------------
 
 /** (Page script.) getUserMedia gives a 220 Hz tone that window.__voice(true|false) turns on and off. */
@@ -5276,7 +5276,7 @@ function wentThrough(states, order) {
 async function talkPart(base, P) {
   const phone = P.startsWith('phone');
   const sizes = effortSizes();
-  // A browser of its own: the test talks to Oracle, it doesn't press anything first for sound.
+  // A browser of its own: the test talks to Architect, it doesn't press anything first for sound.
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const ctx = await browser.newContext({ ...(phone ? sizes.phone : sizes.desktop), permissions: ['microphone'] });
@@ -5324,7 +5324,7 @@ async function talkPart(base, P) {
       const dlg = page.locator('.dialog[role="alertdialog"]');
       await dlg.waitFor();
       const text = await dlg.innerText();
-      assert(/Set up voice conversations\?/.test(text) && /voice typing \(about 1\.2 GB\) and Oracle’s voice \(about 334 MB\)/.test(text), `setup question: ${text}`);
+      assert(/Set up voice conversations\?/.test(text) && /voice typing \(about 1\.2 GB\) and Architect’s voice \(about 334 MB\)/.test(text), `setup question: ${text}`);
       await shot(page, S, 'setup-question');
       await dlg.getByRole('button', { name: 'Download' }).click();
       await page.locator('.composer .talk-start.is-installing .mic-ring:not([hidden])').waitFor();
@@ -5336,7 +5336,7 @@ async function talkPart(base, P) {
       await page.locator('.toast', { hasText: 'Voice conversations are ready' }).first().waitFor();
     });
 
-    await step(page, P, 'talk: hands-free: talk, pause, and Oracle answers aloud, then listens again', async () => {
+    await step(page, P, 'talk: hands-free: talk, pause, and Architect answers aloud, then listens again', async () => {
       await resetStates();
       const before = (await spoken()).length;
       await tap(talkBtn);
@@ -5351,7 +5351,7 @@ async function talkPart(base, P) {
       }
       await shot(page, S, 'listening');
       await say(1600);
-      await until(async () => (await states()).includes('speaking'), 'Oracle to start speaking', 15000);
+      await until(async () => (await states()).includes('speaking'), 'Architect to start speaking', 15000);
       await shot(page, S, 'speaking');
       await waitPhase('listening', 40000);
       const seen = await states();
@@ -5360,11 +5360,11 @@ async function talkPart(base, P) {
       assert(mine.length === 1 && /^Remind me to water/.test(mine[0].content), `the spoken message: ${JSON.stringify(mine)}`);
       const said = (await spoken()).slice(before);
       const answer = (await pcChat()).messages.at(-1).content;
-      assert(said.length >= 3 && said.every((s) => answer.includes(s.text) && s.language === 'en'), `Oracle said: ${JSON.stringify(said.slice(0, 3))}`);
+      assert(said.length >= 3 && said.every((s) => answer.includes(s.text) && s.language === 'en'), `Architect said: ${JSON.stringify(said.slice(0, 3))}`);
       assert(!said.some((s) => /def greet|```/.test(s.text)), 'code was read aloud');
     });
 
-    await step(page, P, 'talk: talking while Oracle speaks stops it and starts your turn', async () => {
+    await step(page, P, 'talk: talking while Architect speaks stops it and starts your turn', async () => {
       await resetStates();
       // Each sentence takes a while to say, so there is time to talk over the reply.
       await postJSON(base, '/__preview/delay?what=speech&seconds=0.6');
@@ -5373,13 +5373,13 @@ async function talkPart(base, P) {
       await waitPhase('speaking', 20000);
       const before = (await spoken()).length;
       await page.waitForTimeout(400);
-      await say(1200); // over Oracle's voice
+      await say(1200); // over Architect's voice
       const seen = await states();
-      assert(wentThrough(seen, ['speaking', 'hearing']), `Oracle was not interrupted: ${seen.join(' → ')}`);
+      assert(wentThrough(seen, ['speaking', 'hearing']), `Architect was not interrupted: ${seen.join(' → ')}`);
       const cut = (await spoken()).length - before;
-      assert(cut <= 5, `Oracle went on asking for sentences (${cut}) after it was interrupted`);
+      assert(cut <= 5, `Architect went on asking for sentences (${cut}) after it was interrupted`);
       await postJSON(base, '/__preview/delay?what=speech&seconds=0');
-      await until(async () => (await spokenMessages()).length === asked + 2, 'the words said over Oracle to be sent', 10000);
+      await until(async () => (await spokenMessages()).length === asked + 2, 'the words said over Architect to be sent', 10000);
       await waitPhase('listening', 40000);
     });
 
@@ -5451,11 +5451,11 @@ async function talkPart(base, P) {
       await panel.waitFor({ state: 'hidden' });
     });
 
-    await step(page, P, 'talk: Settings → Voice: Oracle’s voices, a sample of each, speed and turns', async () => {
+    await step(page, P, 'talk: Settings → Voice: Architect’s voices, a sample of each, speed and turns', async () => {
       await page.goto(`${base}/${phone ? '' : '?as=pc'}#/settings/voice`);
       await page.locator('.settings-page h1', { hasText: 'Voice' }).waitFor();
       const text = await pageText(page);
-      for (const want of ['Voice conversations', 'Taking turns', 'Interrupt by talking', 'Oracle’s voice', 'Speed', 'Voice typing']) assert(text.includes(want), `"${want}" is missing`);
+      for (const want of ['Voice conversations', 'Taking turns', 'Interrupt by talking', 'Architect’s voice', 'Speed', 'Voice typing']) assert(text.includes(want), `"${want}" is missing`);
       assert((await page.locator('.settings-page .btn-danger', { hasText: 'Remove' }).count() === 2) === !phone, 'Remove shows on the wrong device');
       const before = (await spoken()).length;
       const emma = page.getByRole('radio', { name: /Emma/ });
@@ -5481,7 +5481,7 @@ async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const f of fs.readdirSync(SHOTS)) if (/^(desktop|phone|phone-webkit|paired|real|screen)-.*\.png$/.test(f)) fs.unlinkSync(path.join(SHOTS, f));
   const python = findPython();
-  const only = (process.env.ORACLE_SMOKE_ONLY || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const only = (process.env.ARCHITECT_SMOKE_ONLY || '').split(',').map((x) => x.trim()).filter(Boolean);
   const wanted = (name) => !only.length || only.includes(name);
   const preview = (flags) => startPreview(python, flags);
   const browser = await chromium.launch();
@@ -5517,7 +5517,7 @@ async function main() {
       await remoteConflict(browser, await preview([]));
     }
     if (wanted('updates')) {
-      log('Desktop (1440x900): Oracle updates itself');
+      log('Desktop (1440x900): Architect updates itself');
       await appUpdates(browser, await preview([]));
     }
     if (wanted('problems')) {
@@ -5558,7 +5558,7 @@ async function main() {
       await projectsPart(browser, await preview([]), 'phone');
     }
     if (wanted('v21')) {
-      log('Oracle 2.1 (desktop and paired phone): artifacts, the project chat and threads, the library, memory');
+      log('Architect 2.1 (desktop and paired phone): artifacts, the project chat and threads, the library, memory');
       await v21Part(browser, await preview([]), 'desktop');
       await v21Part(browser, await preview([]), 'phone');
     }

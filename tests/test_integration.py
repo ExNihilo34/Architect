@@ -1,5 +1,5 @@
 """Whole-app integration test: the real App, gateway, supervisor and chat engine,
-with tools/mockllama.py standing in for llama-server. Talks to Oracle over HTTP
+with tools/mockllama.py standing in for llama-server. Talks to Architect over HTTP
 exactly like the web app does."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from oracle.config import Paths
+from architect.config import Paths
 
 ROOT = Path(__file__).resolve().parent.parent
 MOCK = ROOT / "tools" / "mockllama.py"
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.skipif(not MOCK.exists(), reason="tools/mockllama.py no
 @pytest.fixture(autouse=True)
 def _strict_mock(monkeypatch):
     """The mock refuses command-line flags and preset keys llama.cpp b12939 wouldn't take, so these
-    tests also check what Oracle passes to llama-server."""
+    tests also check what Architect passes to llama-server."""
     monkeypatch.setenv("MOCKLLAMA_STRICT", "1")
 
 
@@ -58,7 +58,7 @@ class Http:
         h = {"Origin": self.base}
         h.update(headers or {})
         if body is None and method != "GET":
-            body = {}  # Oracle requires a JSON content type on every change, even without data
+            body = {}  # Architect requires a JSON content type on every change, even without data
         async with self.s.request(method, self.base + path, json=body, headers=h) as r:
             data = await r.json(content_type=None)
             if expect is not None:
@@ -72,8 +72,8 @@ class Http:
 
 
 @pytest.fixture
-async def oracle_app(tmp_path):
-    from oracle.app import App
+async def architect_app(tmp_path):
+    from architect.app import App
 
     port = _free_port()
     app = App(Paths.at(tmp_path / "home"), headless=True, port=port, server_path_override=str(MOCK))
@@ -84,11 +84,11 @@ async def oracle_app(tmp_path):
         await asyncio.wait_for(app.stop(), 30)
 
 
-async def test_full_flow_select_chat_stream_and_passthrough(oracle_app):
-    app, port = oracle_app
+async def test_full_flow_select_chat_stream_and_passthrough(architect_app):
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
-        assert (await c.json("GET", "/api/ping"))["app"] == "oracle"
+        assert (await c.json("GET", "/api/ping"))["app"] == "architect"
         auth = await c.json("GET", "/api/auth")
         assert auth["authenticated"] and auth["local"]
 
@@ -147,9 +147,9 @@ async def test_full_flow_select_chat_stream_and_passthrough(oracle_app):
         await _wait(lambda: _model_state(c, "unloaded"), 15, "the model to unload")
 
 
-async def test_message_sent_while_model_loads_is_answered(oracle_app):
+async def test_message_sent_while_model_loads_is_answered(architect_app):
     """The 60-second promise: you can type before the model is ready."""
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _wait(lambda: _server_running(c), 30, "the mock llama-server to run")
@@ -168,7 +168,7 @@ async def test_message_sent_while_model_loads_is_answered(oracle_app):
 
 
 async def test_restart_reloads_last_model(tmp_path):
-    from oracle.app import App
+    from architect.app import App
 
     home = Paths.at(tmp_path / "home")
     port = _free_port()
@@ -198,10 +198,10 @@ async def test_restart_reloads_last_model(tmp_path):
         await asyncio.wait_for(app2.stop(), 30)
 
 
-async def test_load_settings_on_a_download_survive_a_restart_and_delete(oracle_app):
+async def test_load_settings_on_a_download_survive_a_restart_and_delete(architect_app):
     """A load-time setting on a downloaded model makes llama.cpp list it as a "preset" model from
-    its next start on; Oracle must still show it as a download and be able to delete it."""
-    app, port = oracle_app
+    its next start on; Architect must still show it as a download and be able to delete it."""
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _wait(lambda: _server_running(c), 30, "the mock llama-server to run")
@@ -248,10 +248,10 @@ async def _first_loaded_second_downloaded(c: Http) -> None:
     await _wait(downloaded, 30, "the second model to download")
 
 
-async def test_switching_to_another_model_loads_it(slow_unload, oracle_app):
+async def test_switching_to_another_model_loads_it(slow_unload, architect_app):
     """Pick another model while one is loaded: the old one goes, the new one loads, and nothing
     is ever shown as failed (llama.cpp refuses a load that comes before the old model is gone)."""
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _first_loaded_second_downloaded(c)
@@ -269,7 +269,7 @@ async def test_switching_to_another_model_loads_it(slow_unload, oracle_app):
         listed = {m["id"]: m["state"] for m in (await c.json("GET", "/api/models"))["models"]}
         assert listed[MOCK_CACHE_MODEL] == "unloaded" and listed[SECOND_MODEL] == "loaded"
         assert "model limit reached" not in app.supervisor.log.tail(400), \
-            "Oracle asked for the load before the old model was gone"
+            "Architect asked for the load before the old model was gone"
 
         # And back again, with the same result.
         await c.json("POST", "/api/models/select", {"id": MOCK_CACHE_MODEL}, expect=202)
@@ -277,8 +277,8 @@ async def test_switching_to_another_model_loads_it(slow_unload, oracle_app):
         assert st["model"]["id"] == MOCK_CACHE_MODEL
 
 
-async def test_message_sent_right_after_a_switch_is_answered_by_the_new_model(slow_unload, oracle_app):
-    app, port = oracle_app
+async def test_message_sent_right_after_a_switch_is_answered_by_the_new_model(slow_unload, architect_app):
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _first_loaded_second_downloaded(c)
@@ -299,7 +299,7 @@ async def test_message_sent_right_after_a_switch_is_answered_by_the_new_model(sl
 
 
 async def test_nothing_is_loaded_at_startup_when_that_is_switched_off(tmp_path):
-    from oracle.app import App
+    from architect.app import App
 
     home = Paths.at(tmp_path / "home")
     port = _free_port()
@@ -358,8 +358,8 @@ async def _model_state(c: Http, state: str):
 
 async def test_engine_says_where_the_classic_page_is(tmp_path):
     """GET /api/engine names the address of llama.cpp's own chat page (Settings → llama.cpp links
-    to it), and says "" when Oracle couldn't serve it because another program has the port."""
-    from oracle.app import App
+    to it), and says "" when Architect couldn't serve it because another program has the port."""
+    from architect.app import App
 
     async def classic_url(home: Path, classic_port: int) -> tuple[str, int]:
         port = _free_port()
@@ -393,7 +393,7 @@ async def test_the_proxy_gets_no_key_from_the_moment_llama_cpp_is_gone(tmp_path)
     supervisor reads that output to the end (for up to 2 s) before it reports the crash. The port
     is free for any program all that time, so /v1 and the classic page must not be handed the
     key for it."""
-    from oracle.app import App
+    from architect.app import App
 
     wrapper = tmp_path / "llama-with-helper.py"
     wrapper.write_text(
@@ -485,11 +485,11 @@ async def _mock_stats(app) -> dict:
         return await r.json()
 
 
-async def test_a_chat_with_web_search_answers_with_a_search(oracle_app, monkeypatch):
+async def test_a_chat_with_web_search_answers_with_a_search(architect_app, monkeypatch):
     from tests.fakes_tools import FakeSearch, hits
 
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     search = FakeSearch([hits(3)])
     app.toolkit.search = search
     async with aiohttp.ClientSession() as s:
@@ -571,11 +571,11 @@ async def test_a_chat_with_web_search_answers_with_a_search(oracle_app, monkeypa
         assert "tools" not in (await _mock_stats(app))["last_request"] and len(search.calls) == 2
 
 
-async def test_a_model_that_cant_use_tools_answers_with_a_notice(oracle_app, monkeypatch):
+async def test_a_model_that_cant_use_tools_answers_with_a_notice(architect_app, monkeypatch):
     from tests.fakes_tools import FakeSearch
 
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     app.toolkit.search = search = FakeSearch()
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
@@ -624,9 +624,9 @@ def _user_turn(request: dict) -> str:
     return content if isinstance(content, str) else "\n".join(p.get("text", "") for p in content)
 
 
-async def test_a_project_in_each_mode(oracle_app, monkeypatch):
+async def test_a_project_in_each_mode(architect_app, monkeypatch):
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         st = await _download_and_load(c, TOOLS_MODEL)
@@ -705,7 +705,7 @@ async def test_a_project_in_each_mode(oracle_app, monkeypatch):
         assert "sources" not in final and all(m["role"] != "system" for m in last["messages"])
 
 
-# -- Oracle 2.1: artifacts, memory, the project chat and its threads --------------------------------
+# -- Architect 2.1: artifacts, memory, the project chat and its threads --------------------------------
 
 
 async def _thread_in(c: Http, project_id: str, title: str, states: tuple[str, ...]):
@@ -714,9 +714,9 @@ async def _thread_in(c: Http, project_id: str, title: str, states: tuple[str, ..
     return found if found and found["thread"]["state"] in states and not found.get("generating") else None
 
 
-async def test_a_project_chat_starts_a_thread_that_works_by_itself_and_reports_back(oracle_app, monkeypatch):
+async def test_a_project_chat_starts_a_thread_that_works_by_itself_and_reports_back(architect_app, monkeypatch):
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         st = await _download_and_load(c, TOOLS_MODEL)
@@ -741,7 +741,7 @@ async def test_a_project_chat_starts_a_thread_that_works_by_itself_and_reports_b
         assert thread["kind"] == "thread" and thread["thread"]["result"] == "Offer B is the cheapest by 400."
         assert thread["thread"]["parentId"] == pchat["id"]
         full = await c.json("GET", f"/api/chats/{thread['id']}")
-        assert full["messages"][0]["role"] == "user" and full["messages"][0]["via"] == "oracle:task"
+        assert full["messages"][0]["role"] == "user" and full["messages"][0]["via"] == "architect:task"
         assert task in full["messages"][0]["content"]
         steps = [x for m in full["messages"] for x in m.get("steps", [])]
         assert [(x["tool"], x["status"]) for x in steps] == [("finish", "done")]
@@ -750,11 +750,11 @@ async def test_a_project_chat_starts_a_thread_that_works_by_itself_and_reports_b
         async def reported():
             chat = await c.json("GET", f"/api/chats/{pchat['id']}")
             via = [m.get("via", "") for m in chat["messages"]]
-            return chat if "oracle:report" in via and chat["messages"][-1]["role"] == "assistant" \
+            return chat if "architect:report" in via and chat["messages"][-1]["role"] == "assistant" \
                 and not chat.get("generating") else None
 
         chat = await _wait(reported, 40, "the report and the project chat's answer to it")
-        report = next(m for m in chat["messages"] if m.get("via") == "oracle:report")
+        report = next(m for m in chat["messages"] if m.get("via") == "architect:report")
         assert "Compare the offers" in report["content"] and "Offer B is the cheapest by 400." in report["content"]
         st = await c.status()
         assert st["threads"]["review"] == 1 and st["threads"]["working"] == ""
@@ -790,9 +790,9 @@ async def test_a_project_chat_starts_a_thread_that_works_by_itself_and_reports_b
         assert (await c.status())["threads"]["queued"] == 0
 
 
-async def test_memory_reaches_the_model_and_a_thread_saves_to_its_project(oracle_app, monkeypatch):
+async def test_memory_reaches_the_model_and_a_thread_saves_to_its_project(architect_app, monkeypatch):
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _download_and_load(c, TOOLS_MODEL)
@@ -801,14 +801,14 @@ async def test_memory_reaches_the_model_and_a_thread_saves_to_its_project(oracle
         memory = await c.json("GET", "/api/memory")
         assert [n["id"] for n in memory["notes"]] == [note["id"]] and "memory" in memory["folder"]
 
-        # Oracle's own memory is part of what every chat is told.
+        # Architect's own memory is part of what every chat is told.
         chat = await c.json("POST", "/api/chats", {})
         await _ask(c, chat["id"], "hello")
         system = (await _mock_stats(app))["last_request"]["messages"][0]
         assert system["role"] == "system" and "Alex keeps bees." in system["content"]
 
         # A thread saves to its project's memory, and another chat of the project reads it:
-        # the memory is Oracle's, not the model's.
+        # the memory is Architect's, not the model's.
         project = await c.json("POST", "/api/projects", {"name": "Garden"}, expect=201)
         task = 'mock:tool remember {"subject": "Decisions", "note": "The hives go behind the shed."}'
         await c.json("POST", f"/api/projects/{project['id']}/threads", {"title": "Place the hives", "task": task}, expect=201)
@@ -851,9 +851,9 @@ async def test_memory_reaches_the_model_and_a_thread_saves_to_its_project(oracle
 
 
 @pytest.mark.artifact_guide
-async def test_an_artifact_in_a_reply_is_kept_with_its_versions(oracle_app, monkeypatch):
+async def test_an_artifact_in_a_reply_is_kept_with_its_versions(architect_app, monkeypatch):
     monkeypatch.setenv("MOCKLLAMA_SPEED", "10")
-    app, port = oracle_app
+    app, port = architect_app
     async with aiohttp.ClientSession() as s:
         c = Http(s, port)
         await _download_and_load(c, TOOLS_MODEL)
@@ -886,7 +886,7 @@ async def test_an_artifact_in_a_reply_is_kept_with_its_versions(oracle_app, monk
 
 
 async def test_voice_typing_through_the_whole_app(tmp_path, monkeypatch):
-    """Oracle 2.2: a dictation from the web app's point of view, with tools/mockwhisper.py in place
+    """Architect 2.2: a dictation from the web app's point of view, with tools/mockwhisper.py in place
     of whisper.cpp (it "hears" tone bursts as the words w0, w1, ...). The model file is put in
     place by hand: the download itself is tested in tests/test_voice.py."""
     import base64
@@ -894,10 +894,10 @@ async def test_voice_typing_through_the_whole_app(tmp_path, monkeypatch):
     sys.path.insert(0, str(ROOT / "tools"))
     import mockwhisper
 
-    from oracle import voice
-    from oracle.app import App
+    from architect import voice
+    from architect.app import App
 
-    monkeypatch.setenv("ORACLE_TEST_WHISPER", str(ROOT / "tools" / "mockwhisper.py"))
+    monkeypatch.setenv("ARCHITECT_TEST_WHISPER", str(ROOT / "tools" / "mockwhisper.py"))
     monkeypatch.delenv(voice.TEST_MODEL_ENV, raising=False)
     paths = Paths.at(tmp_path / "home")
     port = _free_port()

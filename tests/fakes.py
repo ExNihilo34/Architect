@@ -1,9 +1,9 @@
 """In-memory fakes shared by the test suite.
 
-* ``FakeBackend``: a complete ``oracle.schema.Backend`` with fake models (one
+* ``FakeBackend``: a complete ``architect.schema.Backend`` with fake models (one
   of them loading), chats with a streaming fake generation (asyncio), settings
-  (with revisions, as oracle.app keeps them), engine and remote state, and the
-  toolkit of Oracle 2.0: projects with files, web search status, and screen
+  (with revisions, as architect.app keeps them), engine and remote state, and the
+  toolkit of Architect 2.0: projects with files, web search status, and screen
   control as far as the gateway sees it. Devices are handled by the gateway
   itself.
 * ``create_echo_app()``: a tiny aiohttp app that stands in for llama-server.
@@ -40,9 +40,9 @@ from collections.abc import AsyncIterator
 
 from aiohttp import web
 
-from oracle import chats as chats_mod
-from oracle.config import default_settings, normalize
-from oracle.schema import (
+from architect import chats as chats_mod
+from architect.config import default_settings, normalize
+from architect.schema import (
     FEATURES, MAX_PROJECT_FILES, MAX_PROJECTS, MSG_FILE_GONE, MSG_LOCKED_DEVICE, MSG_LOCKED_PC, MSG_PROJECT_GONE,
     MSG_SCREEN_SETTING_OFF, MSG_SETTINGS_STALE, MSG_WEB_OFF_IN_CHAT, NotFound, UserError,
 )
@@ -146,15 +146,15 @@ def _set_effort(chat: dict[str, Any], effort: Optional[str]) -> None:
 
 
 class FakeBackend:
-    """A complete in-memory implementation of oracle.schema.Backend."""
+    """A complete in-memory implementation of architect.schema.Backend."""
 
     def __init__(self, *, upstream: Optional[tuple[str, str]] = None, remote_urls: Optional[list[str]] = None,
                  settings: Optional[dict[str, Any]] = None, word_delay: float = 0.005):
         self.upstream_value = upstream
-        self.remote_urls_value: list[str] = list(remote_urls or ["http://127.0.0.1:8484"])
+        self.remote_urls_value: list[str] = list(remote_urls or ["http://127.0.0.1:8686"])
         cfg = normalize({"settings": {**default_settings(), "modelFolders": ["/tmp/models"], **(settings or {})}})
         self._settings: dict[str, Any] = cfg["settings"]
-        # Settings revisions, as oracle.app keeps them (tests may change _settings directly).
+        # Settings revisions, as architect.app keeps them (tests may change _settings directly).
         self._settings_rev = 1000
         self._settings_snaps: dict[int, dict[str, Any]] = {1000: copy.deepcopy(self._settings)}
         self._models = _models()
@@ -171,7 +171,7 @@ class FakeBackend:
         self.reply = FAKE_REPLY
         self.word_delay = word_delay
         self.quit_called = False
-        self.logs_text = {"server": "llama-server started\nmodel loaded\n", "app": "Oracle started\n"}
+        self.logs_text = {"server": "llama-server started\nmodel loaded\n", "app": "Architect started\n"}
         self.call_kwargs: list[tuple[str, dict[str, Any]]] = []
         # The toolkit (see the module docstring for the hooks)
         self.features: list[str] = list(FEATURES)
@@ -192,13 +192,13 @@ class FakeBackend:
         self.memory_recent: dict[str, list[dict[str, Any]]] = {}  # scope -> Memory.recent
         self._temp_dir: Optional[str] = None
         self.upload_room = 2 * 1024**3
-        # Voice typing (Oracle 2.2): Status.voice, and the dictations (id -> {owner, seconds, seq}).
+        # Voice typing (Architect 2.2): Status.voice, and the dictations (id -> {owner, seconds, seq}).
         self.voice: dict[str, Any] = {"enabled": True, "state": "ready", "quality": "best", "model": "Best",
                                       "device": "gpu", "language": "auto", "running": False, "sessions": 0}
         self.dictations: dict[str, dict[str, Any]] = {}
         self.install_seconds = 0.6  # how long the fake download of voice typing takes
-        # Voice conversations (Oracle 2.2): Status.speech, and what Oracle was asked to say.
-        from oracle import speech as _speech
+        # Voice conversations (Architect 2.2): Status.speech, and what Architect was asked to say.
+        from architect import speech as _speech
 
         self.speech: dict[str, Any] = {
             "state": "ready", "running": False, "languages": ["en", "zh"],
@@ -254,7 +254,7 @@ class FakeBackend:
     def status_snapshot(self) -> dict[str, Any]:
         cur = self._current() or {}
         return {
-            "app": {"name": "Oracle", "version": "1.0.0", "os": sys.platform},
+            "app": {"name": "Architect", "version": "1.0.0", "os": sys.platform},
             "engine": {"state": self._engine_state, "version": "b12939", "backend": "cpu", "path": "/fake/llama-server"},
             "server": {"state": "running" if self.upstream_value else "stopped", "message": ""},
             "model": {"id": cur.get("id", ""), "name": cur.get("name", ""), "state": cur.get("state", "unloaded"),
@@ -364,7 +364,7 @@ class FakeBackend:
         self._call("delete_model", model_id)
         m = self._model(model_id)
         if m.get("source") != "cache":
-            raise UserError("Oracle only deletes models it downloaded. Your own files are never touched.", 400)
+            raise UserError("Architect only deletes models it downloaded. Your own files are never touched.", 400)
         self._models.remove(m)
 
     # -- chats -------------------------------------------------------------
@@ -467,7 +467,7 @@ class FakeBackend:
                    **_given(effort=effort), **({"spoken": True} if spoken else {}))
         chat = self._chat(chat_id)
         if chat_id in self._tasks:
-            raise UserError("Oracle is still writing a reply in this chat.", 409)
+            raise UserError("Architect is still writing a reply in this chat.", 409)
         if not content.strip() and not images:
             raise UserError("Type a message first.", 400)
         self._check_force(chat, force)
@@ -491,7 +491,7 @@ class FakeBackend:
                    **({"message_id": message_id} if message_id else {}))
         chat = self._chat(chat_id)
         if chat_id in self._tasks:
-            raise UserError("Oracle is still writing a reply in this chat.", 409)
+            raise UserError("Architect is still writing a reply in this chat.", 409)
         self._check_force(chat, force)
         _set_effort(chat, effort)
         msgs = chat["messages"]
@@ -515,7 +515,7 @@ class FakeBackend:
                 return i
         raise NotFound(chats_mod.MESSAGE_NOT_FOUND)
 
-    # message actions (the PC's own code for versions: oracle.chats)
+    # message actions (the PC's own code for versions: architect.chats)
 
     async def edit_message(self, chat_id: str, message_id: str, content: str, *, from_pc: bool = False,
                            via: str = "", force: str = "", effort: Optional[str] = None) -> tuple[dict[str, Any], str]:
@@ -523,7 +523,7 @@ class FakeBackend:
                    **_given(effort=effort))
         chat = self._chat(chat_id)
         if chat_id in self._tasks:
-            raise UserError("Oracle is still writing a reply in this chat.", 409)
+            raise UserError("Architect is still writing a reply in this chat.", 409)
         if chat.get("kind"):
             raise UserError(chats_mod.NOT_EDITABLE, 409)
         self._check_force(chat, force)
@@ -546,7 +546,7 @@ class FakeBackend:
         self._call("delete_message", chat_id, message_id)
         chat = self._chat(chat_id)
         if chat_id in self._tasks:
-            raise UserError("Oracle is still writing a reply in this chat.", 409)
+            raise UserError("Architect is still writing a reply in this chat.", 409)
         if chat.get("kind"):
             raise UserError(chats_mod.NOT_EDITABLE, 409)
         msgs = chat["messages"]
@@ -572,7 +572,7 @@ class FakeBackend:
         self._call("show_version", chat_id, message_id, version)
         chat = self._chat(chat_id)
         if chat_id in self._tasks:
-            raise UserError("Oracle is still writing a reply in this chat.", 409)
+            raise UserError("Architect is still writing a reply in this chat.", 409)
         msgs = chat["messages"]
         i = self._message_at(chat, message_id)
         if not chats_mod.has_versions(msgs[i]) or not 0 <= version < len(msgs[i]["alts"]):
@@ -830,7 +830,7 @@ class FakeBackend:
 
     def _files_root(self) -> Path:
         if self.files_dir is None:
-            self._temp_dir = tempfile.mkdtemp(prefix="oracle-fake-")
+            self._temp_dir = tempfile.mkdtemp(prefix="architect-fake-")
             self.files_dir = Path(self._temp_dir)
         return self.files_dir
 
@@ -872,7 +872,7 @@ class FakeBackend:
         entry = self._file(project_id, file_id)
         return self._files_root() / project_id / file_id, entry["name"]
 
-    # -- artifacts, memory and threads (Oracle 2.1) ------------------------
+    # -- artifacts, memory and threads (Architect 2.1) ------------------------
     #
     # Artifacts and memory are the PC's own stores in a scratch folder; threads are kept simply:
     # a thread is a chat with a record, and nothing runs it.
@@ -881,13 +881,13 @@ class FakeBackend:
         if self._scratch_dir is None:
             import tempfile
 
-            self._scratch_dir = Path(tempfile.mkdtemp(prefix="oracle-fake-"))
+            self._scratch_dir = Path(tempfile.mkdtemp(prefix="architect-fake-"))
         return self._scratch_dir
 
     @property
     def artifact_store(self) -> Any:
         if self._artifact_store is None:
-            from oracle.artifacts import ArtifactStore
+            from architect.artifacts import ArtifactStore
 
             self._artifact_store = ArtifactStore(self._scratch() / "artifacts")
         return self._artifact_store
@@ -895,7 +895,7 @@ class FakeBackend:
     @property
     def memory_store(self) -> Any:
         if self._memory_store is None:
-            from oracle.memory import MemoryStore
+            from architect.memory import MemoryStore
 
             self._memory_store = MemoryStore(self._scratch() / "memory")
         return self._memory_store
@@ -1043,7 +1043,7 @@ class FakeBackend:
     async def screen_check(self) -> dict[str, Any]:
         self._call("screen_check")
         if self.locked:
-            raise UserError("Oracle is controlling the screen right now.", 409)
+            raise UserError("Architect is controlling the screen right now.", 409)
         self.screen["checked"] = True
         return {"ok": True, "problems": [], "message": "This PC is ready for screen control.", "scaling": 125,
                 "at": _now()}
@@ -1067,8 +1067,8 @@ class FakeBackend:
 
     async def diagnose(self) -> dict[str, Any]:
         self._call("diagnose")
-        return {"path": "C:/Users/Alex/Desktop/Oracle test report 2026-12-05.txt",
-                "message": "Saved to your Desktop: Oracle test report 2026-12-05.txt"}
+        return {"path": "C:/Users/Alex/Desktop/Architect test report 2026-12-05.txt",
+                "message": "Saved to your Desktop: Architect test report 2026-12-05.txt"}
 
     def locked_reason(self, *, from_pc: bool) -> str:
         if not self.locked:  # not recorded: the gateway asks for every request that changes something
@@ -1077,7 +1077,7 @@ class FakeBackend:
         return MSG_LOCKED_PC if from_pc else MSG_LOCKED_DEVICE
 
     async def confirm_native(self, what: str) -> bool:
-        """Like oracle.app: True at once while screen control is switched off; otherwise the
+        """Like architect.app: True at once while screen control is switched off; otherwise the
         answer of the person at the PC (``native_answer``). Every call is recorded."""
         self._call("confirm_native", what)
         if not self._settings.get("screenControl"):
@@ -1100,7 +1100,7 @@ class FakeBackend:
         return self._settings_out()
 
     async def update_settings(self, settings: dict[str, Any]) -> dict[str, Any]:
-        """Like oracle.app: a PUT from an older revision applies only the fields that page
+        """Like architect.app: a PUT from an older revision applies only the fields that page
         changed; an unknown revision gets 409."""
         self._call("update_settings", settings)
         incoming = {k: v for k, v in settings.items() if k in self._settings}
@@ -1224,13 +1224,13 @@ class FakeBackend:
             self.dictations.pop(dictation_id, None)
             self.publish()
 
-    # -- voice conversations: Oracle's voice ---------------------------------
+    # -- voice conversations: Architect's voice ---------------------------------
 
     async def install_speech(self, language: str = "") -> None:
         self._call("install_speech", language)
         if self.speech.get("state") == "installing":
             return
-        self.speech.update(state="installing", progress=0.0, message="Downloading Oracle's voice… 0 / 334 MB")
+        self.speech.update(state="installing", progress=0.0, message="Downloading Architect's voice… 0 / 334 MB")
         self.speech.pop("downloadMB", None)
         self.publish()
 
@@ -1240,7 +1240,7 @@ class FakeBackend:
                 await asyncio.sleep(self.install_seconds / steps)
                 if self.speech.get("state") != "installing":
                     return
-                self.speech.update(progress=i / steps, message=f"Downloading Oracle's voice… {i * 83} / 334 MB")
+                self.speech.update(progress=i / steps, message=f"Downloading Architect's voice… {i * 83} / 334 MB")
                 self.publish()
             self.speech.update(state="ready", message="")
             self.speech.pop("progress", None)
@@ -1262,7 +1262,7 @@ class FakeBackend:
 
     async def speak(self, text: str, *, voice: str = "", language: str = "", speed: str = "") -> bytes:
         self._call("speak", text)
-        from oracle import speech as _speech
+        from architect import speech as _speech
 
         if self._settings.get("talk") is False:
             raise UserError(_speech.MSG_OFF, 409)
@@ -1291,7 +1291,7 @@ class FakeBackend:
             self._remote = {"mode": "tailscale", "state": "on", "url": "https://pc.tail1234.ts.net",
                             "message": "Ready."}
         elif mode == "lan":
-            self._remote = {"mode": "lan", "state": "on", "url": "http://192.168.1.20:8484", "message": "Ready."}
+            self._remote = {"mode": "lan", "state": "on", "url": "http://192.168.1.20:8686", "message": "Ready."}
         else:
             self._remote = {"mode": "off", "state": "off", "url": "", "message": "Remote access is off."}
         self.publish()
@@ -1425,7 +1425,7 @@ def create_echo_app() -> web.Application:
 
 
 def fake_wav(seconds: float, rate: int = 24000) -> bytes:
-    """A quiet 330 Hz tone as a 16-bit mono WAV: what the fake Oracle "says"."""
+    """A quiet 330 Hz tone as a 16-bit mono WAV: what the fake Architect "says"."""
     import io
     import math
     import struct

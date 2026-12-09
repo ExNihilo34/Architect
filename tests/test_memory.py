@@ -1,4 +1,4 @@
-"""oracle.memory: notes per subject, an index file, and what a model is shown of them."""
+"""architect.memory: notes per subject, an index file, and what a model is shown of them."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from oracle import memory
-from oracle.memory import APP, MemoryStore
-from oracle.schema import NotFound, UserError
+from architect import memory
+from architect.memory import APP, MemoryStore
+from architect.schema import NotFound, UserError
 
 PROJECT = "abcdef0123456789"
 
@@ -31,12 +31,12 @@ def test_remembering_makes_a_note_per_subject_and_an_index(tmp_path: Path) -> No
 
     folder = tmp_path / "memory" / "app"
     index = (folder / "MEMORY.md").read_text(encoding="utf-8")
-    assert "# Oracle's memory" in index
+    assert "# Architect's memory" in index
     assert "- [Home network](home-network.md): The PC is called my-pc." in index
     assert "- [Preferences](preferences.md): Likes short answers." in index
     raw = (folder / "preferences.md").read_text(encoding="utf-8")
     assert raw.startswith("---\nname: Preferences\ndescription: \nupdated: ") and raw.endswith("On night shifts.\n")
-    assert store.export(APP) == ("# Oracle's memory\n\n## Home network\n\n- The PC is called my-pc.\n\n"
+    assert store.export(APP) == ("# Architect's memory\n\n## Home network\n\n- The PC is called my-pc.\n\n"
                                  "## Preferences\n\n- Likes short answers.\n- Works as a nurse. On night shifts.\n")
     assert store.version(APP) == 3
 
@@ -78,7 +78,7 @@ def test_the_person_can_write_rename_and_delete_notes(tmp_path: Path) -> None:
     assert changed["text"] == "- I am Alex.\n- I live in Lisbon."
     with pytest.raises(UserError):
         store.save(APP, "about-me-2", name="me")
-    # Oracle's own remembering finds the renamed note by its name.
+    # Architect's own remembering finds the renamed note by its name.
     assert store.remember(APP, "me", "Has two cats.")["id"] == "about-me"
 
     store.delete(APP, "about-me-2")

@@ -1,4 +1,4 @@
-"""Tests for oracle.hardware: parsing, merging, recommendation, summary, cache, detect()."""
+"""Tests for architect.hardware: parsing, merging, recommendation, summary, cache, detect()."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from oracle import hardware as hw_mod
-from oracle.hardware import (
+from architect import hardware as hw_mod
+from architect.hardware import (
     GiB, MiB, cuda_from_driver, gpu_from_class_values, load_cached, merge_gpus,
     parse_nvidia_cuda_version, parse_nvidia_smi_csv, recommend_backend, save_cache, summary,
 )
@@ -712,7 +712,7 @@ def test_a_pc_without_a_pci_bus_has_no_removed_graphics_cards(monkeypatch, caplo
 
 
 # ---------------------------------------------------------------------------
-# On Windows itself: what Oracle reads from this PC (the rest of this file feeds
+# On Windows itself: what Architect reads from this PC (the rest of this file feeds
 # the Windows code made-up values, which would also pass if a read always failed)
 # ---------------------------------------------------------------------------
 

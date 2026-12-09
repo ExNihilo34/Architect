@@ -1,4 +1,4 @@
-"""The memory keeper (oracle.memkeeper): the real memory and chat stores; the model is a function."""
+"""The memory keeper (architect.memkeeper): the real memory and chat stores; the model is a function."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from oracle import memkeeper as mk
-from oracle.chats import ChatStore
-from oracle.memory import APP, MemoryStore
+from architect import memkeeper as mk
+from architect.chats import ChatStore
+from architect.memory import APP, MemoryStore
 
 PID = "a" * 16
 
@@ -133,7 +133,7 @@ async def test_it_learns_from_what_the_person_wrote(make: Any) -> None:
 
 
 async def test_it_learns_from_a_thumbs_down(make: Any) -> None:
-    """Oracle 2.2: a rating of a reply is the person's own word on how to answer."""
+    """Architect 2.2: a rating of a reply is the person's own word on how to answer."""
     k = make("REMEMBER How to answer: Wants shorter answers.")
     chat = k.chat(["ok"])  # (too short to read by itself)
     await k.run(chat)
@@ -175,8 +175,8 @@ async def test_what_is_never_read_or_kept(make: Any) -> None:
     k = make("REMEMBER Bank: The card PIN is 4321.\nREMEMBER Bank: Account 1234 5678 9012 3456.\n"
              "REMEMBER Work: Is a nurse.\nremember: likes tea a lot\n- REMEMBER Pets: Has a dog called Rex.\n"
              "Some chatter.\nREMEMBER X: ok\nNONE")
-    chat = k.chat([("Report from the thread “X”: it has finished.", "oracle:report"),
-                   ("Go on with the next step.", "oracle:go-on"), "I'm a nurse and I have a dog called Rex."])
+    chat = k.chat([("Report from the thread “X”: it has finished.", "architect:report"),
+                   ("Go on with the next step.", "architect:go-on"), "I'm a nurse and I have a dog called Rex."])
     await k.run(chat)
     assert "Report from the thread" not in k.asked[0]["user"] and "Go on" not in k.asked[0]["user"]
     texts = " ".join(k.memory.read(APP, n["id"])["text"] for n in k.memory.notes(APP))
@@ -236,7 +236,7 @@ TIDY = (
 
 
 async def test_a_long_note_is_tidied(make: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("oracle.memory.TIDY_CHARS", 300)
+    monkeypatch.setattr("architect.memory.TIDY_CHARS", 300)
     k = make()
     for n in range(12):
         k.memory.remember(APP, "Work", f"Fact number {n} about the hospital ward and its shifts.")

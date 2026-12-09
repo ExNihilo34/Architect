@@ -1,4 +1,4 @@
-"""Tests for oracle.engine: release/asset selection, downloads with resume,
+"""Tests for architect.engine: release/asset selection, downloads with resume,
 safe unpacking, install/rollback, installed builds, and llama-server probing.
 
 A local aiohttp server fakes the GitHub releases API and serves zips built
@@ -23,13 +23,13 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from oracle import engine
-from oracle.engine import (
+from architect import engine
+from architect.engine import (
     Asset, Installer, Release, backends_for, find_existing, list_devices, select_assets,
     server_binary_name, supports_router, vc_runtime_ok, version,
 )
-from oracle.hardware import GiB
-from oracle.schema import UserError
+from architect.hardware import GiB
+from architect.schema import UserError
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake llama-server is a shell script")
 
@@ -494,7 +494,7 @@ async def test_latest_picks_newest_nightly_with_binaries(tmp_path, gh):
     assert rel.tag == "b100" and rel.assets[0].url.endswith("/dl/b100/llama-b100-bin-ubuntu-x64.zip")
     call = gh.api_calls[0]
     assert call["path"] == "/repos/ggml-org/llama.cpp/releases?per_page=15"
-    assert call["User-Agent"].startswith("Oracle/") and call["Accept"] == "application/vnd.github+json"
+    assert call["User-Agent"].startswith("Architect/") and call["Accept"] == "application/vnd.github+json"
     assert (await make_installer(tmp_path, gh, platform="win32", machine="AMD64").latest()).tag == "b101"
 
 
@@ -572,7 +572,7 @@ class _LeakySession:
 
 
 async def test_github_token_stays_out_of_errors_and_logs(tmp_path, gh, monkeypatch, caplog):
-    caplog.set_level("DEBUG", logger="oracle.engine")
+    caplog.set_level("DEBUG", logger="architect.engine")
     monkeypatch.setenv(engine.GITHUB_TOKEN_ENV, TOKEN)
     gh.api_status = 403
     gh.api_headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 60)}
@@ -895,7 +895,7 @@ async def test_install_falls_back_when_the_gpu_build_sees_no_gpu(tmp_path, gh):
     assert "Checking that llama.cpp can use your graphics card…" in msgs
     assert any(m.startswith("The CUDA 13.5 build of llama.cpp couldn't use your graphics card. Trying the "
                             "CUDA 12.4 build") for m in msgs)
-    assert msgs[-1].startswith("llama.cpp b12939 (CUDA 12.4) is ready. Oracle installed")
+    assert msgs[-1].startswith("llama.cpp b12939 (CUDA 12.4) is ready. Architect installed")
     assert _engine_entries(tmp_path) == ["b12939-cuda"]
     assert list((tmp_path / "tmp").iterdir()) == []
 
@@ -1200,9 +1200,9 @@ async def test_version_parsing_of_current_builds(tmp_path):
 @posix_only
 async def test_llama_server_checks_do_not_get_the_github_token(tmp_path, monkeypatch):
     monkeypatch.setenv(engine.GITHUB_TOKEN_ENV, TOKEN)
-    monkeypatch.setenv("ORACLE_TEST_VAR", "kept")
+    monkeypatch.setenv("ARCHITECT_TEST_VAR", "kept")
     exe = write_exe(tmp_path / "a" / "llama-server", "#!/bin/sh\n"
-                    'echo "token=${ORACLE_GITHUB_TOKEN:-none} other=${ORACLE_TEST_VAR:-none}"\n')
+                    'echo "token=${ARCHITECT_GITHUB_TOKEN:-none} other=${ARCHITECT_TEST_VAR:-none}"\n')
     code, out = await engine._run_server(exe, "--version")
     assert code == 0 and out.strip() == "token=none other=kept"
 

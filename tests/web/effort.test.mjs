@@ -1,12 +1,12 @@
-// Unit tests for oracle/web/assets/ui/effort.js (the Thinking button's words, which levels a model
+// Unit tests for architect/web/assets/ui/effort.js (the Thinking button's words, which levels a model
 // offers, the level of the open chat and the field of send and regenerate).   node --test tests/web/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LEVELS, T, effortSupported, isLevel, levelWords, modelLevels, chatLevel, shownLevel, effortBody, retryLabel,
   resetDraftEffort, adoptLevel, setLevel,
-} from '../../oracle/web/assets/ui/effort.js';
-import { state, set, on } from '../../oracle/web/assets/ui/store.js';
+} from '../../architect/web/assets/ui/effort.js';
+import { state, set, on } from '../../architect/web/assets/ui/store.js';
 
 const withEffort = { features: ['tools', 'projects', 'effort'] };
 

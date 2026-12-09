@@ -1,4 +1,4 @@
-"""Tests for oracle/diagnose.py ("Save a test report") and App.diagnose."""
+"""Tests for architect/diagnose.py ("Save a test report") and App.diagnose."""
 from __future__ import annotations
 
 import asyncio
@@ -9,10 +9,10 @@ from typing import Any, Optional
 
 import pytest
 
-from oracle import config
-from oracle import diagnose as d
-from oracle.schema import UserError
-from oracle.tools import defang
+from architect import config
+from architect import diagnose as d
+from architect.schema import UserError
+from architect.tools import defang
 
 QWEN_TAGS = ("<|im_start|>", "<|im_end|>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
 
@@ -37,14 +37,14 @@ async def test_each_check_runs_and_a_failure_stays_in_its_own_block():
 
     out = await d.run_checks([("A", fine), ("B", cannot), ("C", crash), ("D", slow), ("E", fine)], timeout=0.05)
     assert out == [("A", ["Pass: all good."]), ("B", ["Not run: no model is loaded."]),
-                   ("C", ["Failed: RuntimeError. Details are in Oracle's log."]),
+                   ("C", ["Failed: RuntimeError. Details are in Architect's log."]),
                    ("D", ["Did not finish within 0 minutes."]), ("E", ["Pass: all good."])]
 
 
 def test_render_is_plain_text_with_a_header_and_blocks():
-    text = d.render([("Oracle", "2.0.0"), ("Display scaling", "125 %")], [("Tool call", ["Pass: yes."])],
+    text = d.render([("Architect", "2.0.0"), ("Display scaling", "125 %")], [("Tool call", ["Pass: yes."])],
                     when=dt.datetime(2026, 12, 6, 9, 30))
-    assert text.startswith("Oracle test report\nMade 2026-12-06 09:30\n\nOracle:          2.0.0\n")
+    assert text.startswith("Architect test report\nMade 2026-12-06 09:30\n\nArchitect:       2.0.0\n")
     assert "Display scaling: 125 %" in text
     assert "\nTool call\n---------\nPass: yes.\n" in text
     assert "no chat text" in text
@@ -53,10 +53,10 @@ def test_render_is_plain_text_with_a_header_and_blocks():
 def test_report_path_never_overwrites(tmp_path):
     day = dt.date(2026, 12, 6)
     first = d.report_path(tmp_path, day)
-    assert first.name == "Oracle test report 2026-12-06.txt"
+    assert first.name == "Architect test report 2026-12-06.txt"
     d.save("one", first)
     second = d.report_path(tmp_path, day)
-    assert second.name == "Oracle test report 2026-12-06 (2).txt"
+    assert second.name == "Architect test report 2026-12-06 (2).txt"
     assert first.read_text(encoding="utf-8").strip() == "one"
 
 
@@ -179,7 +179,7 @@ def test_search_lines():
         {"id": "brave", "name": "Brave", "status": None},
         {"name": "SearXNG", "status": None, "error": "the address can't be reached"},
     ])
-    assert lines == ["DuckDuckGo (as a browser): answered (8 results)", "DuckDuckGo (as Oracle): blocked us",
+    assert lines == ["DuckDuckGo (as a browser): answered (8 results)", "DuckDuckGo (as Architect): blocked us",
                      "Brave: no answer", "SearXNG: failed: the address can't be reached"]
     assert d.search_lines([]) == ["No search service is set up."]
 
@@ -189,7 +189,7 @@ def test_search_lines():
 # ---------------------------------------------------------------------------
 
 async def test_the_app_writes_a_report_to_the_desktop(tmp_path, monkeypatch):
-    from oracle.app import App
+    from architect.app import App
 
     app = App(config.Paths.at(tmp_path / "home"), headless=True, port=18484)
     desk = tmp_path / "Desktop"
@@ -211,17 +211,17 @@ async def test_the_app_writes_a_report_to_the_desktop(tmp_path, monkeypatch):
     monkeypatch.setattr(d, "save", lambda text, p: (p.write_text(text, encoding="utf-8"), p)[1])
     out = await app.diagnose()
     path = Path(out["path"])
-    assert path.parent == desk and path.name.startswith("Oracle test report ")
+    assert path.parent == desk and path.name.startswith("Architect test report ")
     assert out["message"] == f"Saved to your Desktop: {path.name}"
     text = path.read_text(encoding="utf-8")  # noqa: ASYNC240 - a test
-    assert "Oracle:" in text and "Model:" in text and "none loaded" in text
+    assert "Architect:" in text and "Model:" in text and "none loaded" in text
     assert "Not run: no model is loaded." in text
     assert "Display scaling: 125 %" in text and "This PC is ready for screen control." in text
     assert "DuckDuckGo (as a browser): answered (5 results)" in text
     assert probed == [path.with_suffix("")]
     assert app._diagnosing is False
     # A Desktop that refuses the file (Controlled folder access, a paused OneDrive): the report
-    # goes to Oracle's own folder, and the message says where.
+    # goes to Architect's own folder, and the message says where.
     def refuse_desktop(text: str, p: Path) -> Path:
         if p.parent == desk:
             raise PermissionError(13, "Access is denied")

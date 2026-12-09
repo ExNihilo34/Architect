@@ -1,4 +1,4 @@
-"""Project threads (oracle.threads): the real chat store, chat engine, tool loop and runner; only
+"""Project threads (architect.threads): the real chat store, chat engine, tool loop and runner; only
 the model is a stand-in that answers by simple rules. No test needs a model or the network."""
 
 from __future__ import annotations
@@ -12,11 +12,11 @@ from collections.abc import Callable
 
 import pytest
 
-from oracle import threads as th
-from oracle.chats import INTERRUPTED, STOPPED, ChatManager, ChatStore
-from oracle.schema import MAX_THREADS_OPEN, Busy, NotFound, UserError
-from oracle.tools import RunPlan
-from oracle.tools import loop as loop_mod
+from architect import threads as th
+from architect.chats import INTERRUPTED, STOPPED, ChatManager, ChatStore
+from architect.schema import MAX_THREADS_OPEN, Busy, NotFound, UserError
+from architect.tools import RunPlan
+from architect.tools import loop as loop_mod
 from tests.fakes_tools import call, said
 
 MODEL = ("qwen-test", "Qwen Test")
@@ -591,7 +591,7 @@ async def test_limits_on_open_threads(world: Any) -> None:
 
 async def test_threads_go_on_after_a_restart(world: Any, tmp_path: Path) -> None:
     w = world(lambda v: coordinator(v, ()) if v["coordinator"] else worker(v))
-    await w.runner.close()  # Oracle is "closed": nothing runs
+    await w.runner.close()  # Architect is "closed": nothing runs
     chat = await w.runner.start_thread(PID, "Kitchen plan", "Write the kitchen plan.")
     # As after a crash in the middle of its first reply: at work, the reply cut off.
     path = tmp_path / "chats" / f"{chat['id']}.json"

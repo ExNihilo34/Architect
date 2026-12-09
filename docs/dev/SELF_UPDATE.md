@@ -1,20 +1,20 @@
-# Self-update: how Oracle updates itself (and the recipe for other apps)
+# Self-update: how Architect updates itself (and the recipe for other apps)
 
 The rule for every app in this family: once installed from GitHub, it updates itself by checking
-its repository for new releases. This page describes Oracle's implementation and is written so the
+its repository for new releases. This page describes Architect's implementation and is written so the
 same design can be copied into any other desktop app that is released through GitHub.
 
 ## The parts
 
 | Part | Where | What it does |
 |---|---|---|
-| Releases | `.github/workflows/ci.yml` (job `release`) | Each version is a GitHub release `v<version>` with `Oracle-Setup-v<version>.exe`, the portable zip and `SHA256SUMS.txt`. Published only when every test, the real-installer check and the iPhone build pass. |
-| Updater | `oracle/selfupdate.py` (`AppUpdater`) | Check, download, verify, start Setup, read the result at the next start, go back. No UI, no settings: plain methods and a small status dict. |
-| Policy | `oracle/app.py` (`_app_update_round`) | When to look (90 s after start, then every 6 h), when to install (mode `auto`, downloaded, Oracle quiet for 10 min). |
-| Installer | `packaging/installer.iss` | `/RELAUNCH=window|tray` starts Oracle again after a silent install; `DeinitializeSetup` starts the old Oracle again when Setup stopped it but failed before the new files were in. |
-| API | `oracle/gateway/server.py` | `GET /api/app-update`, `POST …/check|install|rollback|skip` (installing is PC-only). |
-| UI | `oracle/web/assets/ui/settings.js` (About → Updates), `ui/updates.js` | Version, what's new (release notes), Check now, mode, Install, Go back; one-time notices; reload of an open page once the PC runs another version. |
-| iPhone | `ios/Oracle/Networking/Models.swift` (`AppUpdateStatus`) | Says what is coming; never installs. |
+| Releases | `.github/workflows/ci.yml` (job `release`) | Each version is a GitHub release `v<version>` with `Architect-Setup-v<version>.exe`, the portable zip and `SHA256SUMS.txt`. Published only when every test, the real-installer check and the iPhone build pass. |
+| Updater | `architect/selfupdate.py` (`AppUpdater`) | Check, download, verify, start Setup, read the result at the next start, go back. No UI, no settings: plain methods and a small status dict. |
+| Policy | `architect/app.py` (`_app_update_round`) | When to look (90 s after start, then every 6 h), when to install (mode `auto`, downloaded, Architect quiet for 10 min). |
+| Installer | `packaging/installer.iss` | `/RELAUNCH=window|tray` starts Architect again after a silent install; `DeinitializeSetup` starts the old Architect again when Setup stopped it but failed before the new files were in. |
+| API | `architect/gateway/server.py` | `GET /api/app-update`, `POST …/check|install|rollback|skip` (installing is PC-only). |
+| UI | `architect/web/assets/ui/settings.js` (About → Updates), `ui/updates.js` | Version, what's new (release notes), Check now, mode, Install, Go back; one-time notices; reload of an open page once the PC runs another version. |
+| iPhone | `ios/Architect/Networking/Models.swift` (`AppUpdateStatus`) | Says what is coming; never installs. |
 
 ## The flow
 
@@ -45,7 +45,7 @@ same design can be copied into any other desktop app that is released through Gi
 * User data lives outside the program folder, so an update can't touch it.
 * Every failure is a sentence in the UI and a line in the log, never a crash or a silent stop.
 * Automatic checks can be switched off with an environment variable
-  (`ORACLE_NO_SELF_UPDATE=1`) for test machines; CI's real-installer check runs the self-update
+  (`ARCHITECT_NO_SELF_UPDATE=1`) for test machines; CI's real-installer check runs the self-update
   path (`/RELAUNCH=tray`) on Windows before every release.
 * The first self-updating version has to be installed by hand once; say so in its release notes.
 
@@ -57,6 +57,6 @@ same design can be copied into any other desktop app that is released through Gi
 * `tests/test_packaging.py`: the installer script's `[Run]` entries; the real-installer check with
   a fake Windows.
 * `tools/e2e_real.py --installer`: on the Windows CI runner, a real silent Setup with
-  `/RELAUNCH=tray` closes a running Oracle and starts it again; `run()` asks GitHub for real
+  `/RELAUNCH=tray` closes a running Architect and starts it again; `run()` asks GitHub for real
   through `POST /api/app-update/check`.
 * `tools/ui_preview.py`: the About page with an update available, downloading, installing, done.

@@ -1,21 +1,21 @@
-# Oracle web app (oracle/web)
+# Architect web app (architect/web)
 
 One web app serves three places: the Edge app window on the PC, a normal browser, and the iPhone
 Home Screen. Plain HTML/CSS/JS (ES2020 modules), no build step, no frameworks, no CDN, no remote
 fonts. Files:
 
 ```
-oracle/web/index.html
-oracle/web/manifest.webmanifest
-oracle/web/sw.js                 (small: caches the app shell for instant start, one version at a time, see
+architect/web/index.html
+architect/web/manifest.webmanifest
+architect/web/sw.js                 (small: caches the app shell for instant start, one version at a time, see
                                   "Service worker" below; never caches /api or /v1)
-oracle/web/assets/app.css        (design tokens at the top as CSS custom properties, see below)
-oracle/web/assets/app.js         (entry; imports the modules below)
-oracle/web/assets/api.js         (fetch + SSE helpers, auth, reconnect)
-oracle/web/assets/markdown.js    (safe markdown renderer, see below)
-oracle/web/assets/rain.js        (the background animation: sign-in, setup and the main pane)
-oracle/web/assets/icons.js       (one consistent inline-SVG icon set)
-oracle/web/assets/ui/*.js        (components: sidebar, chat, composer, model picker, settings, pairing, toasts;
+architect/web/assets/app.css        (design tokens at the top as CSS custom properties, see below)
+architect/web/assets/app.js         (entry; imports the modules below)
+architect/web/assets/api.js         (fetch + SSE helpers, auth, reconnect)
+architect/web/assets/markdown.js    (safe markdown renderer, see below)
+architect/web/assets/rain.js        (the background animation: sign-in, setup and the main pane)
+architect/web/assets/icons.js       (one consistent inline-SVG icon set)
+architect/web/assets/ui/*.js        (components: sidebar, chat, composer, model picker, settings, pairing, toasts;
                                   toolsmenu.js: the "+" menu and the tool pills; steps.js: the work row,
                                   Sources, notices and citation links of replies that used tools;
                                   projects.js: the Projects pages, their dialogs and the file-on-chat
@@ -25,13 +25,13 @@ oracle/web/assets/ui/*.js        (components: sidebar, chat, composer, model pic
                                   over screenstate.js (what the page knows about it);
                                   access.js, paircode.js, projectops.js, screenstate.js and the top half of steps.js
                                   have no DOM and are unit-tested in tests/web/)
-oracle/web/icons/*               (icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png (180),
+architect/web/icons/*               (icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png (180),
                                   favicon-32.png, favicon.svg, tray.png)
 ```
 
 ## Design direction: modern, clean, understated, professional
 
-**The top priority is that Oracle looks like a professionally designed product**, on the level of
+**The top priority is that Architect looks like a professionally designed product**, on the level of
 the Claude app, Linear or Raycast: calm, precise, consistent and quiet. The Matrix theme is a
 *nod*, not a costume. It shows up in four restrained places only:
 
@@ -107,7 +107,7 @@ Dark appearance only. Define these as CSS custom properties on `:root` and use n
   short vertical stroke that enters through the top of the ring and fades out downward (like one
   falling glyph). Flat, no glow, no gradients except that one fade. Original design; must not
   resemble Anthropic/Claude marks. In `icons/favicon.svg` and inline in the sidebar header.
-* **Wordmark**: "Oracle" in the mono stack, 15 px, weight 500, `--text`, letter-spacing 0.02em,
+* **Wordmark**: "Architect" in the mono stack, 15 px, weight 500, `--text`, letter-spacing 0.02em,
   next to an 18 px mark.
 * **App icon** (PWA, iOS, Windows .ico, tray): the mark centred on a dark rounded tile
   (`#0d0f0e` to `#131815` subtle top-to-bottom gradient), ring at ~52% of the tile, optically
@@ -243,8 +243,8 @@ Desktop (≥ 900 px):
     carries `conflict`, see docs/API.md) the card reads "The Tailscale address is already in use"
     with the warning dot and `conflict.summary` (one or two sentences), and the choices follow as
     rows of the same group: a label, one line on what happens, and a small button. "Use this
-    address for Oracle" / **Replace** (sends `resolve: "replace"` with the `target` shown) and
-    "Give Oracle its own address" / **Keep both** (`resolve: "keep-both"`). One of them is the
+    address for Architect" / **Replace** (sends `resolve: "replace"` with the `target` shown) and
+    "Give Architect its own address" / **Keep both** (`resolve: "keep-both"`). One of them is the
     primary button: Keep both while the other program is running, Replace otherwise. A choice the
     PC doesn't offer (`canReplace` false, `keepBothUrl` empty) has no row; a line of small print
     says why keeping both isn't possible. While a choice is carried out (up to 25 s) the pressed
@@ -253,7 +253,7 @@ Desktop (≥ 900 px):
     the focus on the button; success shows the ordinary "On" card with the address (with `:8443`
     after Keep both) and a toast, and the focus moves to the mode switch. The terminal command
     (`conflict.command`) is one line of small print under the card. A paired device sees the same
-    title and explanation and the line "You can sort this out on the PC running Oracle, in
+    title and explanation and the line "You can sort this out on the PC running Architect, in
     Settings → Remote access.", no buttons and no command (`remoteConflictView` in `ui/access.js`
     decides all of this). The card is redrawn only when the remote status itself changes, and a
     redraw keeps the keyboard focus (`keepFocus`).
@@ -269,7 +269,7 @@ Desktop (≥ 900 px):
     the same viewer as a dialog from "Show details" next to an install problem.
   * **About**: mark + version, links to the GitHub repo and docs.
   * **On a paired device** (`/api/auth` `local` is false, or unknown) the controls only the PC may
-    use are hidden, each replaced by one muted line ("You can … on the PC running Oracle."): "Start
+    use are hidden, each replaced by one muted line ("You can … on the PC running Architect."): "Start
     with Windows", adding model folders (removing still works), the remote-access switch (status
     and address still show), "Install or update" llama.cpp, pairing codes and API keys, and
     Rename/Remove on other devices (a device may rename or remove itself). The rules live in
@@ -286,25 +286,25 @@ Desktop (≥ 900 px):
   works without it. Back and the step's primary button sit in a bar that stays at the bottom edge
   of the window when a step is taller than the window; the list fades out above it and never
   shows below it. When `Status.firstRun` turns false because setup was
-  finished somewhere else (the PC, another tab), setup closes into the chat with a toast "Oracle is
+  finished somewhere else (the PC, another tab), setup closes into the chat with a toast "Architect is
   set up and ready."; if this page started an install or download itself, its own steps carry on.
 * **First run, step 3** ("Choose your first model") always shows two ways under two equal
   headings (`h2.way-title`), in this order, in every state: **Use a model I already have** and
   **Download a new one** (the recommended downloads with fit labels, as before). Nothing else
   on the page looks like a heading, and neither way is ever hidden or folded away.
-  * On the PC, with no model known, Oracle looks for models by itself (`POST /api/models/find`):
+  * On the PC, with no model known, Architect looks for models by itself (`POST /api/models/find`):
     one calm line "Looking for models on this PC…" with the small spinner, the download list
     stays usable meanwhile. What it finds is listed as **Found on this PC**: one row for each
     folder (the app or folder name, the full path in mono, "3 models · 148 GB · names") with one
     button, **Use this folder**. Using a folder adds it to the model folders (the same
-    `PUT /api/settings` as Settings → Models), Oracle reads it, and its models appear at the top
+    `PUT /api/settings` as Settings → Models), Architect reads it, and its models appear at the top
     of this section as the usual radio rows; the best fit is chosen and Continue works as always.
   * Under the rows: **Choose a folder…** (the folder dialog; "Look in another folder…" once
     something is listed) and **Search again** ("Search this PC" before the first search).
-  * Models Oracle knows already are listed first and nothing is searched; the two buttons stay.
-  * Nothing found: one sentence saying where Oracle looked ("Oracle looked in your own folders, in
+  * Models Architect knows already are listed first and nothing is searched; the two buttons stay.
+  * Nothing found: one sentence saying where Architect looked ("Architect looked in your own folders, in
     other AI apps and on your drives and found no models."), then "Choose a folder…", then the
-    download list. Models from Ollama are named as something Oracle can't read. A search that ran
+    download list. Models from Ollama are named as something Architect can't read. A search that ran
     out of time says so; a folder that turned out to hold no usable model says so and changes
     nothing else.
   * Long lists start short (4 models, 3 folders) with "Show all N models" / "Show all N folders".
@@ -317,7 +317,7 @@ Desktop (≥ 900 px):
     becomes available when the download finishes (42%)." It is empty once a model is chosen.
   * A paired device can't look at the PC's folders: the first section shows the models the PC
     knows and one line, "To use models that are already on the PC, choose their folder on the PC
-    running Oracle." No search, no dialog. The download list works as on the PC.
+    running Architect." No search, no dialog. The download list works as on the PC.
   * Looking for models or adding a folder counts as this page's own action (setup doesn't close
     under the user while it reads the folder); when the folder brought nothing, that is undone, so
     a setup finished elsewhere still closes this page. Leaving the step cancels a running search.
@@ -327,7 +327,7 @@ Desktop (≥ 900 px):
   **Open** opens it), then the list of folders (`.menu-item` rows with a folder or drive icon, an
   accent badge "3 models" on folders that hold models, a chevron), one status line, and **Cancel**
   / **Use this folder**. It opens on "Your folders" (Desktop, Documents, Downloads, the user
-  folder) and "Drives". The status line says what choosing the open folder gives ("Oracle sees 3
+  folder) and "Drives". The status line says what choosing the open folder gives ("Architect sees 3
   models in this folder.", "No models in this folder. Model files end in .gguf.") or, in danger
   colour with the alert icon, why a folder can't be shown (protected, drive not connected, not a
   path); the list then stays where it was. "Use this folder" also takes a path that was typed but
@@ -390,13 +390,13 @@ sheets.
 * Routing with the URL hash: `#/chat/<id>`, `#/new`, `#/settings/<tab>`; `#pair=CODE` triggers
   pairing. Back button works.
 * Pairing screen (when `/api/auth` says not authenticated): faint background animation, centred
-  column (max 380 px): mark, "Connect to Oracle" (24 px), one sentence of help, a code input
+  column (max 380 px): mark, "Connect to Architect" (24 px), one sentence of help, a code input
   (mono, auto-uppercase, accepts with/without dash, formats as ABCD-EFGH), device name prefilled
   ("iPhone" / "Browser"), and a full-width primary Connect button; on success go to chat. The
   hint under the code says where to find one: Settings → Connect iPhone on the PC, or, on the PC
   itself ("Require pairing on this PC too" on), the tray icon's "Connect iPhone…". If the
   URL had `#pair=CODE`, pair automatically and then show a hint "Tip: tap Share → Add to Home
-  Screen to use Oracle like an app" on iOS Safari (not standalone). Keep `#pair=CODE` in the URL
+  Screen to use Architect like an app" on iOS Safari (not standalone). Keep `#pair=CODE` in the URL
   until the first chat loads so that "Add to Home Screen" captures it (the home-screen app has
   separate storage and pairs itself with the same code).
 * Markdown (`markdown.js`): escape ALL HTML first, then render: headings, paragraphs, bold,
@@ -451,7 +451,7 @@ sheets.
   copy; every file of that page then comes from the same place: from the PC (`no-cache`, no time
   limit, the copy only when the PC can't be reached) or from the copy. `tests/web/sw.test.mjs`
   plays this through.
-* PWA: manifest (`name` "Oracle", `short_name` "Oracle", `display` "standalone", `background_color`
+* PWA: manifest (`name` "Architect", `short_name` "Architect", `display` "standalone", `background_color`
   and `theme_color` `#0d0f0e`, icons 192/512 + maskable) WITHOUT `start_url` (so a Home Screen
   install keeps the current URL incl. `#pair=`), `apple-touch-icon`, `apple-mobile-web-app-title`,
   `apple-mobile-web-app-status-bar-style` `black-translucent`, `theme-color` meta,
@@ -463,7 +463,7 @@ sheets.
 
 ## Tools (web search): the "+" menu, the work row, Sources
 
-Shown only when `Status.features` lists `"tools"` (an Oracle 1.0 PC keeps the plain "Add images"
+Shown only when `Status.features` lists `"tools"` (an Architect 1.0 PC keeps the plain "Add images"
 button). Exact words: design 1.1 and 1.2 (`ui/toolsmenu.js`, `ui/steps.js` and `settings.js` hold
 them as constants).
 
@@ -482,7 +482,7 @@ them as constants).
   (`{}` when no switch was touched, `newChatTools`): the PC applies `webSearchDefault` only to
   apps that send it (an app from before 2.0, which doesn't show the setting, gets web search off).
   The first time web search is switched on in a browser (localStorage
-  `oracle.webNoteSeen`, set when the menu closes) a note in the menu says what leaves the PC; on
+  `architect.webNoteSeen`, set when the menu closes) a note in the menu says what leaves the PC; on
   the PC it has the checkbox `Keep it on in new chats` (the setting `webSearchDefault`), on another
   device it adds `The PC does the searching.` Other tools add their rows with `addToolRow(fn)`.
 * **Pill**: a tool that is on shows left of the model button: `Web search` with an x (28 px high,
@@ -528,14 +528,14 @@ them as constants).
 * **`Search the web for this`**: under the newest reply of a chat with web search on when that
   reply used no tool, a ghost button (13 px, 16 px globe) next to Copy and Retry; it regenerates
   with `{"force":"web_search"}`.
-* **Model picker**: rows of models Oracle has seen loaded say `Tools` or `No tools` in the meta
+* **Model picker**: rows of models Architect has seen loaded say `Tools` or `No tools` in the meta
   line.
 * **Settings → Tools** (tab shown with the feature): the privacy paragraph, the switches `Web
   search` and `On in new chats`, the field `Your own SearXNG address (optional)` (saved on Enter or
   when it loses focus; red when the PC refuses it), and `Search services`: one line per service in
   the order they are tried (`GET /api/web/status`) with `Test search` (`POST /api/web/test`) and
   the offline sentence. On another device the switches are their state in words with "You can
-  change these on the PC running Oracle." and there is no `Test search`.
+  change these on the PC running Architect." and there is no `Test search`.
 * **Outside strings are text**: step titles, details, results and errors, source titles and site
   names, notices are put into text nodes only (`steps.js` builds its elements with
   `createElement`/`textContent`); only the reply text goes through the Markdown renderer. The
@@ -581,9 +581,9 @@ Shown only when `Status.features` lists `"screen"` (an older PC shows none of it
 docs/API.md, "Screen control"; words: design 1.4 and 1.5. What the page knows is in
 `ui/screenstate.js` (no DOM, `tests/web/screenstate.test.mjs`); `ui/screenbar.js` draws it.
 
-* **The app window**: Oracle opens its window with `?w=app` in the address; the page keeps that
+* **The app window**: Architect opens its window with `?w=app` in the address; the page keeps that
   mark in `sessionStorage` for the window's life. In an ordinary browser tab on the PC the switch
-  says `Screen control works from the Oracle app window. Open it from the tray icon.`
+  says `Screen control works from the Architect app window. Open it from the tray icon.`
 * **"+" menu row** (the PC only; other devices never see it): `Screen control` · `Let the model use
   the mouse and keyboard`, a `menuitemcheckbox` with a switch like web search's. Greyed with the
   reason under it, in the PC's own order (`screenReason`): `Off. Turn it on in Settings → Tools.`,
@@ -597,11 +597,11 @@ docs/API.md, "Screen control"; words: design 1.4 and 1.5. What the page knows is
   Whether a chat is on comes from `Status.screen.armed`, so the 30 minutes and a restart show at
   once. On the new-chat screen it waits in `state.draftTools.screen`.
 * **During a run, on the PC's own page**: a cover over the whole page (`--bg`, the mark,
-  `Oracle is controlling the PC.`, a secondary `Stop`), the page behind it inert and the window
-  title `Oracle`. Nothing on the page can be used, so a model that clicks into it can't change
+  `Architect is controlling the PC.`, a secondary `Stop`), the page behind it inert and the window
+  title `Architect`. Nothing on the page can be used, so a model that clicks into it can't change
   anything; the bar at the bottom of the screen is where the person answers.
 * **During a run, on another device**: a 44 px banner under the top bar (warning-coloured monitor
-  icon, `Oracle is controlling the PC.`, `Stop`), Send waits with the line `Oracle is controlling
+  icon, `Architect is controlling the PC.`, `Stop`), Send waits with the line `Architect is controlling
   the PC. You can send again when it has finished.` A waiting screen step says `Waiting for your
   answer on the bar at the bottom of the screen.`; typed text arrives only as a count.
 * **Screenshots** (the PC only): a 96 x 54 thumbnail at the end of each screen step's line, opening
@@ -610,12 +610,12 @@ docs/API.md, "Screen control"; words: design 1.4 and 1.5. What the page knows is
 * **A stopped run** ends with its notice (`Screen control stopped: you pressed Stop.`) in place of
   the plain `Stopped`.
 * **Settings → Tools → Screen control (experimental)** (the PC; elsewhere `You can change this on
-  the PC running Oracle.`): `Check this PC` with its result line (13 px `--text-secondary`, with a
+  the PC running Architect.`): `Check this PC` with its result line (13 px `--text-secondary`, with a
   6 px accent dot in front when it passed, `--warning` when not; never green text), the `Screen
   control` switch (greyed with `Check this PC first.` until the check passed; the PC then asks its own Windows
   question), `Test this model` with its result, `Stop after` (actions and minutes), `Keep
   screenshots` with `Delete screenshots now`, and the note (what screen control is good for, said
-  honestly, which already says that Oracle asks before every action, so the design's separate line
+  honestly, which already says that Architect asks before every action, so the design's separate line
   for it is left out; `About 14 seconds per step with <model>.` once the
   loaded model was tested).
 
@@ -628,7 +628,7 @@ and 1.5; `ui/projectops.js` holds them in `T` with the pure helpers (no DOM, uni
 
 * **Routes and views**: `#/projects` (the list) and `#/project/<id>`. Only one main view is in the
   DOM: `app.js` swaps the chat column and the projects view (`showView`), so there is never a
-  second `.composer-input`. The window title is `Projects – Oracle` or `<name> – Oracle`.
+  second `.composer-input`. The window title is `Projects – Architect` or `<name> – Architect`.
 * **Sidebar**: a `Projects` row under `New chat` (current on the Projects pages); a `Projects`
   section with the starred projects (at most five; menu Star/Unstar, Rename, Delete) and `All
   projects`, hidden while searching; a chat in a project carries the project's name as a quiet
@@ -689,12 +689,12 @@ and 1.5; `ui/projectops.js` holds them in `T` with the pure helpers (no DOM, uni
   `<img src=x onerror=…>` in all of them (`/__preview/hostile-project`).
 * **Preview**: `tools/ui_preview.py` has four projects (House renovation: read in full; Tax
   return 2026: too much to read; Garden plans; Book club) and answers the real messages of
-  `oracle.projects` in the PC's order. `/__preview/delay?what=upload&seconds=3` slows uploads,
+  `architect.projects` in the PC's order. `/__preview/delay?what=upload&seconds=3` slows uploads,
   `/__preview/features?list=tools` hides projects, `/__preview/hostile-project` adds the hostile
-  one. Smoke step 8 (`ORACLE_SMOKE_ONLY=projects`) runs every state on the PC and on a paired
-  phone; `ORACLE_PROJECTS_DESKTOP` / `ORACLE_PROJECTS_PHONE` (e.g. `1280x800`) set the sizes.
+  one. Smoke step 8 (`ARCHITECT_SMOKE_ONLY=projects`) runs every state on the PC and on a paired
+  phone; `ARCHITECT_PROJECTS_DESKTOP` / `ARCHITECT_PROJECTS_PHONE` (e.g. `1280x800`) set the sizes.
 
-## Oracle 2.1: the animation, artifacts, the project chat and threads, memory
+## Architect 2.1: the animation, artifacts, the project chat and threads, memory
 
 Each part is shown only when `Status.features` lists it (`"artifacts"`, `"memory"`,
 `"threads"`); on an older PC nothing of it appears. As everywhere, words and decisions live in a
@@ -721,23 +721,23 @@ builds the DOM. Every module is in `sw.js`'s `SHELL`.
   The side column gains **Project memory** and **Library**; on a phone they are rows that open
   sheets. A starred project's sidebar row shows a dot while a thread needs the person.
 * **In a thread or the project chat** (`ui/chat.js`): a bar under the top bar (`.thread-bar`)
-  with the state, the checklist (open while it works) and the actions; messages Oracle sent
-  itself (`Message.via` starts with `oracle`) are notes (`.msg-note`), not bubbles; the message
+  with the state, the checklist (open while it works) and the actions; messages Architect sent
+  itself (`Message.via` starts with `architect`) are notes (`.msg-note`), not bubbles; the message
   box says `Write to this thread` or `Type your answer`. These chats are not in the chat list
   (`plainChats`), cannot be moved to another project, and the project chat is not renamed.
   The page follows `Status.threads.version`.
 * **Memory** (`ui/memorystate.js`, `ui/memory.js`): `openMemory({scope})` is one window for
-  Oracle's memory and for a project's: the notes on the left, the open note's editor on the
+  Architect's memory and for a project's: the notes on the left, the open note's editor on the
   right (one pane at a time on a phone), `Learned lately` with the chat each line came from,
   `Save a copy`, `Clear all`. Settings → Memory has the switches `Remember across chats` and
   `Learn from chats`, a summary and `View and edit`. Settings → Tools has the `Artifacts`
   switch (not on General: that page must fit its window without scrolling).
-* **Smoke test**: part `v21` (`ORACLE_SMOKE_ONLY=v21`) walks through all of it on a desktop and
+* **Smoke test**: part `v21` (`ARCHITECT_SMOKE_ONLY=v21`) walks through all of it on a desktop and
   a phone; `tools/ui_preview.py` plays a project chat that starts two threads, threads that
   tick a checklist, save to memory, write an artifact and finish, one that asks a question,
   and one that fails.
 
-## Oracle 2.2: voice typing
+## Architect 2.2: voice typing
 
 Shown only when `Status.features` lists `"voice"` and `Status.voice` is enabled and not
 `unavailable`. Words and decisions are in the pure `ui/voicestate.js` (unit-tested: what a press
@@ -768,7 +768,7 @@ with a ScriptProcessor fallback) and talks to `/api/dictation`; `ui/composer.js`
   question and the download ring, live words, ✓, ✕, the arrow, Esc / Enter and Settings → Voice,
   on a desktop and a paired phone.
 
-## Oracle 2.2: voice conversations
+## Architect 2.2: voice conversations
 
 Shown only with `"talk"` in `Status.features` and `Status.speech` enabled and not `unavailable`.
 Rules and words are in the pure `ui/talkstate.js` (unit-tested: what the button does, what is
@@ -781,19 +781,19 @@ reply's script); `ui/speaker.js` plays sentences (fetching the next while one pl
   conversations?`, with what is missing and its size).
 * **The panel** (`.talk`) takes the message box's place: the microphone switch (danger tint when
   paused), the circle (`.talk-orb`: a ring while listening; filled and growing with the voice while
-  the person talks or Oracle speaks; breathing while Oracle writes; grey while paused), the title
+  the person talks or Architect speaks; breathing while Architect writes; grey while paused), the title
   (`Listening`, `Listening…`, `Writing it down…`, `Thinking…`, `Speaking`, `Paused`) with a
   two-line hint or the words being heard, and ✕ (`Esc`). Hold to talk: hold the circle or Space.
   The screen is kept awake (Wake Lock) while it runs.
 * **Read aloud**: a speaker button in each reply's actions; while it reads, a stop square.
 * **Settings → Voice** gets the groups `Voice conversations` (status card with the download, the
-  switch, `Taking turns`: Hands-free / Hold to talk, `Interrupt by talking`) and `Oracle's voice`
+  switch, `Taking turns`: Hands-free / Hold to talk, `Interrupt by talking`) and `Architect's voice`
   (the voices, each with a sample to hear, and `Speed`: Slow, Unhurried, Natural, Brisk).
 * **Smoke test**: part `talk` plays a whole conversation with the fake microphone and
   `tools/ui_preview.py`'s fake voice: the setup question, turns, the spoken reply, interrupting,
   pausing, Hold to talk, Read aloud and Settings → Voice, on a desktop and a phone.
 
-## Oracle 2.2: message actions and a steady page
+## Architect 2.2: message actions and a steady page
 
 Shown with `"messages"` in `Status.features` (an older PC keeps Copy and Retry of the last reply).
 Rules and words are in the pure `ui/msgstate.js` (unit-tested: which actions a message offers,
@@ -806,10 +806,10 @@ versions, the reaction body, what a delete takes away).
   says what is kept), Delete, `Search the web for this` and the stats. A thumb that is on is
   accent-coloured; pressing it again takes it back.
 * **Feedback** (`.feedback`, a popover on a desktop, a sheet on a phone): 👍 is saved at once and
-  offers a note; 👎 asks first, with reason chips (`.fb-chip`), a note and `Oracle learns from
+  offers a note; 👎 asks first, with reason chips (`.fb-chip`), a note and `Architect learns from
   this. It stays on your PC.`; Skip saves a plain 👎. A toast thanks the person after a 👎 or a
   note.
-* **Delete** asks first, in words that say what goes (`Your message and Oracle's reply to it…`).
+* **Delete** asks first, in words that say what goes (`Your message and Architect's reply to it…`).
 * **In a project chat or a thread** only Copy, Read aloud and the thumbs are offered.
 * **A steady page**: when a turn starts (send, Retry, an edit, a queued message, a conversation
   turn), the person's message is scrolled to the top and `.end-space` (blank space after the

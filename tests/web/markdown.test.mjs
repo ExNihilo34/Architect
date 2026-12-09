@@ -1,7 +1,7 @@
-// Unit tests for oracle/web/assets/markdown.js. Run: node --test tests/web/markdown.test.mjs
+// Unit tests for architect/web/assets/markdown.js. Run: node --test tests/web/markdown.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown as md, safeUrl, escapeHtml, highlight } from '../../oracle/web/assets/markdown.js';
+import { renderMarkdown as md, safeUrl, escapeHtml, highlight } from '../../architect/web/assets/markdown.js';
 
 // Strip tags so we can assert on visible text.
 const text = (html) => html.replace(/<[^>]*>/g, '');

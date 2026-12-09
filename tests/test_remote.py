@@ -1,4 +1,4 @@
-"""Tests for oracle.remote.
+"""Tests for architect.remote.
 
 The tailscale CLI is faked by a small Python script (written to tmp_path) whose
 behaviour is driven by environment variables; it keeps the serve config in a
@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from oracle import remote
-from oracle.remote import (
+from architect import remote
+from architect.remote import (
     RemoteManager,
     ServeConflict,
     ServeInfo,
@@ -40,13 +40,13 @@ from oracle.remote import (
     parse_status,
     tailnet_url,
 )
-from oracle.schema import UserError
+from architect.schema import UserError
 
 REAL_IS_LISTENING = remote._is_listening  # (the "probe" fixture replaces both for every test)
 REAL_LISTENING_PROGRAM = remote._listening_program
 
-PORT = 8484
-DNS = "oracle-pc.tail1234.ts.net"
+PORT = 8686
+DNS = "architect-pc.tail1234.ts.net"
 TS_URL = f"https://{DNS}"
 TS_URL_8443 = f"https://{DNS}:8443"
 OFF = ["serve", "--https=443", "--set-path=/", "off"]  # removes "/" on 443 and nothing else
@@ -68,7 +68,7 @@ if env("FAKE_TS_PIDFILE"):
 
 state = env("FAKE_TS_STATE", "running")
 https = env("FAKE_TS_HTTPS", "1") == "1"
-dns = env("FAKE_TS_DNS", "oracle-pc.tail1234.ts.net.")
+dns = env("FAKE_TS_DNS", "architect-pc.tail1234.ts.net.")
 serve_file = env("FAKE_TS_SERVE_FILE")
 slow = float(env("FAKE_TS_SLOW", "0"))
 if slow:
@@ -168,7 +168,7 @@ if args == ["status", "--json"]:
         "BackendState": backend,
         "AuthURL": "https://login.tailscale.com/a/1a2b3c4d" if state == "needslogin" else "",
         "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"] if up else None,
-        "Self": {"DNSName": dns if up else "", "HostName": "oracle-pc",
+        "Self": {"DNSName": dns if up else "", "HostName": "architect-pc",
                  "TailscaleIPs": ["fd7a:115c:a1e0::1", "100.101.102.103"] if up else None, "Online": up},
         "Health": [],
         "MagicDNSSuffix": "tail1234.ts.net",
@@ -397,17 +397,17 @@ STATUS_RUNNING = {
     "BackendState": "Running",
     "AuthURL": "",
     "TailscaleIPs": ["fd7a:115c:a1e0::1", "100.101.102.103"],
-    "Self": {"DNSName": "Oracle-PC.tail1234.ts.net.", "HostName": "Oracle-PC",
+    "Self": {"DNSName": "Architect-PC.tail1234.ts.net.", "HostName": "Architect-PC",
              "TailscaleIPs": ["fd7a:115c:a1e0::1", "100.101.102.103"], "Online": True},
     "CurrentTailnet": {"Name": "owner@example.com", "MagicDNSSuffix": "tail1234.ts.net", "MagicDNSEnabled": True},
-    "CertDomains": ["oracle-pc.tail1234.ts.net"],
+    "CertDomains": ["architect-pc.tail1234.ts.net"],
 }
 
 
 def test_parse_status_running():
     st = parse_status(STATUS_RUNNING)
     assert st == TSStatus(installed=True, running=True, logged_in=True, backend_state="Running",
-                          dns_name="oracle-pc.tail1234.ts.net", ipv4="100.101.102.103", https_available=True,
+                          dns_name="architect-pc.tail1234.ts.net", ipv4="100.101.102.103", https_available=True,
                           auth_url="", tailnet="owner@example.com")
 
 
@@ -459,12 +459,12 @@ def test_parse_serve_status_variants():
     assert (link.what, link.target, link.replaceable) == ("redirect", "https://example.com/", True)
     plain = parse_serve_status({"TCP": {"443": {"HTTP": True}},
                                 "Web": {f"{DNS}:443": {"Handlers": {"/": {"Proxy": LOCAL}}}}})
-    assert plain.foreign(PORT) and plain.what == "http" and not plain.replaceable  # no HTTPS there: not Oracle's
+    assert plain.foreign(PORT) and plain.what == "http" and not plain.replaceable  # no HTTPS there: not Architect's
     two = parse_serve_status({"Web": {f"{DNS}:443": {"Handlers": {"/": {"Proxy": LOCAL}}},
                                       "old-name.tail1234.ts.net:443": {"Handlers": {"/": {"Proxy": OTHER}}}}})
     assert two.foreign(PORT) and two.what == "mixed" and not two.replaceable and OTHER in two.conflict(PORT)
     other_path = parse_serve_status({"Web": {f"{DNS}:443": {"Handlers": {"/grafana": {"Proxy": "http://127.0.0.1:3000"}}}}})
-    assert other_path == ServeInfo()  # Oracle can take "/" next to it
+    assert other_path == ServeInfo()  # Architect can take "/" next to it
     other_port = {"TCP": {"8443": {"HTTPS": True}},
                   "Web": {f"{DNS}:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}}
     assert parse_serve_status(other_port) == ServeInfo()
@@ -475,10 +475,10 @@ def test_parse_serve_status_variants():
 
 
 @pytest.mark.parametrize("target,ok", [
-    ("http://127.0.0.1:8484", True), ("http://localhost:8484/", True), ("127.0.0.1:8484", True),
-    ("8484", True), ("http://[::1]:8484", True), ("https://127.0.0.1:8484", False),
-    ("http://127.0.0.1:8485", False), ("http://10.0.0.1:8484", False), ("http://127.0.0.1:8484/sub", False),
-    ("http://127.0.0.1:99999", False), ("http://127.0.0.1:8484?x=1", False), ("", False), (None, False),
+    ("http://127.0.0.1:8686", True), ("http://localhost:8686/", True), ("127.0.0.1:8686", True),
+    ("8686", True), ("http://[::1]:8686", True), ("https://127.0.0.1:8686", False),
+    ("http://127.0.0.1:8687", False), ("http://10.0.0.1:8686", False), ("http://127.0.0.1:8686/sub", False),
+    ("http://127.0.0.1:99999", False), ("http://127.0.0.1:8686?x=1", False), ("", False), (None, False),
     ("unix:/tmp/sock", False), ("http://127.0.0.1", False),
 ])
 def test_is_local_target(target, ok):
@@ -785,7 +785,7 @@ async def test_enable_serve_failures(fake, mode, expect):
 
 
 async def test_enable_serve_validates_the_port(fake):
-    for bad in (0, 70000, -1, True, "8484", None):
+    for bad in (0, 70000, -1, True, "8686", None):
         with pytest.raises(ValueError):
             await fake.ts.enable_serve(bad)
     assert fake.calls() == []
@@ -955,14 +955,14 @@ async def test_old_share_from_before_a_port_change_is_still_ours(fake, clock, tm
     assert (await old.apply("tailscale"))["state"] == "on"
     assert json.loads(state.read_text()) == {"servedPort": PORT}
 
-    # Oracle restarted with --port 9000; the share for 8484 (serve --bg) is still there.
+    # Architect restarted with --port 9000; the share for 8686 (serve --bg) is still there.
     m = RemoteManager(fake.ts, 9000, state_path=state)
     st = await m.apply("off")
     assert st == {"mode": "off", "state": "off", "url": "", "actionUrl": "", "message": remote.MSG_OFF}
     assert parse_serve_status(fake.serve_cfg()).proxy is None  # removed, not left on the tailnet
     assert json.loads(state.read_text()) == {"servedPort": None}
 
-    # Without that memory a share for 8484 belongs to someone else again: left alone.
+    # Without that memory a share for 8686 belongs to someone else again: left alone.
     fake.set_serve(ours_config())
     st = await RemoteManager(fake.ts, 9000, state_path=state).apply("tailscale")
     assert st["state"] == "error" and LOCAL in st["message"]
@@ -983,7 +983,7 @@ async def test_old_share_is_replaced_when_tailscale_is_turned_on(fake, clock, tm
 
 
 def test_served_port_state_file_problems(tmp_path):
-    for content in ("not json", "[1]", '{"servedPort": "8484"}', '{"servedPort": 70000}'):
+    for content in ("not json", "[1]", '{"servedPort": "8686"}', '{"servedPort": 70000}'):
         (tmp_path / "remote.json").write_text(content)
         assert RemoteManager(StubTailscale(), 9000, state_path=tmp_path / "remote.json")._old_ports() == ()
     assert ServeInfo(proxy=LOCAL).conflict(9000, (PORT,)) == ""
@@ -1087,10 +1087,10 @@ async def test_lan_mode(fake, clock, monkeypatch):
     m = RemoteManager(fake.ts, PORT)
     await m.apply("tailscale")
     st = await m.apply("lan")
-    assert (st["mode"], st["state"], st["url"]) == ("lan", "on", "http://192.168.1.20:8484")
-    assert "http://192.168.1.20:8484" in st["message"]
+    assert (st["mode"], st["state"], st["url"]) == ("lan", "on", "http://192.168.1.20:8686")
+    assert "http://192.168.1.20:8686" in st["message"]
     assert m.bind_addrs() == ["0.0.0.0"]
-    assert await m.urls() == ["http://192.168.1.20:8484", "http://10.0.0.5:8484", LOCAL]
+    assert await m.urls() == ["http://192.168.1.20:8686", "http://10.0.0.5:8686", LOCAL]
     assert parse_serve_status(fake.serve_cfg()).proxy is None  # Tailscale sharing switched off
 
     addrs[:] = []
@@ -1101,7 +1101,7 @@ async def test_lan_mode(fake, clock, monkeypatch):
     assert await m.urls() == [LOCAL]
     addrs[:] = ["192.168.50.2"]
     clock.advance(remote.CACHE_SECONDS + 1)
-    assert (await m.status())["url"] == "http://192.168.50.2:8484"
+    assert (await m.status())["url"] == "http://192.168.50.2:8686"
 
     st = await m.apply("off")
     assert m.bind_addrs() == [] and st["state"] == "off" and await m.urls() == [LOCAL]
@@ -1444,7 +1444,7 @@ async def test_is_listening_is_quick_and_never_raises(monkeypatch):
 
 
 async def test_listening_program_is_windows_only_and_has_a_deadline(monkeypatch):
-    from oracle import llamasrv
+    from architect import llamasrv
 
     asked: list[int] = []
 
@@ -1470,11 +1470,11 @@ async def test_listening_program_is_windows_only_and_has_a_deadline(monkeypatch)
 
 
 # ---------------------------------------------------------------------------
-# "Replace": the owner gives the address to Oracle
+# "Replace": the owner gives the address to Architect
 # ---------------------------------------------------------------------------
 
 
-async def test_replace_removes_the_other_share_and_shares_oracle(fake, clock, tmp_path):
+async def test_replace_removes_the_other_share_and_shares_architect(fake, clock, tmp_path):
     state = tmp_path / "remote.json"
     start = with_path(merged(ours_config(OTHER), ours_config("http://127.0.0.1:3000", port=8443)))
     fake.set_serve(start)
@@ -1510,7 +1510,7 @@ async def test_replace_with_nothing_in_the_way_just_turns_tailscale_on(fake, clo
     assert (st["state"], st["url"]) == ("on", TS_URL) and "conflict" not in st
     assert serve_cmds(fake.calls()) == [["serve", "--bg", "--yes", "--https=443", LOCAL]]
     assert m.mode == "tailscale"
-    st = await m.resolve("replace", LOCAL)  # Oracle's own share is never "replaced"
+    st = await m.resolve("replace", LOCAL)  # Architect's own share is never "replaced"
     assert st["state"] == "on" and len(serve_cmds(fake.calls())) == 1
 
 
@@ -1535,7 +1535,7 @@ async def test_replace_never_touches_an_open_windows_share(fake, clock):
 
 
 async def test_replace_makes_a_public_share_private(fake, clock):
-    """The other share had Funnel on (public internet): Oracle's never has."""
+    """The other share had Funnel on (public internet): Architect's never has."""
     fake.set_serve(ours_config(OTHER, funnel=True))
     m = RemoteManager(fake.ts, PORT)
     st = await m.resolve("replace", (await m.apply("tailscale"))["conflict"]["target"])
@@ -1543,7 +1543,7 @@ async def test_replace_makes_a_public_share_private(fake, clock):
     assert parse_serve_status(fake.serve_cfg()) == ServeInfo(proxy=LOCAL)
 
 
-async def test_never_on_while_funnel_is_on_for_oracles_port(fake, clock):
+async def test_never_on_while_funnel_is_on_for_architects_port(fake, clock):
     for port in (443, 8443):
         fake.set_serve(merged(ours_config(OTHER), ours_config(funnel=True, port=port)) if port != 443
                        else ours_config(funnel=True))
@@ -1589,11 +1589,11 @@ async def test_resolve_while_tailscale_is_not_ready_says_what_it_needs(fake, clo
 
 
 # ---------------------------------------------------------------------------
-# "Keep both": Oracle on its own port
+# "Keep both": Architect on its own port
 # ---------------------------------------------------------------------------
 
 
-async def test_keep_both_shares_oracle_on_8443_and_remembers_it(fake, clock, tmp_path):
+async def test_keep_both_shares_architect_on_8443_and_remembers_it(fake, clock, tmp_path):
     state = tmp_path / "remote.json"
     fake.set_serve(with_path(ours_config(OTHER)))
     m = RemoteManager(fake.ts, PORT, state_path=state)
@@ -1616,7 +1616,7 @@ async def test_keep_both_shares_oracle_on_8443_and_remembers_it(fake, clock, tmp
 
 
 async def test_a_conflict_that_went_away_by_itself_is_not_shown_any_longer(fake, clock, probe):
-    """The other share is removed by hand while Oracle may not run `tailscale serve` again yet
+    """The other share is removed by hand while Architect may not run `tailscale serve` again yet
     (it tried a moment ago): the status no longer offers choices for something that is gone."""
     fake.env("FAKE_TS_SERVE", "fail")
     m = RemoteManager(fake.ts, PORT)
@@ -1670,7 +1670,7 @@ async def test_keep_both_is_not_offered_when_every_port_is_taken(fake, clock, tm
 
 async def test_another_programs_funnel_on_443_is_left_alone(fake, clock, tmp_path):
     """Only another path (``/hook``) is shared on 443, but through Funnel (public): sharing "/"
-    there would switch that Funnel off, so Oracle asks, and "Keep both" goes to 8443."""
+    there would switch that Funnel off, so Architect asks, and "Keep both" goes to 8443."""
     public = {"TCP": {"443": {"HTTPS": True}}, "Web": {f"{DNS}:443": {"Handlers": {"/hook": GRAFANA}}},
               "AllowFunnel": {f"{DNS}:443": True}}
     fake.set_serve(public)
@@ -1685,8 +1685,8 @@ async def test_another_programs_funnel_on_443_is_left_alone(fake, clock, tmp_pat
     assert fake.serve_cfg()["AllowFunnel"] == {f"{DNS}:443": True}  # still public, as its owner set it
 
 
-async def test_keep_both_reuses_a_port_that_already_shares_oracle(fake, clock):
-    """E.g. remote.json was lost: the share on 8443 that points at Oracle is Oracle's."""
+async def test_keep_both_reuses_a_port_that_already_shares_architect(fake, clock):
+    """E.g. remote.json was lost: the share on 8443 that points at Architect is Architect's."""
     fake.set_serve(merged(ours_config(OTHER), ours_config(port=8443)))
     m = RemoteManager(fake.ts, PORT)
     assert (await m.apply("tailscale"))["conflict"]["keepBothUrl"] == TS_URL_8443
@@ -1705,7 +1705,7 @@ async def test_keep_both_never_picks_the_gateways_own_port(fake, clock):
     assert serve_cmds(fake.calls()) == [["serve", "--bg", "--yes", "--https=10000", "http://127.0.0.1:8443"]]
 
 
-async def test_off_and_home_wifi_remove_only_oracles_share_on_its_port(fake, clock, tmp_path, monkeypatch):
+async def test_off_and_home_wifi_remove_only_architects_share_on_its_port(fake, clock, tmp_path, monkeypatch):
     monkeypatch.setattr(remote, "_raw_ipv4s", lambda: ("192.168.1.20", ["192.168.1.20"]))
     state = tmp_path / "remote.json"
     others = with_path(with_path(ours_config(OTHER)), port=8443)
@@ -1727,7 +1727,7 @@ async def test_off_and_home_wifi_remove_only_oracles_share_on_its_port(fake, clo
         state.unlink()
 
 
-async def test_off_finds_oracles_share_on_another_port_without_the_state_file(fake, clock):
+async def test_off_finds_architects_share_on_another_port_without_the_state_file(fake, clock):
     fake.set_serve(merged(ours_config(OTHER), ours_config(port=10000), ours_config("http://127.0.0.1:3000", port=8443)))
     st = await RemoteManager(fake.ts, PORT).apply("off")
     assert st["state"] == "off"
@@ -1739,7 +1739,7 @@ async def test_old_share_on_the_kept_port_is_replaced_after_a_port_change(fake, 
     state = tmp_path / "remote.json"
     state.write_text(json.dumps({"servedPort": PORT, "httpsPort": 8443}))
     fake.set_serve(merged(ours_config(OTHER), ours_config(port=8443)))
-    m = RemoteManager(fake.ts, 9000, state_path=state)  # Oracle restarted with --port 9000
+    m = RemoteManager(fake.ts, 9000, state_path=state)  # Architect restarted with --port 9000
     st = await m.apply("tailscale")
     assert (st["state"], st["url"]) == ("on", TS_URL_8443)
     assert serve_cmds(fake.calls()) == [["serve", "--https=8443", "--set-path=/", "off"],
@@ -1749,7 +1749,7 @@ async def test_old_share_on_the_kept_port_is_replaced_after_a_port_change(fake, 
 
 
 async def test_conflict_on_the_kept_port_offers_the_way_back(fake, clock, tmp_path, probe):
-    """Oracle was on 8443; meanwhile 443 became free and something else took 8443."""
+    """Architect was on 8443; meanwhile 443 became free and something else took 8443."""
     state = tmp_path / "remote.json"
     state.write_text(json.dumps({"servedPort": PORT, "httpsPort": 8443}))
     fake.set_serve(ours_config("http://127.0.0.1:3000", port=8443))

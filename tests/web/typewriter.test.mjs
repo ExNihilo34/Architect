@@ -1,10 +1,10 @@
-// Unit tests for oracle/web/assets/ui/typewriter.js (the pacing and the cut points of the
+// Unit tests for architect/web/assets/ui/typewriter.js (the pacing and the cut points of the
 // letter-by-letter reveal) and for the block-by-block rendering in markdown.js that goes with it.
 //   node --test tests/web/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PACE, paceStep, arrivalRate, clusterEnd, newReveal, feedReveal, revealStep, revealAll, advance, gateAt, gateOpen } from '../../oracle/web/assets/ui/typewriter.js';
-import { renderMarkdown, renderMarkdownBlocks, normalizeMarkdown } from '../../oracle/web/assets/markdown.js';
+import { PACE, paceStep, arrivalRate, clusterEnd, newReveal, feedReveal, revealStep, revealAll, advance, gateAt, gateOpen } from '../../architect/web/assets/ui/typewriter.js';
+import { renderMarkdown, renderMarkdownBlocks, normalizeMarkdown } from '../../architect/web/assets/markdown.js';
 
 const FRAME = 1000 / 60;
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} expected ${b} ± ${eps}, got ${a}`);
@@ -12,11 +12,11 @@ const visible = (html) => html.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').rep
 const openHtml = (src) => renderMarkdownBlocks(src, { open: true }).blocks.map((b) => b.html).join('');
 
 // A reply with everything in it, like the ones the models write.
-const DOC = `Here's a quick overview of **how Oracle runs models** on your PC 🚀, with a *small* example.
+const DOC = `Here's a quick overview of **how Architect runs models** on your PC 🚀, with a *small* example.
 
 ## How it works
 
-1. Oracle starts *llama.cpp* in the background.
+1. Architect starts *llama.cpp* in the background.
 2. The model loads into \`GPU memory\` (this takes a few seconds).
 
 Things worth knowing:

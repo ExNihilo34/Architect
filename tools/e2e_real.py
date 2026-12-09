@@ -1,26 +1,26 @@
-"""End-to-end test of Oracle against a REAL llama.cpp build and a real (tiny) model.
+"""End-to-end test of Architect against a REAL llama.cpp build and a real (tiny) model.
 
 Runs on the Windows CI runner (it also works on Linux/macOS where llama.cpp
-publishes builds). Only the standard library is used, so it tests Oracle from
+publishes builds). Only the standard library is used, so it tests Architect from
 the outside exactly as the web app and the iPhone app talk to it.
 
-    python tools/e2e_real.py [--backend cpu] [--model user/repo:QUANT] [--exe dist/Oracle/Oracle.exe]
+    python tools/e2e_real.py [--backend cpu] [--model user/repo:QUANT] [--exe dist/Architect/Architect.exe]
 
 Steps:
- 1. start Oracle headless in a fresh data folder on a free port (ORACLE_GITHUB_TOKEN, if set, is
+ 1. start Architect headless in a fresh data folder on a free port (ARCHITECT_GITHUB_TOKEN, if set, is
     passed on to it) and check that it serves the chat web app itself: the page, every file the
-    page and its scripts ask for, the manifest and its icons (a built Oracle.exe that lost its
+    page and its scripts ask for, the manifest and its icons (a built Architect.exe that lost its
     web folder still answers the API)
  2. install llama.cpp through the API and wait until the engine is ready (if GitHub's API
     rate limit stops it, wait for the limit to reset and try once more; set
-    ORACLE_GITHUB_TOKEN so Oracle's release lookup is authenticated, as CI does);
-    then check that Oracle found out how much memory the PC has and what its processor is
+    ARCHITECT_GITHUB_TOKEN so Architect's release lookup is authenticated, as CI does);
+    then check that Architect found out how much memory the PC has and what its processor is
  3. download a tiny model through the API (first candidate that exists)
  4. select it, chat with it over the streaming API, check the reply
  5. the 2.0 features with the real model (check_features): Status lists them and knows the
     model's context size and whether it uses tools and thinks; "Save a test report" writes its
     report and the model passes its forced tool call and control-token checks (the file is
-    deleted again); the tool loop (source tree only: Oracle is started with ORACLE_TEST_TOOLS=1,
+    deleted again); the tool loop (source tree only: Architect is started with ARCHITECT_TEST_TOOLS=1,
     which the built app ignores, so a message that names the test tool get_code makes the model
     call it and answer with its code); a reply at the thinking level Low thinks first; a text
     file added to a project is read and a chat in the project answers from it; a message lined
@@ -36,8 +36,8 @@ Steps:
  5b. voice typing (check_voice): download whisper.cpp's CPU build and Whisper's tiny English
     model through the API, then dictate real speech (Windows' speech synthesizer, or whisper.cpp's
     own sample recording) in one-second pieces and check the words that come back
- 9. restart Oracle and time "launch → first word of a reply" (the 60-second promise); each
-    time Oracle is stopped, nothing it started from its data folder (llama-server, whisper-server)
+ 9. restart Architect and time "launch → first word of a reply" (the 60-second promise); each
+    time Architect is stopped, nothing it started from its data folder (llama-server, whisper-server)
     may stay running
 
 Prints a JSON summary and exits non-zero on failure.
@@ -46,18 +46,18 @@ Two more checks, each run instead of the steps above:
 
     python tools/e2e_real.py --check-builds
 
-asks GitHub for llama.cpp's newest releases, exactly as Oracle does before an install, and checks
-that Oracle finds a complete download for every kind of graphics card on a Windows PC (CUDA with
-its runtime archive, Vulkan, AMD ROCm, Intel SYCL, CPU). Nothing is downloaded. It imports Oracle's
-own code (oracle/engine.py), so it runs from the source tree with the requirements installed.
+asks GitHub for llama.cpp's newest releases, exactly as Architect does before an install, and checks
+that Architect finds a complete download for every kind of graphics card on a Windows PC (CUDA with
+its runtime archive, Vulkan, AMD ROCm, Intel SYCL, CPU). Nothing is downloaded. It imports Architect's
+own code (architect/engine.py), so it runs from the source tree with the requirements installed.
 
-    python tools/e2e_real.py --installer dist/Oracle-Setup-v1.2.3.exe
+    python tools/e2e_real.py --installer dist/Architect-Setup-v1.2.3.exe
 
-(Windows only; meant for a CI machine, because it really installs and uninstalls Oracle for the
-current user) installs Oracle silently, checks the installed copy starts, serves the web app and
-has registered "start with Windows", installs again over the running Oracle (Setup has to close it
-by itself), installs once more the way Oracle updates itself (Setup with /RELAUNCH=tray closes
-Oracle and must start it again by itself), then uninstalls while Oracle is running and checks that the program, its shortcut and
+(Windows only; meant for a CI machine, because it really installs and uninstalls Architect for the
+current user) installs Architect silently, checks the installed copy starts, serves the web app and
+has registered "start with Windows", installs again over the running Architect (Setup has to close it
+by itself), installs once more the way Architect updates itself (Setup with /RELAUNCH=tray closes
+Architect and must start it again by itself), then uninstalls while Architect is running and checks that the program, its shortcut and
 the start-up entry are gone while the data folder is kept.
 """
 
@@ -90,9 +90,9 @@ TINY_MODELS = [
 ]
 STARTUP_BUDGET_S = 60.0
 GITHUB_API = "https://api.github.com"
-TOKEN_ENV = "ORACLE_GITHUB_TOKEN"  # CI: Oracle's release lookup authenticates with it
-TEST_TOOLS_ENV = "ORACLE_TEST_TOOLS"  # source tree only: the test tool get_code (oracle/toolkit.py)
-VOICE_TINY_ENV = "ORACLE_VOICE_TINY"  # voice typing downloads Whisper's tiny English model (oracle/voice.py)
+TOKEN_ENV = "ARCHITECT_GITHUB_TOKEN"  # CI: Architect's release lookup authenticates with it
+TEST_TOOLS_ENV = "ARCHITECT_TEST_TOOLS"  # source tree only: the test tool get_code (architect/toolkit.py)
+VOICE_TINY_ENV = "ARCHITECT_VOICE_TINY"  # voice typing downloads Whisper's tiny English model (architect/voice.py)
 # What the voice check says (Windows' own speech synthesizer reads it, three times with pauses, so
 # the dictation is long enough to be cut at pauses like long speech is), and the words it must hear.
 VOICE_SENTENCE = "The quick brown fox jumps over the lazy dog. Please remind me to water the plants tomorrow morning."
@@ -105,7 +105,7 @@ FEATURES = ("tools", "projects", "screen", "effort", "queue")
 PROJECT_NOTES = "The roof offer is 12,400 euros. The roof tiles are red."
 PROJECT_QUESTION = "What colour are the roof tiles?"  # (the answer, "red", is only in the file)
 LONG_PROMPT = "Count from 1 to 150, with each number on a line of its own."  # (seconds on a CPU)
-REPORT_SECONDS = 45 * 60  # "Save a test report": up to 10 minutes per check (oracle/diagnose.py)
+REPORT_SECONDS = 45 * 60  # "Save a test report": up to 10 minutes per check (architect/diagnose.py)
 RATE_LIMIT_MAX_WAIT_S = 20 * 60  # longest wait for GitHub's API limit to reset (then fail)
 RATE_LIMIT_FALLBACK_WAIT_S = 60.0  # when GitHub doesn't say when (secondary limits)
 # Any of the proxy headers makes a request "not from this PC" (tailscale serve adds this one).
@@ -133,7 +133,7 @@ def free_port() -> int:
 
 
 class Client:
-    """Talks to Oracle as the PC's own browser would (local trust + same-origin Origin header).
+    """Talks to Architect as the PC's own browser would (local trust + same-origin Origin header).
 
     ``origin=False``: like another program on the PC (an OpenAI-compatible app or a script),
     which sends no Origin header. ``token``: sent as ``Authorization: Bearer`` (an API key)."""
@@ -157,7 +157,7 @@ class Client:
         data = None if body is None else json.dumps(body).encode()
         h = self.headers()
         if data is not None:
-            h["Content-Type"] = "application/json"  # Oracle refuses changes without it (415)
+            h["Content-Type"] = "application/json"  # Architect refuses changes without it (415)
         h.update(headers or {})
         r = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
         try:
@@ -215,12 +215,12 @@ def wait_until(fn, timeout: float, what: str, interval: float = 1.0):
     raise Fail(f"timed out after {timeout:.0f}s waiting for {what} (last: {last!r})")
 
 
-SELF_UPDATE_OFF_ENV = "ORACLE_NO_SELF_UPDATE"  # oracle.selfupdate.DISABLE_ENV
+SELF_UPDATE_OFF_ENV = "ARCHITECT_NO_SELF_UPDATE"  # architect.selfupdate.DISABLE_ENV
 
 
-def oracle_env(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
-    """The environment Oracle is started with: this script's own, with ORACLE_GITHUB_TOKEN
-    passed on (trimmed) when it is set, so Oracle's llama.cpp release lookup authenticates to
+def architect_env(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+    """The environment Architect is started with: this script's own, with ARCHITECT_GITHUB_TOKEN
+    passed on (trimmed) when it is set, so Architect's llama.cpp release lookup authenticates to
     GitHub's API. A blank value is left out."""
     env = dict(os.environ if base is None else base)
     token = env.pop(TOKEN_ENV, "").strip()
@@ -230,25 +230,25 @@ def oracle_env(base: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     return env
 
 
-def start_oracle(exe: Optional[str], home: Path, port: int) -> subprocess.Popen:
-    """Oracle, headless, on this data folder and port. From the source tree it runs in toolkit
-    test mode (ORACLE_TEST_TOOLS=1: the test tool get_code; a built Oracle.exe ignores it)."""
-    env = oracle_env()
+def start_architect(exe: Optional[str], home: Path, port: int) -> subprocess.Popen:
+    """Architect, headless, on this data folder and port. From the source tree it runs in toolkit
+    test mode (ARCHITECT_TEST_TOOLS=1: the test tool get_code; a built Architect.exe ignores it)."""
+    env = architect_env()
     env[VOICE_TINY_ENV] = "1"  # the voice check downloads a 32 MB model, not 574 MB
     if exe:
         cmd = [exe]
     else:
-        cmd = [sys.executable, "-m", "oracle"]
+        cmd = [sys.executable, "-m", "architect"]
         env[TEST_TOOLS_ENV] = "1"
     cmd += ["--headless", "--no-window", "--home", str(home), "--port", str(port), "--verbose"]
-    log = open(home / "e2e-oracle-stdout.log", "ab")  # noqa: SIM115
+    log = open(home / "e2e-architect-stdout.log", "ab")  # noqa: SIM115
     kw: dict[str, Any] = {"cwd": str(ROOT), "stdout": log, "stderr": subprocess.STDOUT, "env": env}
     if sys.platform == "win32":
         kw["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     return subprocess.Popen(cmd, **kw)
 
 
-def stop_oracle(p: subprocess.Popen) -> None:
+def stop_architect(p: subprocess.Popen) -> None:
     if p.poll() is not None:
         return
     p.terminate()
@@ -260,7 +260,7 @@ def stop_oracle(p: subprocess.Popen) -> None:
 
 
 def check_hardware(c: Client) -> dict:
-    """What Oracle found out about this PC must be real: the build for the PC's graphics card and
+    """What Architect found out about this PC must be real: the build for the PC's graphics card and
     the "will this model fit" advice are worked out from it. A detection that quietly failed
     reports no memory and no processor name."""
     hw = c.ok("GET", "/api/hardware")
@@ -313,10 +313,10 @@ def running_programs(platform: str = sys.platform, run=subprocess.run) -> list[t
 
 
 def check_engine_stopped(home: Path, timeout: float = 20.0, *, programs=running_programs) -> None:
-    """After Oracle has gone, nothing it started from its data folder (llama-server and the
+    """After Architect has gone, nothing it started from its data folder (llama-server and the
     per-model copies its router starts) may still be running: a leftover keeps the graphics
-    card's memory and the port. Oracle is ended here the hard way (TerminateProcess on Windows),
-    so this is the "kill with Oracle" job doing its work; it may take a moment."""
+    card's memory and the port. Architect is ended here the hard way (TerminateProcess on Windows),
+    so this is the "kill with Architect" job doing its work; it may take a moment."""
     def left() -> list[tuple[int, str]]:
         return [(pid, exe) for pid, exe in programs() if _inside(exe, str(home))]
 
@@ -327,7 +327,7 @@ def check_engine_stopped(home: Path, timeout: float = 20.0, *, programs=running_
         still = left()
     if still:
         names = ", ".join(f"{Path(exe).name} (process {pid})" for pid, exe in still[:5])
-        raise Fail(f"Oracle was stopped, but programs it started are still running after {timeout:.0f} s: {names}")
+        raise Fail(f"Architect was stopped, but programs it started are still running after {timeout:.0f} s: {names}")
 
 
 def hf_exists(model_id: str) -> bool:
@@ -346,11 +346,11 @@ def github_rate_limit_wait(token: str = "", opener=urllib.request.urlopen,
                            now=time.time) -> Optional[float]:
     """Seconds until GitHub's core API limit resets, if it is used up right now; else None.
 
-    Checks the token's limit (what Oracle uses when ORACLE_GITHUB_TOKEN is set) and this
+    Checks the token's limit (what Architect uses when ARCHITECT_GITHUB_TOKEN is set) and this
     machine's unauthenticated one. GET /rate_limit itself doesn't count against the limit."""
     waits: list[float] = []
     for auth in ([token, ""] if token else [""]):
-        headers = {"Accept": "application/vnd.github+json", "User-Agent": "oracle-e2e"}
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "architect-e2e"}
         if auth:
             headers["Authorization"] = f"Bearer {auth}"
         try:
@@ -364,7 +364,7 @@ def github_rate_limit_wait(token: str = "", opener=urllib.request.urlopen,
 
 
 def _rate_limited(message: str) -> bool:
-    """Oracle's plain-English install error says GitHub's request limit was reached."""
+    """Architect's plain-English install error says GitHub's request limit was reached."""
     low = (message or "").lower()
     return "github" in low and "limit" in low
 
@@ -491,7 +491,7 @@ def check_model_facts(c: Client) -> dict:
 
 
 def parse_report(text: str) -> dict[str, list[str]]:
-    """The blocks of a test report (oracle/diagnose.py render): title -> its lines."""
+    """The blocks of a test report (architect/diagnose.py render): title -> its lines."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: dict[str, list[str]] = {}
     title = ""
@@ -507,7 +507,7 @@ def parse_report(text: str) -> dict[str, list[str]]:
 def check_report(c: Client, *, tools: bool) -> dict:
     """"Save a test report" (Settings → About, on the PC) with the real engine: the report is
     saved (on the Desktop) and its model checks pass (a forced tool call when the model uses
-    tools; control tags read as plain text after Oracle's protection). The file, and the folder of
+    tools; control tags read as plain text after Architect's protection). The file, and the folder of
     search pages saved beside it, are deleted again."""
     def made():
         code, out = c.req("POST", "/api/diagnose", {}, timeout=REPORT_SECONDS)
@@ -532,15 +532,15 @@ def check_report(c: Client, *, tools: bool) -> dict:
     for name in wanted:
         if not any(line.startswith("Pass") for line in blocks.get(name, [])):
             raise Fail(f"test report, {name}: {blocks.get(name)!r}\n{text[:3000]}")
-    if not text.startswith("Oracle test report"):
+    if not text.startswith("Architect test report"):
         raise Fail(f"the test report doesn't start as it should: {text[:300]!r}")
     return {"seconds": round(time.monotonic() - t, 1),
             "results": {k: (v[0] if v else "")[:120] for k, v in blocks.items()}}
 
 
 def check_tool_loop(c: Client) -> dict:
-    """(Oracle started with ORACLE_TEST_TOOLS=1.) The tool loop with the real engine: a message
-    that names the test tool get_code makes the model call it (forced, one round), Oracle runs
+    """(Architect started with ARCHITECT_TEST_TOOLS=1.) The tool loop with the real engine: a message
+    that names the test tool get_code makes the model call it (forced, one round), Architect runs
     it, and the model answers with the code it returned."""
     def check(message: dict) -> str:
         steps = [(s.get("tool"), s.get("status"), s.get("result")) for s in message.get("steps") or []]
@@ -614,7 +614,7 @@ def check_project(c: Client) -> dict:
 
 
 def check_v21(c: Client) -> dict:
-    """What Oracle 2.1 adds, with the real engine: the features are listed; a note in Oracle's
+    """What Architect 2.1 adds, with the real engine: the features are listed; a note in Architect's
     memory can be written, read, exported and deleted; the list of artifacts answers; a project
     has a chat of its own; and a thread started by hand begins to work by itself (its task
     appears as its first message and a reply is being written or has been) and stops when told.
@@ -653,7 +653,7 @@ def check_v21(c: Client) -> dict:
             if state == "failed":
                 raise Fail(f"the thread failed: {_short(chat.get('thread'))}")
             messages = chat.get("messages") or []
-            started = bool(messages) and messages[0].get("via") == "oracle:task"
+            started = bool(messages) and messages[0].get("via") == "architect:task"
             return chat if started and (chat.get("generating") or len(messages) > 1 or state != "working") else None
 
         t = time.monotonic()
@@ -809,7 +809,7 @@ def check_voice(c: Client, home: Path) -> dict:
 
 
 def check_features(c: Client, step, *, model_id: str, source: bool) -> None:
-    """Step 5 of run(): the 2.0 features with the real model. ``source``: Oracle runs from the
+    """Step 5 of run(): the 2.0 features with the real model. ``source``: Architect runs from the
     source tree (in toolkit test mode). The first of TINY_MODELS must use tools and think."""
     facts = check_model_facts(c)
     step("2.0 features listed", **facts)
@@ -852,7 +852,7 @@ def check_openai(c: Client, headers: Optional[dict] = None, max_tokens: int = 16
 
 
 def check_web_app(c: Client) -> dict:
-    """Oracle serves the chat web app itself, not only the API: the page, every file the page
+    """Architect serves the chat web app itself, not only the API: the page, every file the page
     refers to, every script those scripts import, the manifest and its icons. Each must arrive
     (200), have content and be the right kind of file: an unknown path outside /assets and /icons
     is answered with the page itself, so a missing manifest would otherwise look fine.
@@ -895,7 +895,7 @@ def check_web_app(c: Client) -> dict:
 
 def check_remote_refused(c: Client, port: int) -> None:
     """A request with a proxy header (as through tailscale serve) is not "this PC": it needs
-    pairing (401). A Host that names Oracle's port under another name is refused (403: DNS
+    pairing (401). A Host that names Architect's port under another name is refused (403: DNS
     rebinding protection; older versions answered 401)."""
     code, _ = c.req("GET", "/api/status", headers=REMOTE_LOOKING)
     _expect(code, (401,), "a forwarded (remote) request")
@@ -947,7 +947,7 @@ _NVIDIA_OLD = {"name": "NVIDIA GeForce GTX 1080", "vendor": "nvidia", "vramBytes
 _AMD = {"name": "AMD Radeon RX 7900 XTX", "vendor": "amd", "vramBytes": 24 * _GiB, "integrated": False}
 _ARC = {"name": "Intel(R) Arc(TM) A770 Graphics", "vendor": "intel", "vramBytes": 16 * _GiB, "integrated": False}
 _UHD = {"name": "Intel(R) UHD Graphics 770", "vendor": "intel", "vramBytes": 128 * 1024 ** 2, "integrated": True}
-# (the PC, its graphics cards, the engine type asked for, the build Oracle must choose, the
+# (the PC, its graphics cards, the engine type asked for, the build Architect must choose, the
 # builds it must be able to fall back to). "auto" is what a new owner gets; the rest can be
 # chosen in Settings → llama.cpp. A CUDA build is two archives: llama.cpp and NVIDIA's runtime.
 BUILD_CASES: list[tuple[str, list[dict], str, str, tuple[str, ...]]] = [
@@ -963,20 +963,20 @@ BUILD_CASES: list[tuple[str, list[dict], str, str, tuple[str, ...]]] = [
 BUILDS_PLATFORM, BUILDS_MACHINE = "win32", "AMD64"  # what owners run, whatever runs this check
 
 
-def _oracle_engine() -> Any:
-    """Oracle's own oracle/engine.py, from this source tree."""
+def _architect_engine() -> Any:
+    """Architect's own architect/engine.py, from this source tree."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from oracle import engine
+    from architect import engine
 
     return engine
 
 
 def plan_builds(rel: Any) -> list[dict]:
-    """For every PC in BUILD_CASES, the llama.cpp build Oracle would install from ``rel`` (an
-    ``oracle.engine.Release``, with its ``older`` releases to fall back on). Raises Fail naming
+    """For every PC in BUILD_CASES, the llama.cpp build Architect would install from ``rel`` (an
+    ``architect.engine.Release``, with its ``older`` releases to fall back on). Raises Fail naming
     every PC that would get no build, the wrong one, or an incomplete set of files."""
-    engine = _oracle_engine()
+    engine = _architect_engine()
     out: list[dict] = []
     problems: list[str] = []
     for what, gpus, asked, expected, fallbacks in BUILD_CASES:
@@ -993,7 +993,7 @@ def plan_builds(rel: Any) -> list[dict]:
         names = engine._BACKEND_NAMES
         missing = [names.get(f, f) for f in fallbacks if f not in [c.backend for c in plan[1:]]]
         if first.backend != expected:
-            problems.append(f"{what} ({asked}): Oracle would install the {first.label} build, not the "
+            problems.append(f"{what} ({asked}): Architect would install the {first.label} build, not the "
                             f"{names.get(expected, expected)} build")
         elif bad:
             problems.append(f"{what} ({asked}): incomplete files in the release list: {', '.join(bad)}")
@@ -1004,19 +1004,19 @@ def plan_builds(rel: Any) -> list[dict]:
         out.append({"pc": what, "asked": asked, "build": f"{first.rel.tag} {first.label}", "files": files,
                     "fallbacks": [f"{c.rel.tag} {c.label}" for c in plan[1:]]})
     if problems:
-        raise Fail(f"llama.cpp {rel.tag}: Oracle finds no complete download for: " + "; ".join(problems))
+        raise Fail(f"llama.cpp {rel.tag}: Architect finds no complete download for: " + "; ".join(problems))
     return out
 
 
 def check_builds(*, latest=None, rate_limit_wait=None, sleep=time.sleep) -> dict:
-    """Ask GitHub for llama.cpp's newest releases the way Oracle does (Installer.latest(), as a
+    """Ask GitHub for llama.cpp's newest releases the way Architect does (Installer.latest(), as a
     Windows PC) and run plan_builds() on the answer. Waits once for GitHub's API rate limit."""
-    engine = _oracle_engine()
+    engine = _architect_engine()
     if latest is None:
         def latest() -> Any:
             import asyncio
 
-            tmp = Path(tempfile.gettempdir()) / "oracle-e2e-unused"  # nothing is downloaded
+            tmp = Path(tempfile.gettempdir()) / "architect-e2e-unused"  # nothing is downloaded
             installer = engine.Installer(tmp / "engine", tmp / "temp", platform=BUILDS_PLATFORM,
                                          machine=BUILDS_MACHINE)
             return asyncio.run(installer.latest())
@@ -1028,7 +1028,7 @@ def check_builds(*, latest=None, rate_limit_wait=None, sleep=time.sleep) -> dict
             break
         except engine.UserError as exc:
             if attempt == 2 or not _rate_limited(exc.message):
-                raise Fail(f"Oracle couldn't read llama.cpp's releases: {exc.message}") from exc
+                raise Fail(f"Architect couldn't read llama.cpp's releases: {exc.message}") from exc
             wait = rate_limit_wait()
             wait = RATE_LIMIT_FALLBACK_WAIT_S if wait is None else wait
             if wait > RATE_LIMIT_MAX_WAIT_S:
@@ -1040,26 +1040,26 @@ def check_builds(*, latest=None, rate_limit_wait=None, sleep=time.sleep) -> dict
 
 
 # ---------------------------------------------------------------------------
-# --installer: install, upgrade over a running Oracle, uninstall (Windows)
+# --installer: install, upgrade over a running Architect, uninstall (Windows)
 # ---------------------------------------------------------------------------
 
-# What packaging/installer.iss and Oracle itself use (tests/test_packaging.py keeps them in step).
-INSTALL_DIR = ("Programs", "Oracle")  # under %LOCALAPPDATA% (DefaultDirName)
-DATA_DIR = ("Oracle",)  # under %LOCALAPPDATA%: chats and settings, kept by the uninstaller
-START_MENU_SHORTCUT = ("Microsoft", "Windows", "Start Menu", "Programs", "Oracle.lnk")  # under %APPDATA%
+# What packaging/installer.iss and Architect itself use (tests/test_packaging.py keeps them in step).
+INSTALL_DIR = ("Programs", "Architect")  # under %LOCALAPPDATA% (DefaultDirName)
+DATA_DIR = ("Architect",)  # under %LOCALAPPDATA%: chats and settings, kept by the uninstaller
+START_MENU_SHORTCUT = ("Microsoft", "Windows", "Start Menu", "Programs", "Architect.lnk")  # under %APPDATA%
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_VALUE = "Oracle"
-DEFAULT_PORT = 8484
+RUN_VALUE = "Architect"
+DEFAULT_PORT = 8686
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 
 
 
 def check_app_update(c: Client) -> dict:
-    """Settings → About → "Check now": Oracle asks GitHub for its own newest release. A build
+    """Settings → About → "Check now": Architect asks GitHub for its own newest release. A build
     being tested is never older than the newest release, so there must be nothing to install."""
     info = c.ok("POST", "/api/app-update/check", {})
     if info.get("state") not in ("current", "available", "ready"):
-        raise Fail(f"Oracle's update check ended in state {info.get('state')!r}: {info.get('message')}")
+        raise Fail(f"Architect's update check ended in state {info.get('state')!r}: {info.get('message')}")
     msg = info.get("message") or ""
     if info.get("latest") and "source" not in msg:
         raise Fail(f"the update check offers {info['latest']}, which isn't newer than this build ({info.get('current')})")
@@ -1088,12 +1088,12 @@ def _answers(port: int) -> bool:
         code, out = Client(port).req("GET", "/api/ping", timeout=3)
     except OSError:
         return False
-    return code == 200 and isinstance(out, dict) and out.get("app") == "oracle"
+    return code == 200 and isinstance(out, dict) and out.get("app") == "architect"
 
 
 def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.platform) -> dict:
-    """Install Oracle with the real installer, check the installed copy, install again over the
-    running Oracle, uninstall while it runs. See the module docstring. Returns the summary."""
+    """Install Architect with the real installer, check the installed copy, install again over the
+    running Architect, uninstall while it runs. See the module docstring. Returns the summary."""
     summary: dict[str, Any] = {"steps": []}
 
     def step(name: str, **info: Any) -> None:
@@ -1101,23 +1101,23 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
         print(f"[installer] {name} {json.dumps(info) if info else ''}", flush=True)
 
     setup = Path(setup_exe).resolve()
-    logs = Path(logs_out or tempfile.mkdtemp(prefix="oracle-installer-logs-")).resolve()
+    logs = Path(logs_out or tempfile.mkdtemp(prefix="architect-installer-logs-")).resolve()
     running: list[subprocess.Popen] = []
     data_dir: Optional[Path] = None
     try:
         if platform != "win32":
-            raise Fail("--installer only works on Windows: it runs Oracle's Windows installer")
+            raise Fail("--installer only works on Windows: it runs Architect's Windows installer")
         if not setup.is_file():
             raise Fail(f"no installer at {setup}")
         logs.mkdir(parents=True, exist_ok=True)
         local = Path(os.environ["LOCALAPPDATA"])
         app_dir, data_dir = local.joinpath(*INSTALL_DIR), local.joinpath(*DATA_DIR)
-        exe = app_dir / "Oracle.exe"
+        exe = app_dir / "Architect.exe"
         shortcut = Path(os.environ["APPDATA"]).joinpath(*START_MENU_SHORTCUT)
         if exe.exists() or _answers(DEFAULT_PORT):
-            raise Fail("Oracle is already installed or running here; this check is for a clean CI machine")
+            raise Fail("Architect is already installed or running here; this check is for a clean CI machine")
 
-        # Oracle's automatic updates stay off here (Setup passes this on to the Oracle it starts).
+        # Architect's automatic updates stay off here (Setup passes this on to the Architect it starts).
         os.environ[SELF_UPDATE_OFF_ENV] = "1"
 
         def setup_run(program: Path, log_name: str, what: str, extra: tuple[str, ...] = ()) -> None:
@@ -1126,12 +1126,12 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
                 raise Fail(f"{what} ended with exit code {done.returncode} (see {log_name})")
 
         def start() -> subprocess.Popen:
-            """The installed Oracle with its normal data folder and port, as after sign-in, but
+            """The installed Architect with its normal data folder and port, as after sign-in, but
             without tray icon and window."""
             p = subprocess.Popen([str(exe), "--headless", "--no-window"], cwd=str(app_dir),  # noqa: S603
-                                 env=oracle_env(), creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                                 env=architect_env(), creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
             running.append(p)
-            wait_until(lambda: _answers(DEFAULT_PORT), 90, "the installed Oracle to answer")
+            wait_until(lambda: _answers(DEFAULT_PORT), 90, "the installed Architect to answer")
             return p
 
         # 1. install
@@ -1142,16 +1142,16 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
         step("installed", folder=str(app_dir))
 
         # 2. the installed copy works: a separate data folder and port, then stopped again
-        home = Path(tempfile.mkdtemp(prefix="oracle-installed-"))
+        home = Path(tempfile.mkdtemp(prefix="architect-installed-"))
         port = free_port()
-        quick = start_oracle(str(exe), home, port)
+        quick = start_architect(str(exe), home, port)
         try:
             c = Client(port)
-            wait_until(lambda: c.ok("GET", "/api/ping"), 90, "the installed Oracle to answer")
+            wait_until(lambda: c.ok("GET", "/api/ping"), 90, "the installed Architect to answer")
             step("installed copy serves the web app", **check_web_app(c),
                  version=c.ok("GET", "/api/ping").get("version"))
         finally:
-            stop_oracle(quick)
+            stop_architect(quick)
             for extra in [*(home / "logs").glob("*.log"), *home.glob("*.log")]:
                 shutil.copy2(extra, logs / f"installed-{extra.name}")
             shutil.rmtree(home, ignore_errors=True)
@@ -1160,38 +1160,38 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
         first = start()
         registered = run_value() or ""
         if str(exe).lower() not in registered.lower():
-            raise Fail(f"\"start with Windows\" isn't registered for the installed Oracle (Run value: {registered!r})")
+            raise Fail(f"\"start with Windows\" isn't registered for the installed Architect (Run value: {registered!r})")
         step("start with Windows registered", command=registered)
 
-        # 4. a newer Setup run while Oracle is running: Setup closes Oracle by itself
-        setup_run(setup, "upgrade.log", "Setup, run again while Oracle was running,")
+        # 4. a newer Setup run while Architect is running: Setup closes Architect by itself
+        setup_run(setup, "upgrade.log", "Setup, run again while Architect was running,")
         try:
             first.wait(30)
         except subprocess.TimeoutExpired:
-            raise Fail("Setup replaced Oracle's files but the running Oracle was not closed") from None
+            raise Fail("Setup replaced Architect's files but the running Architect was not closed") from None
         if not exe.exists() or not list(app_dir.rglob("web/index.html")):
-            raise Fail("after installing over the old copy, Oracle's files are incomplete")
-        step("installed over a running Oracle")
+            raise Fail("after installing over the old copy, Architect's files are incomplete")
+        step("installed over a running Architect")
 
-        # 4b. the way Oracle updates itself (oracle/selfupdate.py): Setup with /RELAUNCH=tray closes
-        # the running Oracle and, once the new files are in, starts Oracle again by itself
+        # 4b. the way Architect updates itself (architect/selfupdate.py): Setup with /RELAUNCH=tray closes
+        # the running Architect and, once the new files are in, starts Architect again by itself
         updating = start()
-        setup_run(setup, "self-update.log", "Setup, run the way Oracle updates itself,", ("/SP-", "/NOCANCEL", "/RELAUNCH=tray"))
+        setup_run(setup, "self-update.log", "Setup, run the way Architect updates itself,", ("/SP-", "/NOCANCEL", "/RELAUNCH=tray"))
         try:
             updating.wait(30)
         except subprocess.TimeoutExpired:
-            raise Fail("a self-update Setup didn't close the running Oracle") from None
-        wait_until(lambda: _answers(DEFAULT_PORT), 120, "Setup to start Oracle again after a self-update")
-        step("self-update restarted Oracle")
-        subprocess.run([str(exe), "--quit"], timeout=60)  # noqa: S603 - the Oracle Setup started
-        wait_until(lambda: not _answers(DEFAULT_PORT), 60, "the restarted Oracle to quit")
+            raise Fail("a self-update Setup didn't close the running Architect") from None
+        wait_until(lambda: _answers(DEFAULT_PORT), 120, "Setup to start Architect again after a self-update")
+        step("self-update restarted Architect")
+        subprocess.run([str(exe), "--quit"], timeout=60)  # noqa: S603 - the Architect Setup started
+        wait_until(lambda: not _answers(DEFAULT_PORT), 60, "the restarted Architect to quit")
 
-        # 5. uninstall while Oracle is running again
+        # 5. uninstall while Architect is running again
         second = start()
         uninstaller = sorted(app_dir.glob("unins*.exe"))[0]
         setup_run(uninstaller, "uninstall.log", "the uninstaller")
         wait_until(lambda: not exe.exists() and second.poll() is not None, 90,
-                   "the uninstaller to stop Oracle and remove its program files")
+                   "the uninstaller to stop Architect and remove its program files")
         left = [n for n, there in (("the Start menu shortcut", shortcut.exists()),
                                    ("the start-with-Windows entry", run_value() is not None)) if there]
         if left:
@@ -1205,10 +1205,10 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
         summary["error"] = f"{type(exc).__name__}: {exc}"
     finally:
         for p in running:
-            stop_oracle(p)
-        if data_dir is not None and logs.is_dir():  # what the installed Oracle logged
+            stop_architect(p)
+        if data_dir is not None and logs.is_dir():  # what the installed Architect logged
             for extra in (data_dir / "logs").glob("*.log"):
-                shutil.copy2(extra, logs / f"oracle-{extra.name}")
+                shutil.copy2(extra, logs / f"architect-{extra.name}")
         if not summary.get("ok") and logs.is_dir():
             print_log_tails(logs)
     return summary
@@ -1216,10 +1216,10 @@ def check_installer(setup_exe: str, logs_out: str = "", *, platform: str = sys.p
 
 def run(args: argparse.Namespace) -> dict:
     summary: dict[str, Any] = {"steps": []}
-    home = Path(tempfile.mkdtemp(prefix="oracle-e2e-"))
+    home = Path(tempfile.mkdtemp(prefix="architect-e2e-"))
     port = free_port()
     c = Client(port)
-    proc = start_oracle(args.exe, home, port)
+    proc = start_architect(args.exe, home, port)
     summary["home"] = str(home)
 
     def step(name: str, **info: Any) -> None:
@@ -1228,7 +1228,7 @@ def run(args: argparse.Namespace) -> dict:
 
     try:
         t = time.monotonic()
-        wait_until(lambda: c.ok("GET", "/api/ping"), 60, "Oracle to answer")
+        wait_until(lambda: c.ok("GET", "/api/ping"), 60, "Architect to answer")
         step("gateway up", seconds=round(time.monotonic() - t, 2))
         st = c.ok("GET", "/api/status")
         if not st.get("firstRun"):
@@ -1243,7 +1243,7 @@ def run(args: argparse.Namespace) -> dict:
         wait_until(lambda: c.ok("GET", "/api/status")["server"].get("state") == "running", 120, "llama-server")
         step("server running")
         step("hardware detected", **check_hardware(c))
-        step("Oracle's own update check", **check_app_update(c))
+        step("Architect's own update check", **check_app_update(c))
 
         # 3. model
         candidates = [args.model] if args.model else TINY_MODELS
@@ -1265,7 +1265,7 @@ def run(args: argparse.Namespace) -> dict:
 
         # 4. select + chat. Thinking is turned off for the test model (also exercising per-model
         # settings): tiny thinking models such as Qwen 3.5 0.8B can think in circles until the
-        # context is full and never answer, which would only test the model, not Oracle.
+        # context is full and never answer, which would only test the model, not Architect.
         c.ok("POST", "/api/models/settings", {"id": model["id"], "settings": {"thinking": "off"}})
         t = time.monotonic()
         c.ok("POST", "/api/models/select", {"id": model["id"]})
@@ -1293,30 +1293,30 @@ def run(args: argparse.Namespace) -> dict:
         check_api_key(c, port)
         step("api key")
 
-        # 9. restart and time launch -> first token. Stopping Oracle must stop llama-server too.
-        stop_oracle(proc)
+        # 9. restart and time launch -> first token. Stopping Architect must stop llama-server too.
+        stop_architect(proc)
         check_engine_stopped(home)
-        step("llama-server stopped with Oracle")
+        step("llama-server stopped with Architect")
         port2 = free_port()
         c = Client(port2)
         t0 = time.monotonic()
-        proc = start_oracle(args.exe, home, port2)
-        wait_until(lambda: c.ok("GET", "/api/ping"), 60, "Oracle to answer after restart", 0.2)
+        proc = start_architect(args.exe, home, port2)
+        wait_until(lambda: c.ok("GET", "/api/ping"), 60, "Architect to answer after restart", 0.2)
         up = round(time.monotonic() - t0, 2)
         res = chat_once(c, "Say hello in three words.", t0=t0)
         step("restart to first word", gatewaySeconds=up, firstTokenSeconds=res["firstTokenS"])
         summary["startupSeconds"] = res["firstTokenS"]
         if res["firstTokenS"] is None or res["firstTokenS"] > STARTUP_BUDGET_S:
             raise Fail(f"launch to first word took {res['firstTokenS']} s (budget {STARTUP_BUDGET_S:.0f} s)")
-        stop_oracle(proc)  # this time while a model is loaded and has just answered
+        stop_architect(proc)  # this time while a model is loaded and has just answered
         check_engine_stopped(home)
-        step("llama-server stopped with Oracle again")
+        step("llama-server stopped with Architect again")
         summary["ok"] = True
     except Exception as exc:
         summary["ok"] = False
         summary["error"] = f"{type(exc).__name__}: {exc}"
     finally:
-        stop_oracle(proc)
+        stop_architect(proc)
         if not summary.get("ok"):
             print_log_tails(home)
         logs = home / "logs"
@@ -1347,14 +1347,14 @@ def print_log_tails(home: Path, lines: int = 80) -> None:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--backend", default="cpu")
-    p.add_argument("--model", default=os.environ.get("ORACLE_E2E_MODEL", ""))
-    p.add_argument("--exe", default="", help="test a built Oracle.exe instead of the source tree")
-    p.add_argument("--logs-out", default="", help="copy Oracle's logs here (CI artifact)")
+    p.add_argument("--model", default=os.environ.get("ARCHITECT_E2E_MODEL", ""))
+    p.add_argument("--exe", default="", help="test a built Architect.exe instead of the source tree")
+    p.add_argument("--logs-out", default="", help="copy Architect's logs here (CI artifact)")
     p.add_argument("--keep", action="store_true", help="keep the temporary data folder")
     p.add_argument("--check-builds", action="store_true",
                    help="only check that llama.cpp's newest release has a download for every graphics card")
     p.add_argument("--installer", default="", metavar="SETUP_EXE",
-                   help="only test this Oracle-Setup exe: install, upgrade, uninstall (Windows CI machines)")
+                   help="only test this Architect-Setup exe: install, upgrade, uninstall (Windows CI machines)")
     args = p.parse_args()
     if args.check_builds:
         try:

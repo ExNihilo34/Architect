@@ -1,4 +1,4 @@
-"""oracle.tools.prompt: the prompt texts, the context budget, and the text rules of a reply
+"""architect.tools.prompt: the prompt texts, the context budget, and the text rules of a reply
 with tools (call markup held back, links guarded, sources and the summary of the steps)."""
 
 from __future__ import annotations
@@ -8,9 +8,9 @@ from datetime import date
 
 import pytest
 
-from oracle.tools import ToolSpec, est_tokens
-from oracle.tools import prompt as texts
-from oracle.tools.prompt import (
+from architect.tools import ToolSpec, est_tokens
+from architect.tools import prompt as texts
+from architect.tools.prompt import (
     MarkupGate,
     budgets,
     canonical_address,

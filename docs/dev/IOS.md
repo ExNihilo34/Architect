@@ -1,39 +1,39 @@
-# Oracle for iPhone (ios/)
+# Architect for iPhone (ios/)
 
-A native SwiftUI app that talks to the Oracle server on the PC over the same HTTP API as the web
+A native SwiftUI app that talks to the Architect server on the PC over the same HTTP API as the web
 app (docs/API.md). Same understated Matrix-inspired look (design tokens in WEB_UI.md), same
 Claude-app-style flow.
 
 ## Project
 
 ```
-ios/Oracle.xcodeproj/project.pbxproj    hand-written, Xcode 16+ format (objectVersion 77) using
-                                        PBXFileSystemSynchronizedRootGroup for the Oracle/ and
-                                        OracleTests/ folders. iOS app target "Oracle", bundle id
-                                        com.exnihilo34.oracle, iOS 17.0+, iPhone + iPad, Swift 5
+ios/Architect.xcodeproj/project.pbxproj    hand-written, Xcode 16+ format (objectVersion 77) using
+                                        PBXFileSystemSynchronizedRootGroup for the Architect/ and
+                                        ArchitectTests/ folders. iOS app target "Architect", bundle id
+                                        com.exnihilo34.architect, iOS 17.0+, iPhone + iPad, Swift 5
                                         language mode (Swift 6 OK), automatic signing,
                                         DEVELOPMENT_TEAM empty (user picks it). Unit-test target
-                                        "OracleTests" (bundle com.exnihilo34.oracle.tests, hosted
+                                        "ArchitectTests" (bundle com.exnihilo34.architect.tests, hosted
                                         in the app: TEST_HOST/BUNDLE_LOADER, no MARKETING_VERSION
                                         of its own).
-ios/Oracle/App/OracleApp.swift          @main App (with AppModel and ChatController)
-ios/Oracle-Info.plist                   next to the project, outside the synchronized folder: only
+ios/Architect/App/ArchitectApp.swift          @main App (with AppModel and ChatController)
+ios/Architect-Info.plist                   next to the project, outside the synchronized folder: only
                                         the App Transport Security exceptions (see "ATS" below);
                                         every other key comes from INFOPLIST_KEY_* build settings
-ios/Oracle/Assets.xcassets              AppIcon (1024 single-size), AccentColor (#3DD68C)
-ios/Oracle/...                          sources: App/, Networking/, Design/, Views/, Support/
-ios/OracleTests/                        XCTest: *Tests.swift, Fixture.swift, Fixtures/*.json
+ios/Architect/Assets.xcassets              AppIcon (1024 single-size), AccentColor (#3DD68C)
+ios/Architect/...                          sources: App/, Networking/, Design/, Views/, Support/
+ios/ArchitectTests/                        XCTest: *Tests.swift, Fixture.swift, Fixtures/*.json
 ios/project.yml                         XcodeGen spec mirroring the project (to regenerate it)
 ios/README.md                           plain-English install steps (see "Getting it onto the iPhone")
 ```
 
 No third-party packages. Must build with
-`xcodebuild -project ios/Oracle.xcodeproj -scheme Oracle -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`
+`xcodebuild -project ios/Architect.xcodeproj -scheme Architect -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`
 (CI runs this on a `macos-26` GitHub runner: for pushes and pull requests that change `ios/`,
 for every version tag, where the release waits for it, and by hand. The job fails unless this
 committed project builds and its tests pass, see "Tests"). A shared scheme lives at
-`ios/Oracle.xcodeproj/xcshareddata/xcschemes/Oracle.xcscheme`; its Test action runs
-OracleTests (not parallelized). A new file in `Oracle/` or `OracleTests/` needs no project
+`ios/Architect.xcodeproj/xcshareddata/xcschemes/Architect.xcscheme`; its Test action runs
+ArchitectTests (not parallelized). A new file in `Architect/` or `ArchitectTests/` needs no project
 change (synchronized folders); a new target or folder outside them needs the same change in
 `project.pbxproj`, the scheme and `project.yml`.
 
@@ -45,8 +45,8 @@ change (synchronized folders); a new target or folder outside them needs the sam
   `<server>/#pair=ABCD-EFGH` into both fields). Calls `POST /api/pair` with `kind: "app"` and the
   device name (`UIDevice.current.name`). Stores server URL in UserDefaults and the token in the
   Keychain (`kSecClassGenericPassword`, accessible after first unlock). Friendly errors: "Can't reach
-  your PC. Is it on and awake, Oracle running and Tailscale on?", "That code didn't work or expired.
-  Make a new one in Oracle → Settings → Connect iPhone."
+  your PC. Is it on and awake, Architect running and Tailscale on?", "That code didn't work or expired.
+  Make a new one in Architect → Settings → Connect iPhone."
 * **Chats list** (sidebar/drawer like the Claude app: `NavigationSplitView` on iPad, a slide-in
   drawer or list on iPhone): New chat button, search, Starred + Recents grouped by date,
   swipe actions (Star, Rename, Delete), pull to refresh, a pulsing dot on chats being generated.
@@ -90,22 +90,22 @@ change (synchronized folders); a new target or folder outside them needs the sam
   trailing slash and `#pair=` fragments); JSON with camelCase keys; ISO 8601 dates with fractional
   seconds tolerant decoding; 401 → back to the Connect screen. Both URLSessions refuse cookies;
   the token lives in the Keychain only and is sent as `Authorization: Bearer` (the gateway hands
-  the `oracle_token` cookie to browsers only).
+  the `architect_token` cookie to browsers only).
 * ATS: HTTPS `*.ts.net` works without exceptions. For plain-HTTP fallback addresses
-  (`http://100.x.y.z:8484`, LAN IPs) use an `Info.plist` kept OUTSIDE the synchronized `Oracle/`
-  folder (e.g. `ios/Oracle-Info.plist`, referenced by `INFOPLIST_FILE`, merged with the generated
+  (`http://100.x.y.z:8686`, LAN IPs) use an `Info.plist` kept OUTSIDE the synchronized `Architect/`
+  folder (e.g. `ios/Architect-Info.plist`, referenced by `INFOPLIST_FILE`, merged with the generated
   keys) containing `NSAppTransportSecurity` → `NSAllowsLocalNetworking` = YES and
   `NSExceptionDomains` for the CIDR ranges `100.64.0.0/10`, `192.168.0.0/16`, `10.0.0.0/8`,
   `172.16.0.0/12`, each with `NSExceptionAllowsInsecureHTTPLoads` = YES (iOS 17+ needs explicit
   IP/CIDR exceptions; do NOT add `NSAllowsArbitraryLoads`: it is ignored when other ATS keys are
-  present). Plus `NSLocalNetworkUsageDescription` ("Oracle connects to your PC on your home
-  network.") and `NSCameraUsageDescription` ("Scan the pairing QR code shown by Oracle on your
+  present). Plus `NSLocalNetworkUsageDescription` ("Architect connects to your PC on your home
+  network.") and `NSCameraUsageDescription` ("Scan the pairing QR code shown by Architect on your
   PC."). The system may deny the first local-network request while it asks permission: retry.
 * SSE parsing: split the byte stream at LF only (`SSELineParser`). `AsyncLineSequence` also splits
   at U+0085/U+2028/U+2029, which JSON may carry unescaped (the gateway escapes them since 1.0.1,
   for apps built from 1.0.0). Every `data:` line is one complete event.
 
-## Oracle 2.0 on the phone
+## Architect 2.0 on the phone
 
 Everything below is switched on by `features` in `GET /api/status` ("tools", "projects",
 "screen", "effort", "queue"; `App/Features.swift`, `AppModel.hasTools` and friends). A 1.0.x PC
@@ -150,9 +150,9 @@ anything on the PC's screen.
   a project (or finding it gone) takes the new, empty chat on screen out of it, as does a 404
   `That project doesn't exist any more.` when the chat is made. "Move to project…" in a chat's
   menu and the sidebar's long-press menu; a project chat's title reads "Project / Chat".
-* **Screen control** (view only): while `status.screen.active`, a banner "Oracle is controlling
+* **Screen control** (view only): while `status.screen.active`, a banner "Architect is controlling
   the PC." with Stop (`POST /api/screen/stop`) sits under the toolbar, and the message box says
-  "Oracle is controlling the PC. You can send again when it has finished." instead of sending.
+  "Architect is controlling the PC. You can send again when it has finished." instead of sending.
 * **Thinking** (effort): a button next to the model button (Auto plus the levels in
   `status.model.effort`, every level when the PC doesn't say), sticky per chat
   (`PATCH /api/chats/{id}` `effort`), sent with send and regenerate; greyed out, with "This model
@@ -176,11 +176,11 @@ EffortPicker, QueueRows}.swift`, `Views/Projects/*.swift`.
 
 ## Tests
 
-`ios/OracleTests` is an XCTest bundle hosted in the app (`@testable import Oracle`). Run it with
+`ios/ArchitectTests` is an XCTest bundle hosted in the app (`@testable import Architect`). Run it with
 Product → Test in Xcode, or:
 
 ```
-xcodebuild -project ios/Oracle.xcodeproj -scheme Oracle \
+xcodebuild -project ios/Architect.xcodeproj -scheme Architect \
   -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO test
 ```
 
@@ -196,11 +196,11 @@ xcodebuild -project ios/Oracle.xcodeproj -scheme Oracle \
   project texts (sizes, capacity line, upload rows), the link rule and how a refused link is
   shown.
 
-Fixtures (`OracleTests/Fixtures/`, copied into the test bundle; `Fixture.swift` also finds them
+Fixtures (`ArchitectTests/Fixtures/`, copied into the test bundle; `Fixture.swift` also finds them
 next to the source file):
 
 * exported by the PC's preview tool:
-  `python tools/ui_preview.py --export-fixtures ios/OracleTests/Fixtures` writes
+  `python tools/ui_preview.py --export-fixtures ios/ArchitectTests/Fixtures` writes
   `search_chat.json`, `search_events.json`, `search_reply_damaged.json`,
   `search_reply_steps_string.json`, `project.json`, `project_no_model.json`, `projects.json` and
   `project_chat.json`. Re-export after changing the API shape and run the tests.
@@ -226,7 +226,7 @@ Manual check on a phone before a release (the tests can't see layout or the stre
 
 * Needs a Mac with Xcode 26 or 27. Xcode 27.2 can also pair
   the iPhone over Wi-Fi from its Device Hub.
-* Free: open `ios/Oracle.xcodeproj`, Xcode → Settings → Accounts → add Apple ID, select the
+* Free: open `ios/Architect.xcodeproj`, Xcode → Settings → Accounts → add Apple ID, select the
   "Personal Team" under Signing & Capabilities, plug in the iPhone, enable Developer Mode on the
   iPhone (Settings → Privacy & Security → Developer Mode), press Run. Apps signed this way stop
   opening after 7 days; reconnect and press Run again to refresh.
@@ -234,24 +234,24 @@ Manual check on a phone before a release (the tests can't see layout or the stre
   year; installed through TestFlight each build lasts 90 days. Not needed for everyday use.
 * Until then (and always as a backup): the Home Screen web app.
 
-## Oracle 2.2 on the iPhone: voice typing
+## Architect 2.2 on the iPhone: voice typing
 
 `MicButton` sits in the composer's bottom row (only with `Features.voice` and an enabled
-`OracleStatus.voice` that is not `unavailable`), with a progress ring while the PC downloads it.
+`ArchitectStatus.voice` that is not `unavailable`), with a progress ring while the PC downloads it.
 The first tap on a PC that hasn't set it up asks once and starts `POST /api/voice/install`.
 `DictationController` records with `AVAudioEngine`, converts to 16 kHz mono 16-bit with
 `AVAudioConverter`, and sends a piece about every 0.9 s (`DictationAudioBody`); a piece whose
 answer got lost is sent again with the same `seq`. While it listens, `DictationBar` replaces the
 bottom row (✕, moving bars, clock, ✓, send) and the text field shows
 `VoiceText.compose(before:spoken:)`. The words and rules are in `VoiceText` (tested in
-`OracleTests/VoiceTextTests.swift`). The microphone permission text is
+`ArchitectTests/VoiceTextTests.swift`). The microphone permission text is
 `INFOPLIST_KEY_NSMicrophoneUsageDescription` in both build configurations and `project.yml`.
 
-## Oracle 2.2 on the iPhone: voice conversations, message actions, a steady page
+## Architect 2.2 on the iPhone: voice conversations, message actions, a steady page
 
 The rules without a screen are in `MessageRules` and `TalkRules` (with `TurnDetector`), the same
 as the web app's `ui/msgstate.js` and `ui/talkstate.js`, and tested in
-`OracleTests/MessageRulesTests.swift` and `TalkRulesTests.swift` with the web app's cases.
+`ArchitectTests/MessageRulesTests.swift` and `TalkRulesTests.swift` with the web app's cases.
 
 * **A steady page** (`ConversationView`): `ChatController.turnAnchor` is the person's message of
   the latest turn (`turnCount` changes with each turn; `turnStart` says whether it started here,
@@ -269,26 +269,26 @@ as the web app's `ui/msgstate.js` and `ui/talkstate.js`, and tested in
   wrong (reason chips in a `FlowLayout`, a note); 👍 is saved first and offers a note. An older PC
   gets Copy and Retry of the last reply only.
 * **Read aloud**: `Speaker` fetches each sentence from `POST /api/speech` (two ahead) and plays
-  them through an `AVAudioEngine`; the first tap on a PC without Oracle's voice asks once and
+  them through an `AVAudioEngine`; the first tap on a PC without Architect's voice asks once and
   starts `POST /api/speech/install`.
 * **Voice conversations** (`"talk"`): `TalkButton` (a sound wave) takes Send's place while the box
   is empty; `TalkPanel` takes the message box's place while talking (microphone switch, the circle,
   title and hint, ✕). `TalkController` opens the audio session as `.playAndRecord` / `.voiceChat`
   and one `AVAudioEngine` with voice processing on: the microphone tap feeds `TurnDetector` and the
   turn's dictation (`TalkTurn`, the same calls as voice typing, with 0.7 s of audio from before the
-  speech began), and `Speaker` plays Oracle's voice through the same engine, so the echo is taken
+  speech began), and `Speaker` plays Architect's voice through the same engine, so the echo is taken
   out of what the microphone hears. A turn is sent with `ChatController.sendSpoken`;
   `ChatController.onReply` hands every piece of the reply over, and its sentences are said as
-  they become complete. Talking over Oracle (when `talkInterrupt` is on) or tapping the circle
+  they become complete. Talking over Architect (when `talkInterrupt` is on) or tapping the circle
   stops its voice and the reply. Hold to talk follows `talkMode`. The screen stays on; a phone
   call, Siri or leaving the app ends the conversation; new headphones restart the engine.
 
-## Oracle 2.1 on the iPhone
+## Architect 2.1 on the iPhone
 
 The native app shows a project's own chat and its threads in a section of the project's page
 (`ProjectView.threadsSection`), with each thread's state, and leaves them out of the chat list
-(`ChatSummary.isPlain`). Messages Oracle sent itself (`ChatMessage.via` starts with `oracle`) are
-drawn as notes (`OracleNote`). Answering a thread's question, or writing to a thread, is sending
+(`ChatSummary.isPlain`). Messages Architect sent itself (`ChatMessage.via` starts with `architect`) are
+drawn as notes (`ArchitectNote`). Answering a thread's question, or writing to a thread, is sending
 a message in its chat. Artifacts appear as their code block; the side panel, the library, the
 memory editor and the thread actions (Stop, Run again, Mark as done) are in the web app, which
 the iPhone also opens from the Home Screen.

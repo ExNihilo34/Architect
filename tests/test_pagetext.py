@@ -1,4 +1,4 @@
-"""Tests for oracle.pagetext: a web page as readable text, and the limits that keep a hostile
+"""Tests for architect.pagetext: a web page as readable text, and the limits that keep a hostile
 page from costing time. Pure functions over the files in tests/fixtures/web/ (read as bytes, so
 line endings don't matter)."""
 
@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from oracle import pagetext
-from oracle.pagetext import ExtractCancelled, Page, clean_text, decode_html, extract
+from architect import pagetext
+from architect.pagetext import ExtractCancelled, Page, clean_text, decode_html, extract
 
 FIXTURES = Path(__file__).parent / "fixtures" / "web"
 

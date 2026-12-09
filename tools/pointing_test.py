@@ -1,16 +1,16 @@
-"""Run Oracle's "Test this model" (the pointing test of screen control) against any
-OpenAI-compatible server: Oracle's own ``/v1``, or a llama-server started by hand.
+"""Run Architect's "Test this model" (the pointing test of screen control) against any
+OpenAI-compatible server: Architect's own ``/v1``, or a llama-server started by hand.
 
-    python tools/pointing_test.py --model gemma-3-4b [--url http://127.0.0.1:8484/v1] [--key KEY]
+    python tools/pointing_test.py --model gemma-3-4b [--url http://127.0.0.1:8686/v1] [--key KEY]
     python tools/pointing_test.py --picture pointing.png      (only write the test picture)
 
 It asks the model nine times to click a numbered button on a drawn picture (nothing is clicked,
 the screen is not captured) and scores the answers on the 0-1000 grid, as pixels and with x and
 y swapped, exactly as the button in Settings → Tools does (it uses the same code,
-``oracle.screen.run_pointing_test``). Prints the result as JSON. Exits 0 when the model passes,
+``architect.screen.run_pointing_test``). Prints the result as JSON. Exits 0 when the model passes,
 1 when it fails, 2 when the server could not be asked.
 
-Only the standard library and Oracle's own modules are used; run it from the source tree.
+Only the standard library and Architect's own modules are used; run it from the source tree.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oracle import screen  # noqa: E402
+from architect import screen  # noqa: E402
 
 
 def make_completer(url: str, key: str = "", timeout: float = 300.0) -> Any:
@@ -61,8 +61,8 @@ def make_completer(url: str, key: str = "", timeout: float = 300.0) -> Any:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Oracle's pointing test against an OpenAI-compatible server.")
-    parser.add_argument("--url", default="http://127.0.0.1:8484/v1", help="the server's /v1 address")
+    parser = argparse.ArgumentParser(description="Architect's pointing test against an OpenAI-compatible server.")
+    parser.add_argument("--url", default="http://127.0.0.1:8686/v1", help="the server's /v1 address")
     parser.add_argument("--model", default="", help="the model id the server knows")
     parser.add_argument("--key", default="", help="an API key, if the server needs one")
     parser.add_argument("--picture", default="", help="write the test picture to this file and stop")

@@ -17,14 +17,14 @@ from typing import Any
 import pytest
 from aiohttp import web
 
-from oracle.gateway import create_app
+from architect.gateway import create_app
 from tests.fakes import FakeBackend
 from tests.test_llamasrv import KEY, free_port, mockllama
 
 
 def _load_e2e() -> Any:
     """tools/e2e_real.py (not a package), shared with tests/test_packaging.py when it loaded it."""
-    name = "oracle_e2e_real"
+    name = "architect_e2e_real"
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / "tools" / "e2e_real.py")
@@ -36,7 +36,7 @@ def _load_e2e() -> Any:
 
 
 e2e = _load_e2e()
-WEB_DIR = Path(__file__).resolve().parents[1] / "oracle" / "web"
+WEB_DIR = Path(__file__).resolve().parents[1] / "architect" / "web"
 
 
 @pytest.fixture
@@ -121,7 +121,7 @@ def test_expect_names_what_was_allowed():
 
 
 # ---------------------------------------------------------------------------
-# Step 1: the web app itself is served (a built Oracle.exe without its web folder answers the API)
+# Step 1: the web app itself is served (a built Architect.exe without its web folder answers the API)
 # ---------------------------------------------------------------------------
 
 
@@ -169,13 +169,13 @@ def test_web_app_check_fails_without_the_web_folder(gateway, tmp_path):
 
 def test_web_app_check_fails_for_a_page_without_scripts(gateway, tmp_path):
     port, _ = gateway
-    (tmp_path / "web" / "index.html").write_text("<!doctype html><title>Oracle</title>", encoding="utf-8")
+    (tmp_path / "web" / "index.html").write_text("<!doctype html><title>Architect</title>", encoding="utf-8")
     with pytest.raises(e2e.Fail, match="doesn't load any script"):
         e2e.check_web_app(e2e.Client(port))
 
 
 # ---------------------------------------------------------------------------
-# Step 2: what Oracle found out about the PC; steps 8 and after: nothing left running
+# Step 2: what Architect found out about the PC; steps 8 and after: nothing left running
 # ---------------------------------------------------------------------------
 
 
@@ -264,10 +264,10 @@ def test_running_programs_reads_the_windows_and_ps_listings():
         def __init__(self, code: int, out: str, err: str = ""):
             self.returncode, self.stdout, self.stderr = code, out, err
 
-    win = "4\tC:\\Windows\\System32\\ntoskrnl.exe\r\n812\tC:\\Users\\A B\\AppData\\Local\\Temp\\oracle-e2e-x\\engine\\llama-server.exe\r\n\r\n"
+    win = "4\tC:\\Windows\\System32\\ntoskrnl.exe\r\n812\tC:\\Users\\A B\\AppData\\Local\\Temp\\architect-e2e-x\\engine\\llama-server.exe\r\n\r\n"
     got = e2e.running_programs("win32", run=lambda cmd, **kw: Done(0, win))
     assert got == [(4, "C:\\Windows\\System32\\ntoskrnl.exe"),
-                   (812, "C:\\Users\\A B\\AppData\\Local\\Temp\\oracle-e2e-x\\engine\\llama-server.exe")]
+                   (812, "C:\\Users\\A B\\AppData\\Local\\Temp\\architect-e2e-x\\engine\\llama-server.exe")]
     ps = "    1 /sbin/launchd\n  733 /Users/a/Library/Application Support/x/llama-server\n"
     assert e2e.running_programs("darwin", run=lambda cmd, **kw: Done(0, ps)) == [
         (1, "/sbin/launchd"), (733, "/Users/a/Library/Application Support/x/llama-server")]

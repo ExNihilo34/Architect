@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   T, threadsSupported, kindOf, plainChats, infoOf, stateOf, stateLabel, stateTone, checklistOf, progressOf, progressText,
-  threadLine, optionsOf, actionsFor, groupThreads, countsLine, summaryBadge, reportParts, oracleNote, canRegenerate, titleFromTask,
-} from '../../oracle/web/assets/ui/threadstate.js';
+  threadLine, optionsOf, actionsFor, groupThreads, countsLine, summaryBadge, reportParts, architectNote, canRegenerate, titleFromTask,
+} from '../../architect/web/assets/ui/threadstate.js';
 
 const thread = (state, more = {}, extra = {}) => ({ id: state, title: `T ${state}`, kind: 'thread', thread: { state, task: 'Do it', ...more }, ...extra });
 const steps = (done, total) => Array.from({ length: total }, (_, k) => ({ text: `Step ${k + 1}`, state: k < done ? 'done' : k === done ? 'doing' : 'todo' }));
 
-test('an Oracle without threads, and chats that are not the project’s own', () => {
+test('an Architect without threads, and chats that are not the project’s own', () => {
   assert.equal(threadsSupported({ features: ['projects', 'threads'] }), true);
   assert.equal(threadsSupported({ features: ['projects'] }), false);
   assert.equal(threadsSupported({ features: ['threads'] }), false);
@@ -87,22 +87,22 @@ test('threads are grouped by who has the next move', () => {
   assert.equal(summaryBadge({ threads: [], review: '3' }), '');
 });
 
-test('Oracle’s own messages are notes, never the person’s words', () => {
-  assert.equal(oracleNote({ role: 'user', content: 'Hello' }), null);
-  assert.equal(oracleNote({ role: 'user', content: 'Hello', via: 'dev1a2b3c' }), null);
-  assert.equal(oracleNote({ role: 'assistant', content: 'x', via: 'oracle:task' }), null);
-  assert.deepEqual(oracleNote({ role: 'user', content: ' Compare the offers. ', via: 'oracle:task' }), { kind: 'task', label: T.task, text: 'Compare the offers.' });
-  assert.deepEqual(oracleNote({ role: 'user', content: 'Go on with the next step.', via: 'oracle:go-on' }), { kind: 'go-on', label: T.goOn, text: '' });
-  assert.equal(oracleNote({ role: 'user', content: 'x', via: 'oracle' }).kind, 'go-on');
-  assert.equal(oracleNote({ role: 'user', content: 'Use oak.', via: 'oracle:note' }).kind, 'note');
-  const done = oracleNote({ role: 'user', via: 'oracle:report', content: 'Report from the thread “Roof “A” offers”: it has finished.\nFirst is cheaper.\nIt made: “Table”.' });
+test('Architect’s own messages are notes, never the person’s words', () => {
+  assert.equal(architectNote({ role: 'user', content: 'Hello' }), null);
+  assert.equal(architectNote({ role: 'user', content: 'Hello', via: 'dev1a2b3c' }), null);
+  assert.equal(architectNote({ role: 'assistant', content: 'x', via: 'architect:task' }), null);
+  assert.deepEqual(architectNote({ role: 'user', content: ' Compare the offers. ', via: 'architect:task' }), { kind: 'task', label: T.task, text: 'Compare the offers.' });
+  assert.deepEqual(architectNote({ role: 'user', content: 'Go on with the next step.', via: 'architect:go-on' }), { kind: 'go-on', label: T.goOn, text: '' });
+  assert.equal(architectNote({ role: 'user', content: 'x', via: 'architect' }).kind, 'go-on');
+  assert.equal(architectNote({ role: 'user', content: 'Use oak.', via: 'architect:note' }).kind, 'note');
+  const done = architectNote({ role: 'user', via: 'architect:report', content: 'Report from the thread “Roof “A” offers”: it has finished.\nFirst is cheaper.\nIt made: “Table”.' });
   assert.deepEqual(done, { kind: 'report', label: 'Report: Roof “A” offers', text: 'First is cheaper.\nIt made: “Table”.', title: 'Roof “A” offers', failed: false });
   assert.equal(reportParts('Report from the thread “X”: it could not finish.\nNo model.').failed, true);
   assert.deepEqual(reportParts('Something else'), { title: '', failed: false, body: '' });
   assert.deepEqual(reportParts(undefined), { title: '', failed: false, body: '' });
 });
 
-test('a thread Oracle is running is not written again by hand; names come from the task', () => {
+test('a thread Architect is running is not written again by hand; names come from the task', () => {
   assert.equal(canRegenerate(thread('working')), false);
   assert.equal(canRegenerate(thread('queued')), false);
   assert.equal(canRegenerate(thread('review')), true);

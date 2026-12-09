@@ -1,8 +1,8 @@
-"""Oracle UI preview: serves oracle/web and fakes the whole HTTP API (docs/API.md) in memory.
+"""Architect UI preview: serves architect/web and fakes the whole HTTP API (docs/API.md) in memory.
 
 Lets anyone work on the web app without llama.cpp, a GPU or Windows:
 
-    python tools/ui_preview.py                 # http://127.0.0.1:8484, this PC is trusted
+    python tools/ui_preview.py                 # http://127.0.0.1:8686, this PC is trusted
     python tools/ui_preview.py --port 9000
     python tools/ui_preview.py --first-run     # fresh install: no llama.cpp, no models, no chats
     python tools/ui_preview.py --unauth        # "Require pairing on this PC" is on; ABCD-EFGH always works
@@ -47,7 +47,7 @@ then the hourly limit; the reply's notice), "search text" (a sentence, the searc
 context" (their notices), "no search" (a plain reply), and "search" (think, search, think, read a
 page, think, answer with [1] citations, a link to a source and one to elsewhere, which the PC's
 link rule turns into text). They run whatever the chat's switch says. The finished text, cited
-marks, notices and stepsSummary come from the real oracle.tools.prompt, as on the PC.
+marks, notices and stepsSummary come from the real architect.tools.prompt, as on the PC.
 ``--export-fixtures DIR`` writes the JSON of the "search" reply (chat, stream events, damaged
 variants) for the iPhone app's tests and exits.
 
@@ -65,7 +65,7 @@ chats), "Tax return 2026" (seven bank statements: too much to read at once), "Ga
 and "Book club" (starred, a long description). Every /api/projects route is faked with the real
 checks and sentences: uploads go one at a time (409 while another runs), the announced size is
 checked first (411, 413), the file kind, duplicates and the 50-file limit through the real
-oracle.extract and oracle.projects, and a file is "read" about a second later (a name with "scan"
+architect.extract and architect.projects, and a file is "read" about a second later (a name with "scan"
 ends without text, one with "protected" fails). Chats take and change "projectId"; a reply in a
 project with ready files answers from them with file sources. ``knowledge`` follows the loaded
 model: read in full, or too much (the model can search the files, or not), or no model loaded.
@@ -73,24 +73,24 @@ model: read in full, or too much (the model can search the files, or not), or no
 
 A download whose name contains "broken" stops a quarter of the way with a reason, once; "Continue
 download" then carries on from there. Pages get the same security headers as from the real gateway
-(oracle.gateway.auth), so what its Content-Security-Policy would block is blocked here too.
+(architect.gateway.auth), so what its Content-Security-Policy would block is blocked here too.
 
 Screen control (design 1.4; scenarios 9 and 10): with "screen" in Status.features (POST
 /__preview/screen adds it), Status.screen, the switch of a chat (tools.screen, with the real reasons
-of oracle/screen.py), "Check this PC", "Test this model", the screenshots (PC only) and "Delete
+of architect/screen.py), "Check this PC", "Test this model", the screenshots (PC only) and "Delete
 screenshots now" are faked. A message sent from the PC to a chat with screen control on gets a
 screen run: it looks, then opens Notepad, types a list and saves it, each action asked on the bar
 first (the PC's page shows its cover meanwhile; another device the banner, and Send waits). Every
 change request during a run is answered 423, except the four ways out. A message from another
 device switches the chat off and its reply says why. Another device never gets screenshots or the
-typed text (oracle.gateway's own redaction).
+typed text (architect.gateway's own redaction).
 
-Voice (Oracle 2.2): voice typing (Status.voice, POST /api/dictation...: it "hears" FAKE_DICTATION,
-three words per second of loud audio) and Oracle's voice (Status.speech, POST /api/speech answers a
+Voice (Architect 2.2): voice typing (Status.voice, POST /api/dictation...: it "hears" FAKE_DICTATION,
+three words per second of loud audio) and Architect's voice (Status.speech, POST /api/speech answers a
 soft tone as long as the sentence, and remembers what was said: GET /__preview/spoken) start
 "missing" and download in about two seconds; --voice ready starts with both. A message can be marked
 "spoken". Message actions: edit (a new version), regenerate any reply (messageId), switch versions,
-delete and react work as on the PC (oracle.chats does the versions); GET /__preview/reactions lists
+delete and react work as on the PC (architect.chats does the versions); GET /__preview/reactions lists
 the thumbs given.
 
 Dev-only helpers for tests (all POST, except the two GETs above):
@@ -105,15 +105,15 @@ Dev-only helpers for tests (all POST, except the two GETs above):
                                         /api/projects and /api/projects/{id}), upload (the body of
                                         a file upload arrives over N seconds), diagnose ("Save a
                                         test report" runs N seconds instead of 1.2) or speech (each
-                                        sentence Oracle says, POST /api/speech); 0 turns it off
+                                        sentence Architect says, POST /api/speech); 0 turns it off
     /__preview/features?list=L          Status.features from now on: a comma list of tools,
-                                        projects and effort (?list=tools is an Oracle without
+                                        projects and effort (?list=tools is an Architect without
                                         projects or the Thinking button)
     /__preview/hostile-project          adds a starred project whose name, description, instructions
                                         and file name contain markup; answers {"id": ...}
     /__preview/stall-streams            every open reply stream goes silent without closing, like a
                                         connection that died on the way; new streams work
-    /__preview/restart                  Oracle "restarted": it no longer knows the settings revisions
+    /__preview/restart                  Architect "restarted": it no longer knows the settings revisions
                                         it handed out before
     /__preview/fail-downloads           every running download stops with a reason
     /__preview/engine-problem?kind=K    the next llama.cpp install goes wrong: install (it fails) or
@@ -129,7 +129,7 @@ Dev-only helpers for tests (all POST, except the two GETs above):
                                         both), refuse (Tailscale refuses to remove it), changed
                                         (something else is there by the time "replace" arrives)
     /__preview/web?state=S              how the search services did: ok, resting (DuckDuckGo turned
-                                        Oracle away until 14:30) or offline (nothing answers)
+                                        Architect away until 14:30) or offline (nothing answers)
     /__preview/find?kind=K&seconds=N    how the search for models on the PC ends from now on: found
                                         (two folders), none, ollama (none, but Ollama has models),
                                         partial (found, but it ran out of time), busy (it can't
@@ -169,29 +169,29 @@ from aiohttp import web
 
 ROOT = Path(__file__).resolve().parent.parent
 try:
-    from oracle.gateway.auth import add_security_headers
-except ImportError:  # started as "python tools/ui_preview.py" without Oracle installed
+    from architect.gateway.auth import add_security_headers
+except ImportError:  # started as "python tools/ui_preview.py" without Architect installed
     sys.path.insert(0, str(ROOT))
-    from oracle.gateway.auth import add_security_headers
+    from architect.gateway.auth import add_security_headers
 
-WEB_DIR = ROOT / "oracle" / "web"
+WEB_DIR = ROOT / "architect" / "web"
 GIB = 1024**3
 VERSION = "2.2.0"
 PREVIEW_NEXT_VERSION = "2.3.0"  # the newer release the preview's update check "finds"
-PREVIEW_NOTES = """## Oracle 2.3.0
+PREVIEW_NOTES = """## Architect 2.3.0
 
 - **Something new:** what the next version brings.
 - Fixes and polish.
 """
 PAIR_FIXED = "ABCDEFGH"
-VIEW_COOKIE = "oracle_preview_as"  # "device" or "pc": see the module docstring
+VIEW_COOKIE = "architect_preview_as"  # "device" or "pc": see the module docstring
 # What the fake voice typing "hears": three words per second of loud audio, in this order.
 FAKE_DICTATION = ("Remind me to water the plants tomorrow morning and then call the bakery about the cake for "
                   "Saturday because the party starts at noon and everyone is bringing something to share")
 
 
 def tone_wav(seconds: float, rate: int = 24000) -> bytes:
-    """A soft 220 Hz tone, as the WAV Oracle's voice would be (the preview has no voice)."""
+    """A soft 220 Hz tone, as the WAV Architect's voice would be (the preview has no voice)."""
     import array
     import io
     import wave
@@ -223,14 +223,14 @@ def loud_seconds(pcm: bytes) -> float:
             loud += 1
     return loud * 0.03
 
-# What only the PC may do (the same words as oracle/gateway/server.py).
+# What only the PC may do (the same words as architect/gateway/server.py).
 PC_ONLY_SETTINGS = {
     "enginePath": "The llama.cpp program path",
     "engineBackend": "The llama.cpp version",
     "remoteMode": "Remote access",
     "requireLoginOnPC": "“Require pairing on this PC”",
     "startAtLogin": "“Start with Windows”",
-    "appUpdates": "How Oracle updates itself",
+    "appUpdates": "How Architect updates itself",
     "webSearch": "Web search",
     "webSearchDefault": "“Web search in new chats”",
     "searxngUrl": "The address of your own search service",
@@ -241,10 +241,10 @@ PC_ONLY_SETTINGS = {
     "screenKeepDays": "How long screenshots are kept",
     "voiceDevice": "Where voice typing runs",
 }
-MSG_PC_ONLY_APP_UPDATE = ("Installing an Oracle update restarts Oracle, so it can only be started on the PC "
-                          "itself. With automatic updates on, Oracle installs it by itself when it isn't busy.")
+MSG_PC_ONLY_APP_UPDATE = ("Installing an Architect update restarts Architect, so it can only be started on the PC "
+                          "itself. With automatic updates on, Architect installs it by itself when it isn't busy.")
 MSG_PC_ONLY_CODES = ("For your security, pairing codes can only be made on the PC itself: "
-                     "open Oracle there, then Settings → Connect iPhone.")
+                     "open Architect there, then Settings → Connect iPhone.")
 MSG_PC_ONLY_DEVICES = ("For your security, other devices can only be renamed or removed on the PC itself. "
                        "You can sign out this device here.")
 MSG_PC_ONLY_REMOTE = "For your security, remote access can only be changed on the PC itself."
@@ -253,7 +253,7 @@ MSG_REMOTE_RESOLVE = ("“resolve” must be “replace” (with the “target�
 REMOTE_CONFLICTS = ("leftover", "running", "other", "window", "full", "refuse", "changed")
 TS_ADDRESS = "https://my-pc.tail1234.ts.net"
 RESOLVE_SECONDS = 1.2  # how long settling a conflict takes here (the real thing: up to 25 seconds)
-MSG_TS_ON = "Your iPhone can reach Oracle from anywhere through Tailscale."
+MSG_TS_ON = "Your iPhone can reach Architect from anywhere through Tailscale."
 MSG_PC_ONLY_ENGINE = "For your security, llama.cpp can only be installed or updated on the PC itself."
 MSG_PC_ONLY_FOLDERS = ("For your security, model folders can only be added on the PC itself. "
                        "You can remove folders here.")
@@ -266,18 +266,18 @@ MSG_INSTALL_FAILED = ("Installing llama.cpp failed. Check your internet connecti
                       "Details are in Settings → Logs.")
 MSG_VC_MISSING = ("llama.cpp needs the Microsoft Visual C++ Redistributable, which isn't installed on this "
                   "PC. Download it from https://aka.ms/vc14/vc_redist.x64.exe, install it, then try again.")
-CLASSIC_URL = "http://127.0.0.1:8485/"  # llama.cpp's own chat page, as the real gateway serves it
+CLASSIC_URL = "http://127.0.0.1:8687/"  # llama.cpp's own chat page, as the real gateway serves it
 DELAYS = ("send", "chat", "create", "projects", "upload", "diagnose", "speech")
 MSG_PC_ONLY_FILES = ("For your security, the folders of the PC can only be looked through on the PC itself. "
-                     "Open Oracle there to choose a folder with your models.")
+                     "Open Architect there to choose a folder with your models.")
 MSG_FOLDER_PATH = "Type the full path of a folder, for example D:\\AI\\Models."
 MSG_FOLDER_GONE = "That folder doesn't exist. Check the path, or pick a folder from the list."
-MSG_FOLDER_DENIED = "This folder is protected, so Oracle can't open it."
+MSG_FOLDER_DENIED = "This folder is protected, so Architect can't open it."
 MSG_FOLDER_AWAY = ("This folder can't be reached right now. If it is on another drive, check that the drive "
                    "is connected.")
-MSG_FOLDER_NETWORK = ("Oracle doesn't show what is inside folders on other computers. If your models are "
+MSG_FOLDER_NETWORK = ("Architect doesn't show what is inside folders on other computers. If your models are "
                       "in this one, you can still use it.")
-MSG_FILES_BUSY = "Oracle is still waiting for another folder to answer. Try again in a moment."
+MSG_FILES_BUSY = "Architect is still waiting for another folder to answer. Try again in a moment."
 FIND_KINDS = ("found", "none", "ollama", "partial", "busy")
 FIND_SECONDS = 1.2
 RESCAN_SECONDS = 0.5  # how long reading a newly added model folder takes here
@@ -327,17 +327,17 @@ def mid() -> str:
 # Canned content
 # ---------------------------------------------------------------------------------------------
 
-RICH_REPLY = """Here's a quick overview of **how Oracle runs models** on your PC, with a small example you can try.
+RICH_REPLY = """Here's a quick overview of **how Architect runs models** on your PC, with a small example you can try.
 
 ## How it works
 
-1. Oracle starts *llama.cpp* in the background when your PC starts.
+1. Architect starts *llama.cpp* in the background when your PC starts.
 2. The model you picked loads into GPU memory (this takes a few seconds).
 3. Replies stream back to this window, word by word, and are saved on your PC.
 
 Things worth knowing:
 
-- Models are just files ending in `.gguf`. Oracle finds them in your **Models** folder.
+- Models are just files ending in `.gguf`. Architect finds them in your **Models** folder.
 - Bigger models are smarter but need more memory. See [llama.cpp](https://github.com/ggml-org/llama.cpp) for details.
 - [x] Works offline
 - [ ] Needs an account
@@ -520,8 +520,8 @@ total = sum(item["price"] for item in items)
 # ---------------------------------------------------------------------------------------------
 
 HOSTILE = '<img src=x onerror="console.error(1)">'
-MSG_FORCE_OFF = "Web search is off in this chat."  # (oracle.schema.MSG_WEB_OFF_IN_CHAT)
-MSG_PC_ONLY_WEB_TEST = "Web search can only be tested on the PC itself."  # (oracle/gateway/server.py)
+MSG_FORCE_OFF = "Web search is off in this chat."  # (architect.schema.MSG_WEB_OFF_IN_CHAT)
+MSG_PC_ONLY_WEB_TEST = "Web search can only be tested on the PC itself."  # (architect/gateway/server.py)
 WEB_STATES = ("ok", "resting", "offline")
 SEARCH_SOURCES = [
     {"n": 1, "kind": "web", "title": "Router mode explained", "url": "https://example.org/blog/router",
@@ -558,7 +558,7 @@ MSG_SEARCH_BREAK = "That's a lot of searches. Web search is taking a short break
 # ---------------------------------------------------------------------------------------------
 
 READ_SECONDS = 1.2  # how long reading an added file takes here (the real reader: up to 2 minutes)
-MAX_UPLOAD_BODY = 28 * 1024 * 1024  # (oracle.gateway.server.MAX_UPLOAD_BODY)
+MAX_UPLOAD_BODY = 28 * 1024 * 1024  # (architect.gateway.server.MAX_UPLOAD_BODY)
 UPLOAD_RETRY_NOTE = "Another file is being uploaded. Try again in a moment."  # (MSG_UPLOAD_BUSY)
 
 
@@ -713,7 +713,7 @@ def play_script(script: dict[str, Any], msg_id: str, *, typed: list[str] | None 
     """The stream events of a tool reply, each with the pause before it, and the finished message's
     tool fields (content as the PC stores it, steps, sources, notices, stepsSummary, thinkingMs, calls).
     Pure: the fixtures for the iPhone tests come from here too."""
-    from oracle.tools import prompt as tp
+    from architect.tools import prompt as tp
 
     events: list[tuple[float, dict]] = []
     reasoning, content, thinking_ms = "", "", 0
@@ -788,7 +788,7 @@ def apply_event(msg: dict[str, Any], ev: dict[str, Any]) -> None:
 
 
 def web_providers(state: str, searxng: str) -> dict[str, Any]:
-    """GET /api/web/status as the real oracle.websearch words it (state: one of WEB_STATES)."""
+    """GET /api/web/status as the real architect.websearch words it (state: one of WEB_STATES)."""
     out = []
     if searxng:
         out.append({"id": "searxng", "name": "SearXNG", "state": "error",
@@ -867,7 +867,7 @@ def export_fixtures(folder: Path) -> list[Path]:
 
 # ---- screen control (design 1.4; scenarios 9 and 10) --------------------------------------------
 
-MSG_CHECK_PC_FIRST = "Check this PC first."  # (oracle.app)
+MSG_CHECK_PC_FIRST = "Check this PC first."  # (architect.app)
 MSG_TEST_NEEDS_MODEL = "Load a model first. Then test it."
 MSG_TEST_NEEDS_VISION = "This model can't see pictures, so it can't be tested for screen control."
 MSG_TEST_NEEDS_TOOLS = "This model can't use tools, so it can't be tested for screen control."
@@ -893,13 +893,13 @@ SCREEN_TEST_RESULTS = {
     "swapped": {"hits": 1, "total": 9, "coords": "grid", "habit": "swapped", "secondsPerAnswer": 11.0,
                 "tokensPerScreenshot": 700, "verdict": "fail"},
 }
-# Paths that answer during a run (oracle/gateway/server.py NEVER_LOCKED).
+# Paths that answer during a run (architect/gateway/server.py NEVER_LOCKED).
 SCREEN_NEVER_LOCKED = re.compile(r"^/api/(pair|logout|screen/stop|chats/[^/]+/stop)$")
 
 
 def screen_test_result(kind: str) -> dict[str, Any]:
-    """What POST /api/screen/test answers, with the real sentences of oracle/screen.py."""
-    from oracle import screen as real
+    """What POST /api/screen/test answers, with the real sentences of architect/screen.py."""
+    from architect import screen as real
 
     r = dict(SCREEN_TEST_RESULTS.get(kind, SCREEN_TEST_RESULTS["pass"]))
     speed = real.speed_line(r["secondsPerAnswer"])
@@ -935,7 +935,7 @@ def screen_picture(n: int) -> bytes:
 
 
 class ScreenFake:
-    """Screen control as the PC's Oracle reports it (Status.screen, a chat's switch, a run with its
+    """Screen control as the PC's Architect reports it (Status.screen, a chat's switch, a run with its
     questions on the bar), for the page. Mixed into Fake."""
 
     def screen_init(self) -> None:
@@ -971,8 +971,8 @@ class ScreenFake:
         return out
 
     def screen_reason(self, c: dict[str, Any] | None, *, pc: bool) -> str:
-        """Why a chat can't be switched on (oracle/screen.py arm_problem, the same order and words)."""
-        from oracle import screen as real
+        """Why a chat can't be switched on (architect/screen.py arm_problem, the same order and words)."""
+        from architect import screen as real
 
         if not pc:
             return real.ARM_PC_ONLY
@@ -1028,7 +1028,7 @@ class ScreenFake:
 
     def stop_screen(self, reason: str = "chat") -> bool:
         """Stop the run (any device may): its reply ends with the notice."""
-        from oracle import screen as real
+        from architect import screen as real
 
         run = self.screen_run
         if run is None:
@@ -1048,7 +1048,7 @@ class ScreenFake:
         run.update(phase=phase, state=state, ask=ask, since=time.monotonic())
         run.pop("typed", None)
         run.pop("public", None)
-        if typed is not None:  # (a count, as oracle/screen.py reports it; the text is in "ask")
+        if typed is not None:  # (a count, as architect/screen.py reports it; the text is in "ask")
             run["typed"] = len(typed)
             run["public"] = f"Type ({len(typed)} characters)"
         self.emit()
@@ -1124,11 +1124,11 @@ class ScreenFake:
 def add_screen_routes(routes: web.RouteTableDef, fake: Any, *, from_pc: Any, pc_only: Any, body: Any) -> None:
     """POST /api/screen/check, /test and /stop, DELETE /api/screen/shots, the screenshots, and
     /__preview/screen."""
-    from oracle.gateway.server import MSG_PC_ONLY_SCREEN, MSG_PC_ONLY_SHOTS, MSG_PC_ONLY_SHOTS_DELETE
+    from architect.gateway.server import MSG_PC_ONLY_SCREEN, MSG_PC_ONLY_SHOTS, MSG_PC_ONLY_SHOTS_DELETE
 
     @routes.post("/api/screen/check")
     async def screen_check(request):
-        from oracle import screen as real
+        from architect import screen as real
 
         if (refused := pc_only(request, MSG_PC_ONLY_SCREEN)) is not None:
             return refused
@@ -1219,7 +1219,7 @@ def add_screen_routes(routes: web.RouteTableDef, fake: Any, *, from_pc: Any, pc_
 
 
 # ---------------------------------------------------------------------------------------------
-# Project chat and threads (2.1): a small stand-in for oracle.threads.ThreadRunner
+# Project chat and threads (2.1): a small stand-in for architect.threads.ThreadRunner
 # ---------------------------------------------------------------------------------------------
 
 THREAD_STEPS = ["Read the task and the project's notes", "Collect what is needed", "Write the result",
@@ -1299,7 +1299,7 @@ class ThreadFake:
     # ---- what the person does ------------------------------------------------------------------
 
     def project_chat(self, pid: str) -> dict[str, Any]:
-        from oracle import threads as real
+        from architect import threads as real
 
         cid = self.project_chat_id(pid)
         if not cid:
@@ -1311,8 +1311,8 @@ class ThreadFake:
         return self.chats[cid]
 
     def start_thread(self, pid: str, title: str, task: str, by: str, parent_id: str = "") -> dict[str, Any]:
-        from oracle import threads as real
-        from oracle.schema import MAX_THREAD_TASK, MAX_THREAD_TITLE, MAX_THREADS_OPEN, UserError
+        from architect import threads as real
+        from architect.schema import MAX_THREAD_TASK, MAX_THREAD_TITLE, MAX_THREADS_OPEN, UserError
 
         task = task.strip()[:MAX_THREAD_TASK].strip() if isinstance(task, str) else ""
         if not task:
@@ -1333,8 +1333,8 @@ class ThreadFake:
         return self.chats[cid]
 
     def thread_action(self, cid: str, action: str, answer: str, by: str) -> dict[str, Any]:
-        from oracle import threads as real
-        from oracle.schema import MAX_THREADS_OPEN, Busy, UserError
+        from architect import threads as real
+        from architect.schema import MAX_THREADS_OPEN, Busy, UserError
 
         c = self.chats[cid]
         info = c.get("thread")
@@ -1401,7 +1401,7 @@ class ThreadFake:
 
     def thread_kick(self) -> None:
         """Let the oldest waiting thread begin, when no thread and no project chat is writing."""
-        from oracle import threads as real
+        from architect import threads as real
 
         chats = [c for c in self.chats.values() if c.get("kind") == "thread"]
         if any(c["thread"].get("state") == "working" for c in chats):
@@ -1424,7 +1424,7 @@ class ThreadFake:
     def thread_script(self, c: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """The reply a project chat or a thread writes next, with what its steps do when they end
         ({step id: function}); None for an ordinary reply."""
-        from oracle import threads as real
+        from architect import threads as real
 
         last = next((m for m in reversed(c["messages"]) if m["role"] == "user"), None)
         if last is None:
@@ -1543,14 +1543,14 @@ class ThreadFake:
                              ("text", summary)], "sources": {}, "calls": 2}, {"s1": finish})
 
     def _start_quietly(self, parent: dict[str, Any], title: str, task: str) -> None:
-        from oracle.schema import UserError
+        from architect.schema import UserError
 
         with contextlib.suppress(UserError):
             self.start_thread(parent["projectId"], title, task, "project-chat", parent["id"])
 
     def thread_reply_done(self, cid: str, msg: dict[str, Any], *, error: bool = False) -> None:
         """A reply ended in a project chat or a thread: what the runner does next."""
-        from oracle import threads as real
+        from architect import threads as real
 
         c = self.chats.get(cid)
         if c is None or not c.get("kind"):
@@ -1608,7 +1608,7 @@ class ThreadFake:
 
     def seed_threads(self, pid: str) -> None:
         """A project that has been at work: a project chat, and threads that wait, finished, and stopped."""
-        from oracle import threads as real
+        from architect import threads as real
 
         gemma = {"modelId": "gemma-4-12b-it-Q4_K_M", "modelName": "Gemma 4 12B"}
         parent = self.project_chat(pid)
@@ -1745,7 +1745,7 @@ class Fake(ScreenFake, ThreadFake):
             "talkMode": "hands-free",
             "talkInterrupt": True,
         }
-        # Settings revisions, as in oracle.app: GET /api/settings carries "revision", and a PUT from an
+        # Settings revisions, as in architect.app: GET /api/settings carries "revision", and a PUT from an
         # older one applies only the fields that page changed.
         self.settings_rev = 1
         self.settings_snaps: dict[int, dict[str, Any]] = {}
@@ -1755,7 +1755,7 @@ class Fake(ScreenFake, ThreadFake):
             {"id": "dev4d5e6f", "name": "iPhone (Safari)", "kind": "browser", "createdAt": now_iso(-dt.timedelta(days=9)),
              "lastSeen": now_iso(-dt.timedelta(days=2)), "lastIp": "100.101.12.7"},
         ]
-        self.remote: dict[str, Any] = {"mode": "off", "state": "off", "message": "Only this PC can use Oracle."}
+        self.remote: dict[str, Any] = {"mode": "off", "state": "off", "message": "Only this PC can use Architect."}
         self.remote_conflict = ""  # one of REMOTE_CONFLICTS while something else has the Tailscale address
         self.remote_https_port = 443  # 8443 after "keep both"
         if remote:  # another device can only reach the PC with remote access on
@@ -1778,21 +1778,21 @@ class Fake(ScreenFake, ThreadFake):
         self.voice: dict[str, Any] = {"state": "missing", "downloadMB": 1227}
         self.dictations: dict[str, dict[str, Any]] = {}
         self.voice_task: asyncio.Task | None = None
-        # Oracle's voice (voice conversations, Read aloud): "missing" until its (fake) download;
+        # Architect's voice (voice conversations, Read aloud): "missing" until its (fake) download;
         # --voice ready skips that too. /api/speech answers with a soft tone, 0.12 s a word.
         self.speech: dict[str, Any] = {"state": "missing", "downloadMB": 334}
         self.speech_task: asyncio.Task | None = None
         self.spoken: list[dict[str, Any]] = []  # what /api/speech was asked to say (newest last)
         self.reactions: list[dict[str, Any]] = []  # thumbs given (GET /__preview/reactions)
-        # Oracle's own updates (oracle/selfupdate.py): a newer version is out.
+        # Architect's own updates (architect/selfupdate.py): a newer version is out.
         self.app_update: dict[str, Any] = {"state": "available", "current": VERSION, "latest": PREVIEW_NEXT_VERSION,
                                            "canInstall": True, "checkedAt": "2026-12-09T03:00:00Z"}
-        # Artifacts and memory are the PC's own stores (oracle.artifacts, oracle.memory) in a
+        # Artifacts and memory are the PC's own stores (architect.artifacts, architect.memory) in a
         # folder that lasts as long as this preview.
-        from oracle.artifacts import ArtifactStore
-        from oracle.memory import MemoryStore
+        from architect.artifacts import ArtifactStore
+        from architect.memory import MemoryStore
 
-        self.scratch = Path(tempfile.mkdtemp(prefix="oracle-preview-"))
+        self.scratch = Path(tempfile.mkdtemp(prefix="architect-preview-"))
         self.artifact_store = ArtifactStore(self.scratch / "artifacts")
         self.memory_store = MemoryStore(self.scratch / "memory")
         self.memory_rev = 1
@@ -1803,7 +1803,7 @@ class Fake(ScreenFake, ThreadFake):
             self.engine: dict[str, Any] = {"state": "missing", "message": "llama.cpp isn't installed yet."}
         else:
             self.engine = {"state": "ready", "version": "b12939", "backend": "cuda",
-                           "path": "C:\\Users\\Alex\\AppData\\Local\\Oracle\\engine\\b12939-cuda\\llama-server.exe",
+                           "path": "C:\\Users\\Alex\\AppData\\Local\\Architect\\engine\\b12939-cuda\\llama-server.exe",
                            "updateAvailable": "b13020"}
             self._seed_models()
             self._seed_chats()
@@ -1839,7 +1839,7 @@ class Fake(ScreenFake, ThreadFake):
             "state": "unloaded", "progress": 0.0, "current": False, "settings": {}, "fit": fit,
             "fitText": fit_text, "usable": usable, "problem": problem,
         }
-        if tools is not None:  # what Oracle learned the last time the model was loaded (absent: never loaded)
+        if tools is not None:  # what Architect learned the last time the model was loaded (absent: never loaded)
             self.models[mid_]["tools"] = tools
         if thinking is not None:  # the same for thinking; the levels the picker offers ride along (not listed)
             self.models[mid_]["thinking"] = thinking
@@ -1920,7 +1920,7 @@ class Fake(ScreenFake, ThreadFake):
         ], starred=True)
 
     def seal(self, cid: str, msg: dict[str, Any]) -> None:
-        """A reply ended: keep its artifacts and note them on the message, as oracle.app does."""
+        """A reply ended: keep its artifacts and note them on the message, as architect.app does."""
         msg.pop("artifacts", None)
         if self.settings.get("artifacts") is not True or "artifacts" not in self.features:
             return
@@ -1988,7 +1988,7 @@ class Fake(ScreenFake, ThreadFake):
                                "notes": self.memory_store.notes(scope),
                                "recent": copy.deepcopy(self.memory_recent.get(scope, []))}
         if pc:
-            out["folder"] = ("C:\\Users\\Alex\\AppData\\Local\\Oracle\\memory\\"
+            out["folder"] = ("C:\\Users\\Alex\\AppData\\Local\\Architect\\memory\\"
                              + ("app" if scope == "app" else f"projects\\{scope}"))
         return out
 
@@ -2040,7 +2040,7 @@ class Fake(ScreenFake, ThreadFake):
                                "updatedAt": now_iso(-ago), "messages": messages, "generating": False,
                                "starred": False, "projectId": p["id"]}
 
-        from oracle import extract
+        from architect import extract
 
         house = project("9f2c4e1ab07d4c11", "House renovation", "Offers and notes for the new roof and the attic "
                         "insulation, so the decision is in one place.", "Answer briefly. Prices in euros, with VAT.",
@@ -2104,9 +2104,9 @@ class Fake(ScreenFake, ThreadFake):
         return out
 
     def knowledge(self, p: dict[str, Any]) -> dict[str, Any]:
-        """Project.knowledge as oracle.app words it: the decision of design 5.4, roughly (every ready
+        """Project.knowledge as architect.app words it: the decision of design 5.4, roughly (every ready
         file's text at about three characters per token, 40 % of the context as the "full" budget)."""
-        from oracle.tools import est_tokens
+        from architect.tools import est_tokens
 
         ready = [f for f in p["files"] if f["status"] == "ready"]
         tokens = sum(est_tokens(self.file_texts.get((p["id"], f["id"]), "")) + 30 for f in ready)
@@ -2147,7 +2147,7 @@ class Fake(ScreenFake, ThreadFake):
         """POST /api/projects/{id}/files after the body arrived: (status, ProjectFile or {"error"})."""
         import hashlib
 
-        from oracle import extract, projects as real
+        from architect import extract, projects as real
 
         p = self.projects.get(pid)
         if p is None:
@@ -2179,7 +2179,7 @@ class Fake(ScreenFake, ThreadFake):
     async def read_file(self, pid: str, fid: str) -> None:
         """What the reader finds, a moment later: the text of a text file; for other kinds a page of
         made-up text per 40 KB. A name with "scan" has no text, one with "protected" is refused."""
-        from oracle import extract
+        from architect import extract
 
         await asyncio.sleep(READ_SECONDS)
         p = self.projects.get(pid)
@@ -2198,7 +2198,7 @@ class Fake(ScreenFake, ThreadFake):
             text = extract.decode_text(data) or ""
         else:
             pages = max(1, len(data) // 40_000)
-            text = _pages(f["name"], [f"This is the text Oracle read from page {k + 1} of {f['name']}." for k in range(pages)],
+            text = _pages(f["name"], [f"This is the text Architect read from page {k + 1} of {f['name']}." for k in range(pages)],
                           per_page=1)
             f["pages"] = pages
         self.file_texts[(pid, fid)] = text
@@ -2277,7 +2277,7 @@ class Fake(ScreenFake, ThreadFake):
         task.add_done_callback(self.jobs.discard)
 
     async def rescan(self) -> None:
-        """Read the model folders, as Oracle does after one was added: the models in them join the list."""
+        """Read the model folders, as Architect does after one was added: the models in them join the list."""
         await asyncio.sleep(RESCAN_SECONDS)
         for folder, found in FOLDERS.items():
             for file, name, quant, params, size_gb, more in found:
@@ -2290,7 +2290,7 @@ class Fake(ScreenFake, ThreadFake):
         """First-run setup done somewhere else (the tray, another tab): llama.cpp and models are there.
         Without ``models`` only llama.cpp is installed, so setup is at "choose your first model"."""
         self.engine = {"state": "ready", "version": "b13020", "backend": "cuda",
-                       "path": "C:\\Users\\Alex\\AppData\\Local\\Oracle\\engine\\b13020-cuda\\llama-server.exe"}
+                       "path": "C:\\Users\\Alex\\AppData\\Local\\Architect\\engine\\b13020-cuda\\llama-server.exe"}
         self.vc_runtime_ok, self.server_error = True, ""
         if not models:
             self.emit()
@@ -2328,7 +2328,7 @@ class Fake(ScreenFake, ThreadFake):
 
     def status(self) -> dict[str, Any]:
         return {
-            "app": {"name": "Oracle", "version": self.app_update.get("current", VERSION), "os": "win32"},
+            "app": {"name": "Architect", "version": self.app_update.get("current", VERSION), "os": "win32"},
             "engine": dict(self.engine),
             "server": ({"state": "starting"} if self.server_starting else
                        {"state": "error", "message": self.server_error} if self.server_error else
@@ -2349,7 +2349,7 @@ class Fake(ScreenFake, ThreadFake):
         }
 
     def speech_status(self) -> dict[str, Any]:
-        from oracle.speech import SPEAK_VOICES
+        from architect.speech import SPEAK_VOICES
 
         return {"enabled": self.settings.get("talk") is not False, "voice": self.settings.get("speakVoice") or "af_heart",
                 "speed": self.settings.get("speakSpeed") or "unhurried", "running": self.speech.get("state") == "ready",
@@ -2420,7 +2420,7 @@ class Fake(ScreenFake, ThreadFake):
                 self.remote["conflict"]["target"] = "http://127.0.0.1:9999"
             elif ((how == "replace" and (target != conflict["target"] or not conflict["canReplace"]))
                   or (how == "keep-both" and not conflict["keepBothUrl"])):
-                self.remote = before  # nothing Oracle may do: the choice stays as it was
+                self.remote = before  # nothing Architect may do: the choice stays as it was
             else:
                 self.remote_conflict = ""
                 self.remote_https_port = 8443 if how == "keep-both" else 443
@@ -2530,7 +2530,7 @@ class Fake(ScreenFake, ThreadFake):
         self.vc_runtime_ok = problem != "vc"
         self.server_error = MSG_VC_MISSING if problem == "vc" else ""
         self.engine = {"state": "ready", "version": "b13020", "backend": backend,
-                       "path": f"C:\\Users\\Alex\\AppData\\Local\\Oracle\\engine\\b13020-{backend}\\llama-server.exe"}
+                       "path": f"C:\\Users\\Alex\\AppData\\Local\\Architect\\engine\\b13020-{backend}\\llama-server.exe"}
         self.emit()
 
     async def restart_server(self) -> None:
@@ -2581,7 +2581,7 @@ class Fake(ScreenFake, ThreadFake):
         return out
 
     def chat_public(self, cid: str, pc: bool = True) -> dict[str, Any]:
-        from oracle.gateway.server import public_chat
+        from architect.gateway.server import public_chat
 
         c = copy.deepcopy(self.chats[cid])
         c["generating"] = cid in self.tasks
@@ -2590,7 +2590,7 @@ class Fake(ScreenFake, ThreadFake):
             c.pop("kind", None)
             c.pop("thread", None)
         c["tools"] = self.screen_tools(cid, c.get("tools") or {})
-        from oracle.chats import light_chat
+        from architect.chats import light_chat
 
         c = light_chat(c)
         return c if pc else public_chat(c)
@@ -2601,7 +2601,7 @@ class Fake(ScreenFake, ThreadFake):
                 q.put_nowait(event)
 
     def start_reply(self, cid: str, force: str = "", effort: str | None = None, versions: list | None = None) -> str:
-        from oracle import chats as chats_mod
+        from architect import chats as chats_mod
 
         c = self.chats[cid]
         cur = self.models.get(self.current, {})
@@ -2610,7 +2610,7 @@ class Fake(ScreenFake, ThreadFake):
         if effort is not None:  # as the PC: the level becomes the chat's own ("auto" is not stored)
             set_level(c, effort)
         set_level(msg, c.get("effort", "auto"))
-        if versions:  # a retried reply keeps the ones before it (the PC's own code: oracle.chats)
+        if versions:  # a retried reply keeps the ones before it (the PC's own code: architect.chats)
             msg = chats_mod._with_versions(msg, [*versions, None])
         c["messages"].append(msg)
         c["updatedAt"] = now_iso()
@@ -2622,7 +2622,7 @@ class Fake(ScreenFake, ThreadFake):
         return msg["id"]
 
     def finish_done(self, cid: str, msg: dict[str, Any]) -> None:
-        """A reply finished well: "done", and the oldest waiting message goes out (as oracle.chats)."""
+        """A reply finished well: "done", and the oldest waiting message goes out (as architect.chats)."""
         c = self.chats[cid]
         event: dict[str, Any] = {"type": "done", "messageId": msg["id"], "message": copy.deepcopy(msg)}
         queue = c.get("queue") or []
@@ -2645,7 +2645,7 @@ class Fake(ScreenFake, ThreadFake):
                    effects: dict[str, Any] | None = None) -> dict[str, Any]:
         """Replay a tool scenario (tool_script) as the PC streams it; the finished tool fields.
         ``effects``: what a step does when it ends ({step id: function})."""
-        from oracle.tools import prompt as tp
+        from architect.tools import prompt as tp
 
         typed = [a for m in self.chats[cid]["messages"] if m["role"] == "user" for a in tp.find_addresses(m.get("content", ""))]
         events, final = play_script(script, msg["id"], typed=typed)
@@ -2761,7 +2761,7 @@ class Fake(ScreenFake, ThreadFake):
             if thinking_ms:
                 msg["stats"]["thinkingMs"] = thinking_ms
             msg["pending"] = False
-            if "cut off" in prompt:  # as oracle.chats marks a reply that ended because the context was full
+            if "cut off" in prompt:  # as architect.chats marks a reply that ended because the context was full
                 msg["truncated"] = True
             if not msg["reasoning"]:
                 msg.pop("reasoning")
@@ -2780,7 +2780,7 @@ class Fake(ScreenFake, ThreadFake):
             self.thread_stopped(cid)
             raise
         except ThoughtTooLong as e:
-            from oracle.chats import ChatManager
+            from architect.chats import ChatManager
 
             gen = type("Gen", (), {"effort": e.level, "choices": e.choices})()
             error, retry = ChatManager._thought_too_long(gen)  # the PC's own words and suggestion
@@ -2801,7 +2801,7 @@ class Fake(ScreenFake, ThreadFake):
 
 
 def with_queue(c: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
-    """A stream event with the chat's waiting messages, when there are any (as oracle.chats)."""
+    """A stream event with the chat's waiting messages, when there are any (as architect.chats)."""
     if c.get("queue"):
         event["queue"] = copy.deepcopy(c["queue"])
     return event
@@ -2825,8 +2825,8 @@ def set_level(record: dict[str, Any], level: str) -> None:
 
 def effort_problem(data: dict[str, Any]) -> web.Response | None:
     """A thinking level in a request body: 400 with the PC's sentence when it isn't one."""
-    from oracle.chats import MSG_EFFORT
-    from oracle.schema import EFFORTS
+    from architect.chats import MSG_EFFORT
+    from architect.schema import EFFORTS
 
     value = data.get("effort")
     if value is None or (isinstance(value, str) and value in EFFORTS):
@@ -2841,8 +2841,8 @@ def effort_problem(data: dict[str, Any]) -> web.Response | None:
 
 def remote_conflict_status(kind: str) -> dict[str, Any]:
     """The RemoteStatus the real RemoteManager gives when something else is shared on the PC's
-    Tailscale address, in the real words (oracle.remote)."""
-    from oracle import remote as real
+    Tailscale address, in the real words (architect.remote)."""
+    from architect import remote as real
 
     other = "http://127.0.0.1:8765"
     if kind == "other":
@@ -2867,17 +2867,17 @@ def err(message: str, status: int = 400) -> web.Response:
 
 
 def create_app(fake: Fake) -> web.Application:
-    from oracle import artifacts as real_artifacts
-    from oracle import projects as real_projects
-    from oracle.gateway.server import ARTIFACT_CSP
-    from oracle.artifacts import MSG_VERSION_GONE
-    from oracle.gateway.server import download_headers
-    from oracle.schema import MSG_FILE_GONE, MSG_PROJECT_GONE, UserError
+    from architect import artifacts as real_artifacts
+    from architect import projects as real_projects
+    from architect.gateway.server import ARTIFACT_CSP
+    from architect.artifacts import MSG_VERSION_GONE
+    from architect.gateway.server import download_headers
+    from architect.schema import MSG_FILE_GONE, MSG_PROJECT_GONE, UserError
 
     routes = web.RouteTableDef()
 
     def device_for(request: web.Request) -> dict[str, Any] | None:
-        tok = request.cookies.get("oracle_token") or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+        tok = request.cookies.get("architect_token") or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         dev_id = fake.tokens.get(tok)
         return next((d for d in fake.devices if d["id"] == dev_id), None)
 
@@ -2905,8 +2905,8 @@ def create_app(fake: Fake) -> web.Application:
         public = (not path.startswith("/api/") and not path.startswith("/v1/")) or path in ("/api/ping", "/api/auth", "/api/pair")
         if not public and pairing_needed(request) and not device_for(request):
             return err("pairing required", 401)
-        if fake.screen_locked(request):  # Oracle controls the PC: changes wait (the real gateway's 423)
-            from oracle.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
+        if fake.screen_locked(request):  # Architect controls the PC: changes wait (the real gateway's 423)
+            from architect.schema import MSG_LOCKED_DEVICE, MSG_LOCKED_PC
 
             return err(MSG_LOCKED_PC if from_pc(request) else MSG_LOCKED_DEVICE, 423)
         resp = await handler(request)
@@ -2940,7 +2940,7 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.get("/api/ping")
     async def ping(_r):
-        return web.json_response({"app": "oracle", "version": VERSION})
+        return web.json_response({"app": "architect", "version": VERSION})
 
     @routes.get("/api/auth")
     async def auth(request):
@@ -2972,7 +2972,7 @@ def create_app(fake: Fake) -> web.Application:
         resp = web.json_response({"token": token, "device": {**dev, "current": True}},  # as the gateway answers
                                  headers={"Cache-Control": "no-store"})
         if kind == "browser":  # the native app and API keys send the token themselves: no cookie
-            resp.set_cookie("oracle_token", token, httponly=True, samesite="Strict", max_age=10 * 365 * 86400, path="/")
+            resp.set_cookie("architect_token", token, httponly=True, samesite="Strict", max_age=10 * 365 * 86400, path="/")
         return resp
 
     @routes.post("/api/logout")
@@ -2981,7 +2981,7 @@ def create_app(fake: Fake) -> web.Application:
         if dev:
             fake.devices.remove(dev)
         resp = web.json_response({})
-        resp.del_cookie("oracle_token", path="/")
+        resp.del_cookie("architect_token", path="/")
         return resp
 
     @routes.get("/api/devices")
@@ -3011,7 +3011,7 @@ def create_app(fake: Fake) -> web.Application:
         fake.devices = [d for d in fake.devices if d["id"] != request.query.get("id")]
         resp = web.json_response({})
         if own:
-            resp.del_cookie("oracle_token", path="/")
+            resp.del_cookie("architect_token", path="/")
         return resp
 
     @routes.post("/api/devices/pair-code")
@@ -3035,7 +3035,7 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.get("/api/status")
     async def status(request):
-        from oracle.gateway.server import public_status
+        from architect.gateway.server import public_status
 
         st = fake.status()
         return web.json_response(st if from_pc(request) else public_status(st))
@@ -3043,13 +3043,13 @@ def create_app(fake: Fake) -> web.Application:
     @routes.get("/api/events")
     async def events(request):
         if time.time() < fake.events_blocked_until:
-            return err("Oracle is restarting.", 503)
+            return err("Architect is restarting.", 503)
         resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache",
                                            "X-Accel-Buffering": "no"})
         await resp.prepare(request)
         q: asyncio.Queue = asyncio.Queue(maxsize=200)
         fake.status_subs.add(q)
-        from oracle.gateway.server import public_status
+        from architect.gateway.server import public_status
 
         def view(st: dict[str, Any]) -> dict[str, Any]:  # another device: no typed text
             return st if pc else public_status(st)
@@ -3158,10 +3158,10 @@ def create_app(fake: Fake) -> web.Application:
                 ])
             else:
                 msg = random.choice([
-                    "INFO oracle.gateway: GET /api/events 200",
-                    "INFO oracle.app: model gemma-4-12b-it-Q4_K_M loaded in 2.1 s",
-                    "INFO oracle.remote: tailscale status: running, https available",
-                    "INFO oracle.chats: reply finished (214 tokens, 46.2 tok/s)",
+                    "INFO architect.gateway: GET /api/events 200",
+                    "INFO architect.app: model gemma-4-12b-it-Q4_K_M loaded in 2.1 s",
+                    "INFO architect.remote: tailscale status: running, https available",
+                    "INFO architect.chats: reply finished (214 tokens, 46.2 tok/s)",
                 ])
             lines.append(f"{ts} {msg}")
         return web.Response(text="\n".join(lines) + "\n", content_type="text/plain")
@@ -3287,7 +3287,7 @@ def create_app(fake: Fake) -> web.Application:
         if not m:
             return err("Not found.", 404)
         if m["source"] != "cache":
-            return err("Oracle only deletes models it downloaded. Delete your own files in File Explorer.")
+            return err("Architect only deletes models it downloaded. Delete your own files in File Explorer.")
         del fake.models[model_id]
         if fake.current == model_id:
             fake.current = ""
@@ -3411,7 +3411,7 @@ def create_app(fake: Fake) -> web.Application:
         if not c:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         data = await body(request)
         content = str(data.get("content", ""))
         images = [i for i in (data.get("images") or []) if isinstance(i, str) and i.startswith("data:image/")]
@@ -3430,7 +3430,7 @@ def create_app(fake: Fake) -> web.Application:
         if c["id"] not in fake.chats:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         msg = {"id": mid(), "role": "user", "content": content, "createdAt": now_iso()}
         if images:
             msg["images"] = images[:8]
@@ -3442,7 +3442,7 @@ def create_app(fake: Fake) -> web.Application:
             if from_pc(request):
                 fake.screen_pending.add(c["id"])
             else:  # only the PC itself may start a screen run: this one switches the chat off
-                from oracle import screen as real
+                from architect import screen as real
 
                 dev = device_for(request)
                 fake.screen_disarm(c["id"], f"Switched off: this chat was changed from {(dev or {}).get('name') or 'another device'}.")
@@ -3459,13 +3459,13 @@ def create_app(fake: Fake) -> web.Application:
         if not c:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         data = await body(request)
         force = data.get("force", "")
         problem = force_problem(c, force) or effort_problem(data)
         if problem:
             return problem
-        from oracle import chats as chats_mod
+        from architect import chats as chats_mod
 
         msgs = c["messages"]
         cut = len(msgs)
@@ -3488,19 +3488,19 @@ def create_app(fake: Fake) -> web.Application:
         del msgs[cut:]
         return web.json_response({"assistantId": fake.start_reply(c["id"], force, data.get("effort"), versions)})
 
-    # Message actions (Oracle 2.2), with the PC's own code for versions (oracle.chats).
+    # Message actions (Architect 2.2), with the PC's own code for versions (architect.chats).
     def message_at(c: dict[str, Any], message_id: str, role: str | None = None) -> int:
         return next((i for i, m in enumerate(c["messages"]) if m["id"] == message_id and (role is None or m["role"] == role)), -1)
 
     @routes.post("/api/chats/{id}/messages/{message}/edit")
     async def message_edit(request):
-        from oracle import chats as chats_mod
+        from architect import chats as chats_mod
 
         c = get_chat(request)
         if not c:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         if c.get("kind"):
             return err(chats_mod.NOT_EDITABLE, 409)
         data = await body(request)
@@ -3527,13 +3527,13 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.delete("/api/chats/{id}/messages/{message}")
     async def message_delete(request):
-        from oracle import chats as chats_mod
+        from architect import chats as chats_mod
 
         c = get_chat(request)
         if not c:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         if c.get("kind"):
             return err(chats_mod.NOT_EDITABLE, 409)
         msgs = c["messages"]
@@ -3559,13 +3559,13 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.post("/api/chats/{id}/messages/{message}/version")
     async def message_version(request):
-        from oracle import chats as chats_mod
+        from architect import chats as chats_mod
 
         c = get_chat(request)
         if not c:
             return err("This chat was deleted.", 404)
         if c["id"] in fake.tasks:
-            return err("Oracle is still writing a reply in this chat.", 409)
+            return err("Architect is still writing a reply in this chat.", 409)
         if c.get("kind"):
             return err(chats_mod.NOT_EDITABLE, 409)
         version = (await body(request)).get("version")
@@ -3582,8 +3582,8 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.put("/api/chats/{id}/messages/{message}/reaction")
     async def message_reaction(request):
-        from oracle import chats as chats_mod
-        from oracle.gateway.server import public_message
+        from architect import chats as chats_mod
+        from architect.gateway.server import public_message
 
         c = get_chat(request)
         if not c:
@@ -3594,7 +3594,7 @@ def create_app(fake: Fake) -> web.Application:
             return err(chats_mod.MESSAGE_NOT_FOUND, 404)
         msg = c["messages"][i]
         if msg.get("pending"):
-            return err("Wait until Oracle has finished this reply.", 409)
+            return err("Wait until Architect has finished this reply.", 409)
         value = data.get("value")
         if value in ("", None):
             msg.pop("reaction", None)
@@ -3705,11 +3705,11 @@ def create_app(fake: Fake) -> web.Application:
                                            "X-Accel-Buffering": "no"})
         await resp.prepare(request)
 
-        from oracle.gateway.server import public_event
+        from architect.gateway.server import public_event
 
         pc = from_pc(request)
 
-        from oracle.chats import light_event
+        from architect.chats import light_event
 
         async def send(ev: dict[str, Any]) -> None:
             ev = light_event(ev)
@@ -3762,7 +3762,7 @@ def create_app(fake: Fake) -> web.Application:
 
     def unreachable() -> web.Response | None:
         """While /__preview/drop-events holds, reading a project fails as if the PC were away."""
-        return err("Oracle is restarting.", 503) if time.time() < fake.events_blocked_until else None
+        return err("Architect is restarting.", 503) if time.time() < fake.events_blocked_until else None
 
     def caller(request) -> str:
         dev = device_for(request)
@@ -3911,7 +3911,7 @@ def create_app(fake: Fake) -> web.Application:
 
         length = request.content_length
         if length is None:
-            return err("Oracle couldn't tell how large the file is. Try again.", 411)
+            return err("Architect couldn't tell how large the file is. Try again.", 411)
         if length > MAX_UPLOAD_BODY:
             return err(real_projects.MSG_TOO_LARGE, 413)
         p = get_project(request)
@@ -3993,7 +3993,7 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.get("/api/projects/{id}/files/{file}/download")
     async def project_file_download(request):
-        from oracle.gateway.server import download_headers
+        from architect.gateway.server import download_headers
 
         p = get_project(request)
         f = get_file(p, request) if p else None
@@ -4095,7 +4095,7 @@ def create_app(fake: Fake) -> web.Application:
         request["sandboxed"] = True
         return web.Response(body=version.get("content", "").encode("utf-8"), headers=download_headers(name))
 
-    # ---- memory: Oracle's own (/api/memory) and a project's (/api/projects/{id}/memory) -------
+    # ---- memory: Architect's own (/api/memory) and a project's (/api/projects/{id}/memory) -------
 
     NOTE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 
@@ -4174,7 +4174,7 @@ def create_app(fake: Fake) -> web.Application:
             if scope is None:
                 return err(MSG_PROJECT_GONE, 404)
             request["sandboxed"] = True
-            name = "Oracle memory.md" if scope == "app" else "Project memory.md"
+            name = "Architect memory.md" if scope == "app" else "Project memory.md"
             return web.Response(body=fake.memory_store.export(scope).encode("utf-8"), headers=download_headers(name))
 
         routes.get(prefix)(memory_get)
@@ -4190,7 +4190,7 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.post("/__preview/features")
     async def features(request):
-        """Status.features from now on (an older Oracle: ?list=tools, or ?list= for none)."""
+        """Status.features from now on (an older Architect: ?list=tools, or ?list= for none)."""
         known = ("tools", "projects", "effort", "screen", "queue", "artifacts", "memory", "threads")
         fake.features = [f for f in request.query.get("list", "").split(",") if f in known]
         fake.emit()
@@ -4299,12 +4299,12 @@ def create_app(fake: Fake) -> web.Application:
             fake.emit()
         return web.json_response({"ok": True})
 
-    # ---- Oracle's voice (voice conversations, Read aloud) ------------------------------------
+    # ---- Architect's voice (voice conversations, Read aloud) ------------------------------------
 
     @routes.post("/api/speech")
     async def speech_say(request):
-        from oracle.gateway.server import MSG_SPEAK
-        from oracle.speech import MSG_NO_LANGUAGE, MSG_NOT_READY, MSG_OFF, SPOKEN_LANGUAGES
+        from architect.gateway.server import MSG_SPEAK
+        from architect.speech import MSG_NO_LANGUAGE, MSG_NOT_READY, MSG_OFF, SPOKEN_LANGUAGES
 
         data = await body(request)
         text = data.get("text")
@@ -4338,12 +4338,12 @@ def create_app(fake: Fake) -> web.Application:
             for i in range(1, 9):
                 await asyncio.sleep(0.2)
                 fake.speech = {"state": "installing", "progress": i / 8,
-                               "message": f"Downloading Oracle's voice… {i * 42} / 334 MB"}
+                               "message": f"Downloading Architect's voice… {i * 42} / 334 MB"}
                 fake.emit()
             fake.speech = {"state": "ready"}
             fake.emit()
 
-        fake.speech = {"state": "installing", "progress": 0.0, "message": "Getting Oracle's voice ready…"}
+        fake.speech = {"state": "installing", "progress": 0.0, "message": "Getting Architect's voice ready…"}
         fake.speech_task = asyncio.ensure_future(run())
         fake.emit()
         return web.json_response({"ok": True}, status=202)
@@ -4359,7 +4359,7 @@ def create_app(fake: Fake) -> web.Application:
 
     @routes.delete("/api/speech")
     async def speech_remove(request):
-        from oracle.gateway.server import MSG_PC_ONLY_SPEECH
+        from architect.gateway.server import MSG_PC_ONLY_SPEECH
 
         refused = pc_only(request, MSG_PC_ONLY_SPEECH)
         if refused:
@@ -4408,7 +4408,7 @@ def create_app(fake: Fake) -> web.Application:
             await asyncio.sleep(fake.delays.get("diagnose") or 1.2)
         finally:
             fake.diagnosing = False
-        name = f"Oracle test report {dt.date.today().isoformat()}.txt"
+        name = f"Architect test report {dt.date.today().isoformat()}.txt"
         return web.json_response({"path": f"C:\\Users\\Alex\\Desktop\\{name}",
                                   "message": f"Saved to your Desktop: {name}"})
 
@@ -4453,14 +4453,14 @@ def create_app(fake: Fake) -> web.Application:
                     stale = loaded is not fake.settings and added <= {f.strip() for f in loaded["modelFolders"]}
                     return err(MSG_SETTINGS_STALE, 409) if stale else err(MSG_PC_ONLY_FOLDERS, 403)
         if changed.get("screenControl") is True and not fake.settings.get("screenControl") and not fake.screen["checked"]:
-            return err(MSG_CHECK_PC_FIRST, 409)  # (on the PC, Oracle then asks with a native question: Yes here)
+            return err(MSG_CHECK_PC_FIRST, 409)  # (on the PC, Architect then asks with a native question: Yes here)
         if changed.get("screenControl") is False and fake.settings.get("screenControl") is True:
             fake.stop_screen("setting")
             fake.screen_armed.clear()
         fake.settings.update(changed)
         if "screenControl" in changed or any(k.startswith(("voice", "speak", "talk")) for k in changed):
             fake.emit()
-        if "modelFolders" in changed:  # as in Oracle: new folders are read at once
+        if "modelFolders" in changed:  # as in Architect: new folders are read at once
             fake.rescan_soon()
         return web.json_response(fake.settings_out())
 
@@ -4489,10 +4489,10 @@ def create_app(fake: Fake) -> web.Application:
     async def app_update(_r):
         u = fake.app_update
         out = {**u, "mode": fake.settings.get("appUpdates", "auto"),
-               "releasesUrl": "https://github.com/ExNihilo34/Oracle/releases"}
+               "releasesUrl": "https://github.com/ExNihilo34/Architect/releases"}
         if u.get("latest"):
             out.update(notes=PREVIEW_NOTES.replace("2.2.0", u["latest"]), size=62_000_000,
-                       url=f"https://github.com/ExNihilo34/Oracle/releases/tag/v{u['latest']}")
+                       url=f"https://github.com/ExNihilo34/Architect/releases/tag/v{u['latest']}")
         return web.json_response(out)
 
     @routes.post("/api/app-update/check")
@@ -4516,7 +4516,7 @@ def create_app(fake: Fake) -> web.Application:
             return refused
         frm = fake.app_update.get("updatedFrom")
         if not frm:
-            return err("Oracle doesn't know which version to go back to.", 409)
+            return err("Architect doesn't know which version to go back to.", 409)
         asyncio.ensure_future(fake.install_app_update(rollback=True))
         return web.json_response({"ok": True, "version": frm}, status=202)
 
@@ -4577,10 +4577,10 @@ def create_app(fake: Fake) -> web.Application:
             else:
                 fake.remote = {"mode": "tailscale", "state": "on", "url": fake.tailscale_url(), "message": MSG_TS_ON}
         elif mode == "lan":
-            fake.remote = {"mode": "lan", "state": "on", "url": "http://192.168.1.20:8484",
-                           "message": "Devices on your home Wi-Fi can reach Oracle. It won't work away from home."}
+            fake.remote = {"mode": "lan", "state": "on", "url": "http://192.168.1.20:8686",
+                           "message": "Devices on your home Wi-Fi can reach Architect. It won't work away from home."}
         else:
-            fake.remote = {"mode": "off", "state": "off", "message": "Only this PC can use Oracle."}
+            fake.remote = {"mode": "off", "state": "off", "message": "Only this PC can use Architect."}
         fake.emit()
         return web.json_response(fake.remote)
 
@@ -4618,7 +4618,7 @@ def create_app(fake: Fake) -> web.Application:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--port", type=int, default=8484)
+    ap.add_argument("--port", type=int, default=8686)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--first-run", action="store_true", help="start like a fresh install")
     ap.add_argument("--unauth", action="store_true",
@@ -4628,7 +4628,7 @@ def main() -> None:
     ap.add_argument("--remote-conflict", choices=REMOTE_CONFLICTS, default="",
                     help="Tailscale mode with something else already shared on the PC's Tailscale address")
     ap.add_argument("--voice", choices=("missing", "ready"), default="missing",
-                    help="voice typing and Oracle's voice start without their downloads (default) or ready to use")
+                    help="voice typing and Architect's voice start without their downloads (default) or ready to use")
     ap.add_argument("--export-fixtures", metavar="DIR", default="",
                     help="write the JSON of the tool scenarios (and damaged variants) for the iPhone tests, then exit")
     args = ap.parse_args()
@@ -4643,7 +4643,7 @@ def main() -> None:
     if args.remote_conflict:
         fake.set_remote_conflict(args.remote_conflict)
     hint = "  (pairing code ABCD-EFGH)" if args.unauth or args.remote else ""
-    print(f"Oracle UI preview on http://{args.host}:{args.port}/{hint}", flush=True)
+    print(f"Architect UI preview on http://{args.host}:{args.port}/{hint}", flush=True)
     web.run_app(create_app(fake), host=args.host, port=args.port, print=None)
 
 

@@ -1,4 +1,4 @@
-"""Tests for oracle.tray: menu description, pystray conversion, icon image,
+"""Tests for architect.tray: menu description, pystray conversion, icon image,
 thread safety, and run()/stop() without a desktop."""
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from oracle import tray as tray_mod
-from oracle.tray import (
+from architect import tray as tray_mod
+from architect.tray import (
     MAX_MENU_MODELS,
     MAX_TOOLTIP,
     MenuEntry,
@@ -29,8 +29,8 @@ from oracle.tray import (
     to_pystray,
 )
 
-EXPECTED_TOP = ["Open Oracle", "Model", "Unload model (free GPU)", "-", "Connect iPhone…",
-                "Open classic Llama Chat", "Settings…", "-", "Start with Windows", "Quit Oracle"]
+EXPECTED_TOP = ["Open Architect", "Model", "Unload model (free GPU)", "-", "Connect iPhone…",
+                "Open classic Llama Chat", "Settings…", "-", "Start with Windows", "Quit Architect"]
 
 
 class Recorder:
@@ -184,7 +184,7 @@ def test_menu_layout_matches_spec(callbacks):
     entries = build_menu([("a", "Alpha", False), ("b", "Beta", True)], True, callbacks)
     assert texts(entries) == EXPECTED_TOP
     assert entries[0].default is True
-    assert [e.text for e in entries if e.default] == ["Open Oracle"]
+    assert [e.text for e in entries if e.default] == ["Open Architect"]
     model = entries[1]
     assert model.submenu is not None and model.action is None
     assert [(e.text, e.checked, e.radio) for e in model.submenu] == [("Alpha", False, True), ("Beta", True, True)]
@@ -198,8 +198,8 @@ def test_menu_layout_matches_spec(callbacks):
 def test_menu_actions_call_the_right_callbacks(callbacks, rec):
     entries = build_menu([("org/model:Q4_K_M", "Gemma 4 12B", False)], False, callbacks)
     by_text = {e.text: e for e in entries if not e.separator}
-    for text in ("Open Oracle", "Unload model (free GPU)", "Connect iPhone…", "Open classic Llama Chat",
-                 "Settings…", "Start with Windows", "Quit Oracle"):
+    for text in ("Open Architect", "Unload model (free GPU)", "Connect iPhone…", "Open classic Llama Chat",
+                 "Settings…", "Start with Windows", "Quit Architect"):
         by_text[text].action()
     by_text["Model"].submenu[0].action()
     assert rec.calls == [("open",), ("unload",), ("pair",), ("classic",), ("settings",), ("toggle", True),
@@ -228,7 +228,7 @@ def test_long_model_list_is_capped_with_a_way_into_the_app(callbacks, rec):
     sub = build_menu(models, False, callbacks)[1].submenu
     radios = [e for e in sub if e.radio]
     assert len(radios) == MAX_MENU_MODELS
-    assert sub[-2].separator and sub[-1].text == "More models in Oracle…"
+    assert sub[-2].separator and sub[-1].text == "More models in Architect…"
     sub[-1].action()
     assert rec.calls == [("open",)]
 
@@ -267,7 +267,7 @@ def test_to_pystray_with_fake_module(callbacks, rec):
     entries = build_menu([("a", "Tom & Jerry", True)], True, callbacks)
     items = to_pystray(entries, mod, escape_ampersands=True)
     assert [i is FakeMenu.SEPARATOR for i in items] == [e.separator for e in entries]
-    assert items[0].text == "Open Oracle" and items[0].default is True
+    assert items[0].text == "Open Architect" and items[0].default is True
     sub = items[1].submenu
     assert isinstance(sub, FakeMenu)
     radio = sub.items[0]
@@ -351,7 +351,7 @@ def test_app_icon_keeps_a_crisp_glyph_in_its_smallest_frames():
     """At 16 and 24 px (Explorer lists, the installer's title bar, the installed-apps list) the
     falling-glyph stroke is one whole pixel column of the accent colour, not a smear over two."""
     accent = (61, 214, 140, 255)  # --accent #3dd68c
-    frames = _ico_frames(Path(__file__).resolve().parents[1] / "packaging" / "oracle.ico")
+    frames = _ico_frames(Path(__file__).resolve().parents[1] / "packaging" / "architect.ico")
     assert sorted(frames) == [16, 24, 32, 48, 64, 128, 256]
     for size, column, rows in ((16, 10, range(1, 6)), (24, 14, range(2, 9))):
         img = frames[size]
@@ -412,7 +412,7 @@ def test_headless_run_blocks_until_stop_without_pystray(callbacks, tmp_path, mon
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     assert tray_mod._load_pystray() is None
     t = Tray(tmp_path / "x.png", callbacks)
-    t.set_status("Oracle")
+    t.set_status("Architect")
     t.set_models([("a", "A", True)])  # no icon yet: must not fail
     th = start_run(t)
     time.sleep(0.2)
@@ -440,13 +440,13 @@ def test_run_falls_back_to_waiting_when_icon_creation_fails(callbacks, tmp_path,
 
 def test_run_shows_icon_with_menu_tooltip_and_updates(fake_pystray, callbacks, tmp_path, rec):
     t = Tray(tmp_path / "missing.png", callbacks)
-    t.set_status("Oracle · Gemma 4 12B (ready)")
+    t.set_status("Architect · Gemma 4 12B (ready)")
     t.set_models([("a", "Alpha", True)])
     t.set_start_at_login(True)
     th = start_run(t)
     wait_for(lambda: FakeIcon.instances and FakeIcon.instances[-1].visible)
     icon = FakeIcon.instances[-1]
-    assert icon.title == "Oracle · Gemma 4 12B (ready)"
+    assert icon.title == "Architect · Gemma 4 12B (ready)"
     assert isinstance(icon.icon, Image.Image) and icon.icon.size == (64, 64)
     items = icon.menu.items
     assert [("-" if i is FakeMenu.SEPARATOR else i.text) for i in items] == EXPECTED_TOP
@@ -560,7 +560,7 @@ def test_setters_are_thread_safe_while_the_menu_is_rebuilt(fake_pystray, callbac
                 n = rnd.randint(0, 6)
                 cur = rnd.randint(0, max(0, n - 1))
                 t.set_models([(f"m{k}", f"Model {k}", k == cur) for k in range(n)])
-                t.set_status(f"Oracle {seed}-{i}")
+                t.set_status(f"Architect {seed}-{i}")
                 t.set_start_at_login(bool(i % 2))
         except BaseException as e:  # noqa: BLE001
             errors.append(e)
@@ -606,7 +606,7 @@ def test_setters_are_thread_safe_while_the_menu_is_rebuilt(fake_pystray, callbac
 
 
 def test_tooltip_cleaning():
-    assert tray_mod._clean_tooltip("") == "Oracle"
+    assert tray_mod._clean_tooltip("") == "Architect"
     assert tray_mod._clean_tooltip("  a\x00b  ") == "ab"
     long = tray_mod._clean_tooltip("y" * 500)
     assert len(long) == MAX_TOOLTIP and long.endswith("…")
@@ -694,7 +694,7 @@ def test_taskbar_colour_is_checked_again_in_the_background(fake_pystray, callbac
     calls = probe.calls
     time.sleep(0.1)
     assert probe.calls == calls  # the watcher ends with the tray
-    assert not [x for x in threading.enumerate() if x.name == "oracle-tray-theme"]
+    assert not [x for x in threading.enumerate() if x.name == "architect-tray-theme"]
 
 
 def test_a_broken_probe_means_a_dark_taskbar(fake_pystray, callbacks, icon_files):
@@ -809,7 +809,7 @@ def test_light_icon_with_real_pystray(real_pystray, callbacks, icon_files):
     probe = Probe(True)
     t = Tray(dark, callbacks, light_icon_path=light, light_taskbar=probe)
     t._load_images()
-    icon = real_pystray.Icon("oracle", t._images[False], "Oracle")
+    icon = real_pystray.Icon("architect", t._images[False], "Architect")
     t._icon = icon
     assert t.update_theme() is True
     assert icon.icon.getpixel((0, 0)) == LIGHT_PX
@@ -832,7 +832,7 @@ def test_stop_screen_control_is_first_only_while_a_run_goes_on(callbacks, rec):
     assert tray_mod.TEXT_STOP_SCREEN == "Stop screen control"
     entries[0].action()
     assert stopped == [True] and rec.calls == []
-    assert [e.text for e in entries if e.default] == ["Open Oracle"]  # a left click still opens Oracle
+    assert [e.text for e in entries if e.default] == ["Open Architect"]  # a left click still opens Architect
     assert tray_mod.TrayCallbacks(**{k: v for k, v in vars(callbacks).items() if k != "on_stop_screen"}
                                   ).on_stop_screen() is None  # (callers that don't know it)
 
@@ -848,21 +848,21 @@ def test_the_active_icon_has_a_warning_dot_in_the_middle():
 
 def test_a_run_changes_the_icon_the_tooltip_and_the_menu(fake_pystray, callbacks, tmp_path):
     t = Tray(tmp_path / "missing.png", callbacks)
-    t.set_status("Oracle · Gemma 4 12B (ready)")
+    t.set_status("Architect · Gemma 4 12B (ready)")
     th = start_run(t)
     try:
         wait_for(lambda: FakeIcon.instances and FakeIcon.instances[-1].visible)
         icon = FakeIcon.instances[-1]
         normal = icon.icon
         t.set_screen_active(True)
-        assert icon.title == tray_mod.TOOLTIP_SCREEN == "Oracle is controlling this PC. Esc stops."
+        assert icon.title == tray_mod.TOOLTIP_SCREEN == "Architect is controlling this PC. Esc stops."
         assert icon.icon is not normal and icon.icon.getpixel((32, 32)) == tray_mod.WARNING
         assert [("-" if i is FakeMenu.SEPARATOR else i.text) for i in icon.menu.items][:2] == [
             "Stop screen control", "-"]
-        t.set_status("Oracle · Qwen (ready)")  # the status changes underneath: the run's tooltip stays
+        t.set_status("Architect · Qwen (ready)")  # the status changes underneath: the run's tooltip stays
         assert icon.title == tray_mod.TOOLTIP_SCREEN
         t.set_screen_active(False)
-        assert icon.title == "Oracle · Qwen (ready)" and icon.icon.getpixel((32, 32)) != tray_mod.WARNING
+        assert icon.title == "Architect · Qwen (ready)" and icon.icon.getpixel((32, 32)) != tray_mod.WARNING
         assert [("-" if i is FakeMenu.SEPARATOR else i.text) for i in icon.menu.items] == EXPECTED_TOP
     finally:
         t.stop()
