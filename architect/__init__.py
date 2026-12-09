@@ -1,5 +1,5 @@
-"""Architect: a private, local AI app for llama.cpp on Windows, with an iPhone companion."""
+"""Architect: join your computers into one private AI (Windows and macOS), with an iPhone companion."""
 
-__version__ = "2.2.0"
+__version__ = "0.1.0"
 APP_NAME = "Architect"
 APP_ID = "architect"

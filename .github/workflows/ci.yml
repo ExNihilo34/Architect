@@ -1,12 +1,8 @@
 # Architect CI
 # * Every push and pull request: lint + unit/integration tests on Linux, web UI tests in Chromium.
-# * Pushes to main, version tags (v*), manual runs and once a day: Windows tests, a real end-to-end
-#   run with a real llama.cpp build and a tiny model, a check that llama.cpp's newest release has a
-#   download for every kind of graphics card, then the Windows installer (installed, upgraded and
-#   uninstalled on the runner) and the portable zip.
-# * Once a day (schedule), because Architect always installs the newest llama.cpp: when llama.cpp
-#   renames a download, an option or an event, this run fails and GitHub mails the maintainer,
-#   without waiting for the next push. GitHub pauses schedules after 60 days without a commit.
+# * Releases, version tags (v*) and manual runs: Windows tests, a real end-to-end run with a real
+#   llama.cpp build and a tiny model, the Windows installer and portable zip; macOS tests and
+#   Architect.app (with a Metal whisper-server for voice typing), zipped.
 # * A new version publishes itself: when a push to main raises the version in architect/__init__.py
 #   (no release "v" + version exists yet) and every job passes, the last job creates that release
 #   and its tag, with the installer, the portable zip and SHA256SUMS.txt.
@@ -27,8 +23,6 @@ on:
     types: [published]
   pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "23 4 * * *"  # every day at 04:23 UTC
 
 permissions:
   contents: read
@@ -143,10 +137,13 @@ jobs:
           path: ${{ runner.temp }}/architect-shots/
           if-no-files-found: ignore
 
+  # Architect's repository is private, where GitHub counts Windows minutes twice and macOS minutes
+  # ten times against the free monthly allowance. So the Windows and Mac builds run only for a
+  # release, a version tag, or when started by hand (Actions → CI → Run workflow).
   windows:
     name: Windows (tests, real llama.cpp, installer)
     needs: linux
-    if: github.event_name != 'pull_request'
+    if: needs.linux.outputs.publish == 'true' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: windows-latest
     # Each of the three steps that ask GitHub for llama.cpp's releases may wait once (up to 20
     # minutes) for GitHub's API rate limit to reset.
@@ -244,6 +241,70 @@ jobs:
             dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip
           if-no-files-found: error
 
+  mac:
+    name: macOS (tests, Architect.app)
+    needs: linux
+    if: needs.linux.outputs.publish == 'true' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: macos-15  # Apple silicon
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      WHISPER_TAG: v1.9.6  # whisper.cpp release built into the app for voice typing (Metal)
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-lock.txt
+      - run: pip install -r requirements-dev.txt -c requirements-lock.txt
+      - name: Python tests (macOS code paths)
+        run: pytest -q
+      - name: Read version
+        id: ver
+        run: echo "version=$(python -c 'import architect; print(architect.__version__)')" >> "$GITHUB_OUTPUT"
+      - name: Build whisper-server (Metal)
+        run: |
+          git clone --depth 1 --branch "$WHISPER_TAG" https://github.com/ggml-org/whisper.cpp "$RUNNER_TEMP/whisper"
+          cmake -S "$RUNNER_TEMP/whisper" -B "$RUNNER_TEMP/whisper/build" -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DWHISPER_BUILD_EXAMPLES=ON \
+            -DWHISPER_BUILD_TESTS=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+          cmake --build "$RUNNER_TEMP/whisper/build" --config Release -j 4 --target whisper-server
+          find "$RUNNER_TEMP/whisper/build" -name whisper-server -type f -perm -u+x | head -1 > "$RUNNER_TEMP/ws.txt"
+          test -s "$RUNNER_TEMP/ws.txt"
+      - name: Build Architect.app (PyInstaller)
+        run: |
+          python -c "from PIL import Image; Image.open('architect/web/icons/icon-512.png').save('packaging/architect.icns')"
+          pyinstaller packaging/architect-mac.spec --noconfirm --clean
+          mkdir -p dist/Architect.app/Contents/Resources/whisper
+          cp "$(cat "$RUNNER_TEMP/ws.txt")" dist/Architect.app/Contents/Resources/whisper/whisper-server
+          # Not notarized (that needs a paid Apple developer account): signed ad hoc, so macOS asks
+          # once (System Settings → Privacy & Security → Open Anyway). See docs/SETUP-MAC.md.
+          codesign --force --deep --sign - dist/Architect.app
+      - name: Smoke-test the built app
+        run: |
+          export ARCHITECT_LOCALAI_HOME="$RUNNER_TEMP/smoke-home"
+          dist/Architect.app/Contents/MacOS/Architect --headless --port 8690 &
+          pid=$!
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8690/ >/dev/null; then echo "Architect answered after ${i}s"; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8690/ >/dev/null
+          kill "$pid"
+      - name: Zip
+        run: ditto -c -k --keepParent dist/Architect.app "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Architect-v${{ steps.ver.outputs.version }}-macos
+          path: dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip
+          if-no-files-found: error
+
   # The iPhone app in ios/ is part of a release (owners build it with Xcode from the tagged
   # source), so a run that publishes also builds it, and the release waits for the result.
   ios:
@@ -256,7 +317,7 @@ jobs:
 
   release:
     name: Publish release
-    needs: [linux, windows, ios]
+    needs: [linux, windows, mac, ios]
     if: needs.linux.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -270,7 +331,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          pattern: Architect-v*-windows
+          pattern: Architect-v*-*
           path: out
           merge-multiple: true
       - name: Create or update the release

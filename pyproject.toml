@@ -1,7 +1,7 @@
 [project]
 name = "architect-local-ai"
-version = "2.2.0"
-description = "Architect: a private, local AI app for llama.cpp on Windows, with an iPhone companion."
+version = "0.1.0"
+description = "Architect: join your computers into one private, local AI (Windows and macOS), with an iPhone companion."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
