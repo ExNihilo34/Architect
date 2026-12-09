@@ -26,6 +26,7 @@ import logging
 import ntpath
 import os
 import re
+import subprocess
 import socket
 import sys
 import time
@@ -945,9 +946,28 @@ def _linux_ipv4s() -> list[str]:
     return out
 
 
+def parse_ifconfig_ipv4s(text: str) -> list[str]:
+    """The IPv4 addresses in macOS's ``ifconfig`` output ("inet 192.168.1.20 netmask ...")."""
+    return re.findall(r"^\s+inet (\d{1,3}(?:\.\d{1,3}){3})\b", text or "", re.M)
+
+
+def _mac_ipv4s() -> list[str]:
+    try:
+        res = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=5, stdin=subprocess.DEVNULL,
+                             check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_ifconfig_ipv4s(res.stdout)
+
+
 def _raw_ipv4s() -> tuple[Optional[str], list[str]]:
     """(default-route address, every IPv4 found on this PC) - unfiltered."""
     found: list[str] = []
+    if sys.platform == "darwin":
+        # A Mac's own name can take many seconds to look up (it goes out to the network as
+        # "name.local"): read the network interfaces instead.
+        found.extend(_mac_ipv4s())
+        return _primary_ipv4(), found
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM):
             found.append(str(info[4][0]))

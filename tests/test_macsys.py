@@ -224,3 +224,14 @@ def test_system_certificates_only_on_a_mac(monkeypatch):
     assert main.use_system_certificates("win32") is False
     assert main.use_system_certificates("darwin") is True
     assert calls == [1]
+
+
+def test_mac_lan_addresses_from_ifconfig():
+    from architect import remote
+
+    text = ("lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384\n\tinet 127.0.0.1 netmask 0xff000000\n"
+            "en0: flags=8863<UP,BROADCAST> mtu 1500\n\tinet6 fe80::1%en0 prefixlen 64\n"
+            "\tinet 192.168.1.20 netmask 0xffffff00 broadcast 192.168.1.255\n"
+            "utun4: flags=8051<UP> mtu 1280\n\tinet 100.101.102.103 --> 100.101.102.103 netmask 0xffffffff\n")
+    assert remote.parse_ifconfig_ipv4s(text) == ["127.0.0.1", "192.168.1.20", "100.101.102.103"]
+    assert remote.order_lan_addresses(None, remote.parse_ifconfig_ipv4s(text)) == ["192.168.1.20"]

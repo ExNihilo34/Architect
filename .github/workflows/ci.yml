@@ -164,7 +164,10 @@ jobs:
             requirements-lock.txt
       # The versions in requirements-lock.txt are the ones that end up inside Architect.exe.
       - run: pip install -r requirements-dev.txt -c requirements-lock.txt
+      # A manual run goes on to build the installer even when a test fails, so there is a test
+      # build to try (the failures are in the log); a release doesn't.
       - name: Python tests (Windows code paths)
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         run: pytest -q
       # Screen control on a real desktop (design 8.5): the same checks as "Check this PC" (the
       # pointer, typing into a test window, a capture, the keyboard hook, the bar), with what the

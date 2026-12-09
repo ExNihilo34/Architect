@@ -311,7 +311,7 @@ def test_recommend_backend_edge_cases():
     mac = hw_with([{"name": "Apple M3 GPU", "vendor": "apple", "integrated": True}], os_name="darwin")
     assert recommend_backend(mac) == "cpu"
     assert recommend_backend({"gpus": "garbage"}) == "cpu"
-    assert recommend_backend({"gpus": [None, 3, {"vendor": "nvidia", "name": "x"}]}) == "cuda"
+    assert recommend_backend({"os": "linux", "gpus": [None, 3, {"vendor": "nvidia", "name": "x"}]}) == "cuda"
 
 
 def test_summary_examples():
@@ -540,6 +540,7 @@ async def test_detect_on_this_machine():
     assert isinstance(summary(hw), str) and summary(hw)
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac has no NVIDIA card or nvidia-smi, and adds its own Apple GPU")
 async def test_detect_with_fake_nvidia_smi(fake_smi):
     assert os.path.normcase(hw_mod._find_nvidia_smi() or "") == os.path.normcase(str(fake_smi))
     hw = await hw_mod.detect()
@@ -549,6 +550,7 @@ async def test_detect_with_fake_nvidia_smi(fake_smi):
     assert hw["recommendedBackend"] == "cuda"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac has no NVIDIA card or nvidia-smi, and adds its own Apple GPU")
 async def test_detect_old_driver_retries_without_compute_cap(fake_smi, monkeypatch):
     monkeypatch.setenv("OLD_DRIVER", "1")
     hw = await hw_mod.detect()
@@ -556,6 +558,7 @@ async def test_detect_old_driver_retries_without_compute_cap(fake_smi, monkeypat
     assert g["computeCap"] == "" and g["driver"] == "472.12" and g["cuda"] == "13.0"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac has no NVIDIA card or nvidia-smi, and adds its own Apple GPU")
 async def test_detect_survives_hanging_nvidia_smi(tmp_path, monkeypatch):
     put_fake_smi(tmp_path, monkeypatch, HANGING_SMI, HANGING_SMI_CMD)
     monkeypatch.setattr(hw_mod, "NVIDIA_SMI_TIMEOUT", 0.3 if sys.platform != "win32" else 1.0)
@@ -579,6 +582,7 @@ async def test_detect_never_raises(monkeypatch):
     assert summary(hw) == "No graphics card"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="a Mac has no NVIDIA card or nvidia-smi, and adds its own Apple GPU")
 async def test_detect_combines_windows_style_results(monkeypatch):
     base = {"cpu": "AMD Ryzen 7 7800X3D 8-Core Processor", "cores": 8, "ramBytes": 32 * GiB, "ramFreeBytes": GiB,
             "gpus": gpus_from(REG_RTX4070, REG_BASIC)}
