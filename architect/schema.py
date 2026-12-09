@@ -104,7 +104,7 @@ class RemoteStatus(TypedDict, total=False):
 # and the screen-control banner only when the name is listed (never by comparing versions); a
 # status without "features" (Architect 1.0.x) means none.
 FEATURES = ("tools", "projects", "screen", "effort", "queue", "artifacts", "memory", "threads", "appUpdate", "voice", "talk",
-            "messages")
+            "messages", "machines", "council")
 
 # How much the model thinks before it answers (the picker in the message box): Chat.effort,
 # the "effort" of send and regenerate, CurrentModel.effort. "auto" is the model's own setting
@@ -430,6 +430,17 @@ class Reaction(TypedDict, total=False):
     at: str  # when
 
 
+class CouncilAnswer(TypedDict, total=False):
+    """One council member's answer in a council reply (Message.council; architect.council)."""
+
+    modelId: str
+    modelName: str
+    status: str  # "waiting" | "loading" | "thinking" | "writing" | "done" | "error" | "stopped"
+    content: str  # its answer (at most architect.council.MAX_ANSWER_CHARS)
+    error: str  # status "error": a plain sentence
+    ms: int  # how long it took, loading included
+
+
 class Message(TypedDict, total=False):
     id: str
     role: Literal["user", "assistant", "system"]
@@ -456,6 +467,7 @@ class Message(TypedDict, total=False):
     versionCount: int  # this message has other versions (an edited message, a retried reply): 2 or more
     version: int  # which of them is shown, from 0 (the oldest)
     reaction: Reaction  # assistant: the person's thumbs up or down
+    council: list[CouncilAnswer]  # assistant, a council reply (Architect 0.2): what each member answered first
 
 
 # ---------------------------------------------------------------------------
@@ -627,6 +639,7 @@ class Chat(TypedDict, total=False):
     queue: list[QueuedMessage]  # messages waiting to be sent after the reply (oldest first); absent = none
     kind: str  # one of CHAT_KINDS; absent = an ordinary chat (Architect 2.1)
     thread: ThreadInfo  # kind "thread" only
+    council: bool  # replies come from the council (Settings.councilModels, then the chosen model); absent = off
 
 
 class QueuedMessage(TypedDict, total=False):
@@ -658,7 +671,7 @@ class ChatSummary(TypedDict, total=False):
 
 
 class StreamEvent(TypedDict, total=False):
-    """One event of GET /api/chats/{id}/stream. type: snapshot|delta|step|done|error|idle|queue"""
+    """One event of GET /api/chats/{id}/stream. type: snapshot|delta|step|done|error|idle|queue|council"""
 
     type: str
     messageId: str
@@ -670,6 +683,9 @@ class StreamEvent(TypedDict, total=False):
     sources: list[Source]  # step: the sources this step added (optional)
     queue: list[QueuedMessage]  # queue (and snapshot/idle/done/error): the chat's waiting messages
     next: dict  # done: {"messageId", "assistantId"} of the queued message that was sent next
+    council: list[CouncilAnswer]  # council: every member's answer so far (replaces Message.council)
+    at: int  # council, with answer: which member changed (an index into Message.council)
+    answer: CouncilAnswer  # council: that member's answer so far
 
 
 # ---------------------------------------------------------------------------
@@ -817,6 +833,7 @@ class Settings(TypedDict, total=False):
     lendMachine: bool  # this machine lends its memory to the user's paired machines (architect.cluster)
     machineName: str  # how the other machines name this one ("" = the computer's own name)
     lendMemory: bool  # with an NVIDIA card: lend the computer's memory (RAM) as well (rpc-server --device CUDA0,CPU)
+    councilModels: list[str]  # the council (architect.council): up to 4 model ids that answer before the chosen model
     userName: str  # used in the greeting ("Good evening, Alex")
     startAtLogin: bool
     openChatOnStartup: bool
@@ -952,15 +969,17 @@ class Backend(Protocol):
     # gateway has already refused ``tools["screen"] = True`` from anything but the PC.
     async def chats(self) -> list[ChatSummary]: ...
     async def create_chat(self, title: str = "", system_prompt: str = "", *, project_id: str = "",
-                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "") -> Chat: ...
+                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "",
+                          council: bool = False) -> Chat: ...
     async def get_chat(self, chat_id: str) -> Chat: ...
     async def update_chat(self, chat_id: str, title: Optional[str] = None,
                           system_prompt: Optional[str] = None,
                           starred: Optional[bool] = None, *, project_id: Optional[str] = None,
                           tools: Optional[dict] = None, from_pc: bool = False, by: str = "",
-                          effort: Optional[str] = None) -> Chat:
+                          effort: Optional[str] = None, council: Optional[bool] = None) -> Chat:
         """``project_id``: None = leave as it is, "" = no project. ``effort``: None = leave as it
-        is, else one of EFFORTS ("auto" removes the chat's level)."""
+        is, else one of EFFORTS ("auto" removes the chat's level). ``council``: None = leave as it
+        is, else the chat's council switch (Architect 0.2)."""
     async def delete_chat(self, chat_id: str) -> None: ...
     async def send_message(self, chat_id: str, content: str, images: Optional[list[str]] = None, *,
                            from_pc: bool = False, via: str = "", force: str = "",

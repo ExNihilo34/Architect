@@ -3042,3 +3042,44 @@ a.src-item { transition: background-color var(--t-hover) var(--ease); }
 @media (max-width: 899px) {
   .voice-play { width: 44px; height: 44px; }
 }
+
+/* The council (Architect 0.2, ui/council.js): the row above a council reply, its members, the dialog */
+.council { margin-bottom: var(--s3); }
+.council-toggle .thinking-icon .icon { color: var(--text-tertiary); }
+.council-list { margin: var(--s2) 0 0 var(--s2); padding-left: var(--s3); border-left: 1px solid var(--border); display: grid; gap: var(--s1); }
+.council-member-head {
+  display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 32px; padding: var(--s1) var(--s2);
+  border-radius: var(--r-sm); text-align: left; font-size: var(--fs-13); color: var(--text-secondary);
+}
+@media (hover: hover) {
+  .council-member-head:not([disabled]):hover { background: var(--hover); color: var(--text); }
+}
+.council-member-head[disabled] { cursor: default; opacity: 1; }
+.council-member-head .chev { margin-left: auto; color: var(--text-tertiary); transition: transform var(--t-menu) var(--ease); }
+.council-member-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.council-member-name { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.council-member-state { color: var(--text-tertiary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.council-member-state.is-error { color: var(--warning); white-space: normal; }
+.council-member .dot.is-ok { background: var(--accent); }
+.council-member .dot.is-error { background: var(--warning); }
+.council-member .dot.is-busy { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+.council-answer { margin: var(--s1) var(--s2) var(--s3); font-size: var(--fs-14); color: var(--text-secondary); }
+.council-dialog { width: min(480px, calc(100vw - 32px)); }
+.council-pick { display: grid; gap: var(--s1); margin-top: var(--s4); max-height: min(46vh, 360px); overflow-y: auto; }
+.council-pick-item {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: var(--s2);
+  border-radius: var(--r-md); text-align: left; color: var(--text);
+}
+@media (hover: hover) {
+  .council-pick-item:hover { background: var(--hover); }
+}
+.council-pick-item[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.council-pick-item[aria-checked="true"] .check-box { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.council-pick-text { display: grid; min-width: 0; }
+.council-pick-name { font-size: var(--fs-14); font-weight: 500; }
+.council-pick-meta { font-size: var(--fs-12); color: var(--text-tertiary); }
+.dialog .dialog-note { margin-top: var(--s3); font-size: var(--fs-13); color: var(--text-tertiary); }
+.tool-link { font-size: var(--fs-12); }
+@media (prefers-reduced-motion: reduce) {
+  .council-member .dot.is-busy { animation: none; }
+}

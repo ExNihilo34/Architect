@@ -469,6 +469,15 @@ ARTIFACT_SVG_REPLY = ("A simple mark for the garden club.\n\nArtifact: Garden cl
                       '  <path d="M60 70 C80 68 86 52 84 40 C68 42 60 54 60 70 Z" fill="#7fe7b3"/>\n'
                       "</svg>\n```")
 
+COUNCIL_TAKES = [
+    "I'd start with the basics: **measure first**, then decide. A quick estimate is usually enough for a "
+    "first plan, and you can refine it later.\n\n- Write down what you know\n- Note what you'd need to check",
+    "Mostly agree, with one caution: the obvious answer can be wrong when the numbers are close. "
+    "Check the edge cases before you commit, especially costs that come back every month.",
+    "A different angle: ask what would make you change your mind. If nothing would, you've already decided; "
+    "if something would, look into that one thing first.",
+    "Short version: it depends on your budget and how soon you need it. Both options are reasonable.",
+]
 SHORT_REPLY = "Hello! I'm running privately on your PC. What would you like to work on today?"
 
 # A reply the model could not finish: its context filled up in the middle of a sentence.
@@ -1805,6 +1814,7 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
             "lendMachine": False,
             "machineName": "",
             "lendMemory": False,
+            "councilModels": [],
             "requireLoginOnPC": unauth,
             "idleUnloadMinutes": 0,
             "engineBackend": "auto",
@@ -1862,7 +1872,7 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
         self.file_bytes: dict[tuple[str, str], bytes] = {}
         self.upload_lock = asyncio.Lock()  # one upload at a time for the whole PC, as in the gateway
         self.features = ["tools", "projects", "effort", "queue", "artifacts", "memory", "threads", "appUpdate", "voice",
-                         "talk", "messages"]  # see /__preview/features
+                         "talk", "messages", "machines", "council"]  # see /__preview/features
         # Voice typing: "missing" until the (fake, ~2 s) download; --voice ready skips it. Dictations
         # "hear" FAKE_DICTATION, three words per second of loud audio (see /api/dictation).
         self.voice: dict[str, Any] = {"state": "missing", "downloadMB": 1227}
@@ -2752,6 +2762,57 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
                 self.publish(cid, ev)
         return final
 
+    async def council_answers(self, cid: str, msg: dict[str, Any], prompt: str) -> None:
+        """The council (architect.council): each member of Settings.councilModels (not the chosen
+        model) loads, thinks a moment and writes its answer, then the chosen model replies. With
+        "council fail" in the message the second member can't be loaded."""
+        members = [(mid, self.models[mid]["name"]) for mid in self.settings.get("councilModels") or []
+                   if mid in self.models and mid != self.current]
+        if not members:
+            msg.setdefault("notices", []).append(
+                "The council has no models yet, so this reply is from one model. Choose them in Settings → Models → Council.")
+            return
+        msg["council"] = [{"modelId": mid, "modelName": name, "status": "waiting", "content": ""} for mid, name in members]
+
+        def tell(at: int | None = None) -> None:
+            ev: dict[str, Any] = {"type": "council", "messageId": msg["id"]}
+            if at is None:
+                ev["council"] = copy.deepcopy(msg["council"])
+            else:
+                ev["at"], ev["answer"] = at, copy.deepcopy(msg["council"][at])
+            self.publish(cid, ev)
+
+        tell()
+        for i, (_mid, name) in enumerate(members):
+            entry = msg["council"][i]
+            t0 = time.monotonic()
+            try:
+                entry["status"] = "loading"
+                tell()
+                await asyncio.sleep(0.8)
+                if "council fail" in prompt and i == 1:
+                    raise RuntimeError(f"{name} couldn't be loaded. It may need more memory than your PC has free.")
+                entry["status"] = "thinking"
+                tell()
+                await asyncio.sleep(0.5)
+                entry["status"] = "writing"
+                tell()
+                text = COUNCIL_TAKES[i % len(COUNCIL_TAKES)]
+                for chunk in re.findall(r"\S+\s*", text):
+                    await asyncio.sleep(0.02)
+                    entry["content"] += chunk
+                    tell(i)
+                entry["status"] = "done"
+            except asyncio.CancelledError:
+                entry["status"] = "stopped"
+                entry["ms"] = int((time.monotonic() - t0) * 1000)
+                tell()
+                raise
+            except RuntimeError as e:
+                entry["status"], entry["error"] = "error", str(e)
+            entry["ms"] = int((time.monotonic() - t0) * 1000)
+            tell()
+
     async def generate(self, cid: str, msg: dict[str, Any], force: str = "") -> None:
         c = self.chats[cid]
         prompt = next((m["content"] for m in reversed(c["messages"]) if m["role"] == "user"), "").lower()
@@ -2763,6 +2824,8 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
             if not cur or cur["state"] != "loaded":
                 raise RuntimeError("No model is ready. Pick a model from the model button in the message box, then try again.")
             msg["modelId"], msg["modelName"] = cur["id"], cur["name"]
+            if c.get("council") is True and cid not in self.screen_pending:
+                await self.council_answers(cid, msg, prompt)
             if cid in self.screen_pending:  # a message from the PC in a chat with screen control on
                 self.screen_pending.discard(cid)
                 await self.screen_reply(c, msg)
@@ -3431,6 +3494,8 @@ def create_app(fake: Fake) -> web.Application:
                            "starred": False, "tools": {"web": web_on, "webBy": "pc" if from_pc(request) else "device"}}
         if project_id:
             fake.chats[cid]["projectId"] = project_id
+        if data.get("council") is True:
+            fake.chats[cid]["council"] = True
         if tools.get("screen") is True:
             fake.screen_armed.add(cid)
             fake.emit()
@@ -3454,6 +3519,13 @@ def create_app(fake: Fake) -> web.Application:
             c["systemPrompt"] = str(data["systemPrompt"])
         if "starred" in data:
             c["starred"] = bool(data["starred"])
+        if "council" in data and data["council"] is not None:
+            if not isinstance(data["council"], bool):
+                return err("“council” must be true or false.")
+            if data["council"]:
+                c["council"] = True
+            else:
+                c.pop("council", None)
         if "projectId" in data and data["projectId"] is not None:
             project_id = data["projectId"]
             if not isinstance(project_id, str):

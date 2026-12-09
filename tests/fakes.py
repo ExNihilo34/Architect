@@ -423,8 +423,10 @@ class FakeBackend:
             (self.armed.add if tools["screen"] else self.armed.discard)(chat["id"])
 
     async def create_chat(self, title: str = "", system_prompt: str = "", *, project_id: str = "",
-                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "") -> dict[str, Any]:
-        self._call("create_chat", title, system_prompt, project_id=project_id, tools=tools, from_pc=from_pc, by=by)
+                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "",
+                          council: bool = False) -> dict[str, Any]:
+        self._call("create_chat", title, system_prompt, project_id=project_id, tools=tools, from_pc=from_pc, by=by,
+                   **({"council": True} if council else {}))
         chat_id = uuid.uuid4().hex[:16]
         now = _now()
         chat = {"id": chat_id, "title": title, "systemPrompt": system_prompt, "createdAt": now,
@@ -433,6 +435,8 @@ class FakeBackend:
                           "webBy": by}}
         if system_prompt:
             chat["systemPromptBy"] = by
+        if council:
+            chat["council"] = True
         self._set_chat_extras(chat, project_id or None, tools, by)
         self._chats[chat_id] = chat
         return self._chat_out(chat)
@@ -444,10 +448,15 @@ class FakeBackend:
     async def update_chat(self, chat_id: str, title: Optional[str] = None, system_prompt: Optional[str] = None,
                           starred: Optional[bool] = None, *, project_id: Optional[str] = None,
                           tools: Optional[dict] = None, from_pc: bool = False, by: str = "",
-                          effort: Optional[str] = None) -> dict[str, Any]:
+                          effort: Optional[str] = None, council: Optional[bool] = None) -> dict[str, Any]:
         self._call("update_chat", chat_id, title, system_prompt, starred, project_id=project_id, tools=tools,
-                   from_pc=from_pc, by=by, **_given(effort=effort))
+                   from_pc=from_pc, by=by, **_given(effort=effort, council=council))
         chat = self._chat(chat_id)
+        if council is not None:
+            if council:
+                chat["council"] = True
+            else:
+                chat.pop("council", None)
         self._set_chat_extras(chat, project_id, tools, by)
         _set_effort(chat, effort)
         if title is not None:

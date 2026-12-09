@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import contextvars
 import copy
 import itertools
@@ -46,6 +47,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from architect import artifacts as artifacts_mod
+from architect import council as council_mod
 from architect.config import write_bytes_atomic
 from architect.schema import (
     ARTIFACT_KINDS,
@@ -160,17 +162,18 @@ three arguments serves every reply without tools."""
 _ID_RE = re.compile(r"[a-f0-9]{8,32}")
 _ROLES = ("user", "assistant", "system")
 _CHAT_KEYS = ("id", "title", "systemPrompt", "createdAt", "updatedAt", "starred", "messages", "generating",
-              "projectId", "tools", "systemPromptBy", "effort", "queue", "kind", "thread")
+              "projectId", "tools", "systemPromptBy", "effort", "queue", "kind", "thread", "council")
 _MESSAGE_KEYS = ("id", "role", "content", "images", "reasoning", "modelId", "modelName", "createdAt",
                  "stats", "pending", "error", "truncated", "via", "steps", "sources", "notices", "stepsSummary",
-                 "effort", "retryEffort", "artifacts", "spoken", "alts", "alt", "reaction", "retryNote")
+                 "effort", "retryEffort", "artifacts", "spoken", "alts", "alt", "reaction", "retryNote",
+                 "council")
 # Kept on the stored message only: the other versions of a place in the chat (``alts``: one entry
 # per version, each the whole rest of the chat from that message on, with None for the one shown
 # (index ``alt``)), and what a retried reply is told about the one before (``retryNote``).
 _STORED_ONLY = ("alts", "alt", "retryNote")
 MAX_VERSION_DEPTH = 12  # versions inside versions inside versions...
 _EDIT_KEYS = ("title", "systemPrompt", "starred", "projectId", "tools", "systemPromptBy", "effort", "kind",
-              "thread")
+              "thread", "council")
 _STORED_EFFORTS = tuple(e for e in EFFORTS if e != "auto")  # "auto" is never stored: absent means it
 _DATA_URL_RE = re.compile(r"data:image/(png|jpeg|jpg|webp|gif);base64,", re.IGNORECASE)
 _TITLE_MARKUP_RE = re.compile(r"^(?:#{1,6}\s+|>\s*)+")
@@ -531,6 +534,11 @@ def _clean_tools(raw: Any) -> Optional[dict]:
     return tools
 
 
+def _check_council(value: Any) -> None:
+    if value is not None and not isinstance(value, bool):
+        raise UserError("“council” must be true or false.")
+
+
 def check_effort(value: Any) -> str:
     """A thinking level from a client: one of EFFORTS, else UserError (400)."""
     if not isinstance(value, str) or value not in EFFORTS:
@@ -607,6 +615,9 @@ def _clean_message(raw: Any, _depth: int = 0) -> Optional[Message]:
             msg["reaction"] = reaction
         if isinstance(raw.get("retryNote"), str) and raw["retryNote"].strip():
             msg["retryNote"] = raw["retryNote"][:MAX_FEEDBACK_NOTE + 300]
+        answers = council_mod.clean_answers(raw.get("council"))
+        if answers:
+            msg["council"] = answers
     versions = _clean_versions(raw.get("alts"), raw.get("alt"), _depth)
     if versions is not None:
         msg["alts"], msg["alt"] = versions
@@ -804,6 +815,8 @@ def _clean_chat(raw: Any, chat_id: str) -> Chat:
         chat["systemPromptBy"] = raw["systemPromptBy"][:MAX_VIA]
     if raw.get("effort") in _STORED_EFFORTS:
         chat["effort"] = raw["effort"]
+    if raw.get("council") is True:
+        chat["council"] = True
     queue = _clean_queue(raw.get("queue"))
     if queue:
         chat["queue"] = queue
@@ -1308,7 +1321,7 @@ class ChatStore:
 
     def create(self, title: str = "", system_prompt: str = "", *, project_id: str = "",
                tools: Optional[dict] = None, by: str = "", kind: str = "",
-               thread: Optional[dict] = None) -> Chat:
+               thread: Optional[dict] = None, council: bool = False) -> Chat:
         """Create and save a new empty chat. ``project_id``: the project it belongs to ("" for
         none). ``tools``: its switches (``{"web": bool}``; only web search is stored). ``by``
         says who creates it ("pc" or a device id) and is recorded as ``systemPromptBy`` when
@@ -1329,6 +1342,8 @@ class ChatStore:
             chat["tools"] = {"web": web, "webBy": by} if by else {"web": web}
         if system_prompt and by:
             chat["systemPromptBy"] = by
+        if council is True:
+            chat["council"] = True
         if kind in CHAT_KINDS and project_id:  # (Architect's own chats of a project: architect.threads)
             info = clean_thread(thread) if kind == "thread" else None
             if kind != "thread" or info is not None:
@@ -1346,23 +1361,25 @@ class ChatStore:
 
     def update(self, chat_id: str, title: Optional[str] = None, system_prompt: Optional[str] = None,
                starred: Optional[bool] = None, *, project_id: Optional[str] = None,
-               tools: Optional[dict] = None, by: str = "", effort: Optional[str] = None) -> Chat:
+               tools: Optional[dict] = None, by: str = "", effort: Optional[str] = None,
+               council: Optional[bool] = None) -> Chat:
         """Change the title, system prompt, star, project and/or switches; ``None`` leaves a
         field as it is (``project_id=""`` takes the chat out of its project; ``tools`` is
         ``{"web": bool}``). ``by`` says who makes the change ("pc" or a device id): a system
         prompt that really changes records it as ``systemPromptBy``, a web switch that really
         changes as ``tools.webBy``. ``effort``: the chat's thinking level (one of EFFORTS;
-        "auto" removes it). Doesn't change ``updatedAt`` (that tracks conversation
+        "auto" removes it). ``council``: replies come from the council. Doesn't change ``updatedAt`` (that tracks conversation
         activity, which orders the chat list). Works while a reply is being
         written. Raises NotFound / UserError."""
         _require_id(chat_id)
         edit = self._check_edit(title, system_prompt, starred, project_id, tools, by)
         effort = check_effort(effort) if effort is not None else None
+        _check_council(council)
         if chat_id in self._deleted:
             raise NotFound(CHAT_NOT_FOUND)
         live = self._live.get(chat_id)
         chat = live.chat if live is not None else self._read(chat_id)
-        before = self._edit(chat, *edit, effort=effort)
+        before = self._edit(chat, *edit, effort=effort, council=council)
         if before is not None:
             try:
                 self.save(chat)
@@ -1376,15 +1393,17 @@ class ChatStore:
 
     async def update_async(self, chat_id: str, title: Optional[str] = None, system_prompt: Optional[str] = None,
                            starred: Optional[bool] = None, *, project_id: Optional[str] = None,
-                           tools: Optional[dict] = None, by: str = "", effort: Optional[str] = None) -> Chat:
+                           tools: Optional[dict] = None, by: str = "", effort: Optional[str] = None,
+                           council: Optional[bool] = None) -> Chat:
         """Like update(), but reading and writing the chat's file happen in a worker thread.
         The chat is held in memory meanwhile, so a send or reply sees the same object."""
         _require_id(chat_id)
         edit = self._check_edit(title, system_prompt, starred, project_id, tools, by)
         effort = check_effort(effort) if effort is not None else None
+        _check_council(council)
         chat = await self._attach_async(chat_id)
         try:
-            before = self._edit(chat, *edit, effort=effort)
+            before = self._edit(chat, *edit, effort=effort, council=council)
             if before is not None:
                 try:
                     await self._save_checked_async(chat)
@@ -1635,7 +1654,7 @@ class ChatStore:
     @staticmethod
     def _edit(chat: Chat, title: Optional[str], system_prompt: Optional[str], starred: Optional[bool],
               project_id: Optional[str], web: Optional[bool], by: str, *,
-              effort: Optional[str] = None) -> Optional[dict]:
+              effort: Optional[str] = None, council: Optional[bool] = None) -> Optional[dict]:
         """Apply checked changes to ``chat``. Returns what it held before (for _restore) when
         something changed, else None."""
         before = {key: copy.deepcopy(chat[key]) for key in _EDIT_KEYS if key in chat}  # type: ignore[literal-required]
@@ -1670,6 +1689,10 @@ class ChatStore:
                 chat["tools"] = switches  # type: ignore[typeddict-item]
         if effort is not None:
             _set_effort(chat, effort)  # type: ignore[arg-type]
+        if council is True:
+            chat["council"] = True
+        elif council is False:
+            chat.pop("council", None)  # type: ignore[misc]
         after = {key: chat[key] for key in _EDIT_KEYS if key in chat}  # type: ignore[literal-required]
         return before if after != before else None
 
@@ -1861,6 +1884,7 @@ class _Generation:
         self.t_start = time.monotonic()
         self.t_reasoning: Optional[float] = None
         self.t_content: Optional[float] = None
+        self._council_sent = 0.0  # when a council member's answer last went to the readers
 
     def end(self, reason: str) -> None:
         """Ask the reply to end now (``reason``: "stopped", "shutdown" or "deleted"; the first
@@ -1950,6 +1974,27 @@ class _Generation:
             self.dirty = True
         return changed
 
+    def council(self, at: Optional[int] = None) -> None:
+        """Tell the readers about the council (``Message.council``): all of it, or (``at``) how
+        that member's answer is growing, at most every ``council.EVENT_SECONDS``."""
+        if self.finishing:
+            return
+        answers = self.message.get("council")
+        if not isinstance(answers, list):
+            return
+        self.dirty = True
+        now = time.monotonic()
+        if at is not None:
+            if now - self._council_sent < council_mod.EVENT_SECONDS or not 0 <= at < len(answers):
+                return
+            event: StreamEvent = {"type": "council", "messageId": self.message["id"], "at": at,
+                                  "answer": copy.deepcopy(answers[at])}
+        else:
+            event = {"type": "council", "messageId": self.message["id"], "council": copy.deepcopy(answers)}
+        self._council_sent = now
+        for sub in list(self.subscribers):
+            sub.push(event)
+
     def next_n(self) -> int:
         """The next free source number of this reply (numbers start at 1 in every reply)."""
         self._last_n += 1
@@ -2002,7 +2047,8 @@ class ChatManager:
                  sealer: Optional[Callable[[Chat, Message], Awaitable[None]]] = None,
                  on_start: Optional[Callable[[str], None]] = None,
                  on_done: Optional[Callable[[str, Message, str], None]] = None,
-                 on_feedback: Optional[Callable[[str, str], None]] = None):
+                 on_feedback: Optional[Callable[[str, str], None]] = None,
+                 council: Optional[council_mod.Council] = None):
         """``sees_pictures(model_id)``: whether that model can read pictures (None: every model
         can). A model that can't is sent the pictures of the newest message only (so the user
         hears that it can't read them); pictures from earlier in the chat are left out.
@@ -2031,7 +2077,10 @@ class ChatManager:
         a reply has ended, before it is saved, and may add to the message (the artifacts in its
         text are kept there); ``on_start(chat_id)`` is called when a reply starts and
         ``on_done(chat_id, message, error)`` after its last event went out (``message`` is a
-        copy; ``error`` is "" for a reply that ended well). Neither may raise or take long."""
+        copy; ``error`` is "" for a reply that ended well). Neither may raise or take long.
+
+        ``council`` (Architect 0.2): what a reply in a chat with the council switched on needs
+        from the app (``architect.council.Council``); None: such chats get ordinary replies."""
         self._store = store
         self._complete = complete
         self._current_model = current_model
@@ -2047,6 +2096,7 @@ class ChatManager:
         self._on_start = on_start
         self._on_done = on_done
         self._on_feedback = on_feedback  # (chat_id, "a thumbs down (Too long)"): the person rated a reply
+        self._council = council
         self._gens: dict[str, _Generation] = {}
         self._sending_now: set[str] = set()  # chats whose "Send now" is under way (no automatic send)
         self._handing: set[str] = set()  # chats whose waiting message is being sent (see _HANDING)
@@ -2785,6 +2835,8 @@ class ChatManager:
         try:
             if gen.stop_reason:  # Stop, Delete or Quit arrived before the reply began
                 raise asyncio.CancelledError
+            if self._council is not None and gen.chat.get("council") is True:
+                await self._run_council(gen)  # (the members answer first; the chosen model then writes the reply)
             loading = True
             await self._ensure_loaded()
             model_id, model_name = self._model()
@@ -2798,6 +2850,12 @@ class ChatManager:
                 plan = await self._tools.plan(gen.chat, from_pc=gen.from_pc, model_id=model_id, force=gen.force)
             if plan.error:
                 raise UserError(plan.error)
+            if msg.get("council"):
+                said = council_mod.chair_prompt(msg["council"], budget_ctx=plan.budget_ctx, tags=self._tags(model_id))
+                if said:
+                    plan.system_text = "\n\n".join(part for part in (plan.system_text, said) if part.strip())
+                else:
+                    gen.notice(council_mod.NOTICE_NOBODY.format(chair=model_name or "your model"))
             fields = await self._effort_fields(gen, model_id)
             if fields:  # (the same thinking level for every request of the reply)
                 plan.step_extra = _merge_fields(dict(plan.step_extra), fields)
@@ -2853,6 +2911,117 @@ class ChatManager:
             return {}
         fields, choices = found
         gen.choices = [c for c in choices if c in EFFORTS]
+        return dict(fields) if isinstance(fields, dict) else {}
+
+    async def _run_council(self, gen: _Generation) -> None:
+        """The council's part of a reply (architect.council): each member answers the person's
+        latest message in turn, into ``Message.council``; ``_run`` then has the chosen model write
+        the reply with their answers in its system message. A member that fails is noted and the
+        others go on; Stop ends the whole reply."""
+        hooks = self._council
+        if hooks is None:
+            return
+        chair_id, _ = self._model()
+        why = ""
+        if hooks.sits_out is not None:
+            try:
+                why = hooks.sits_out(gen.chat) or ""
+            except Exception:  # noqa: BLE001 - then it sits
+                log.exception("Asking whether the council can sit failed")
+        if why:
+            gen.notice(why)
+            return
+        try:
+            members = list(hooks.members(gen.chat, chair_id))[:council_mod.MAX_MEMBERS]
+        except Exception:  # noqa: BLE001 - the reply is then written by the chosen model alone
+            log.exception("Reading the council's members failed")
+            members = []
+        if not members:
+            gen.notice(council_mod.NOTICE_EMPTY)
+            return
+        gen.message["council"] = [{"modelId": mid, "modelName": name or mid, "status": "waiting", "content": ""}
+                                  for mid, name in members]
+        gen.council()
+        upto = next((i for i, m in enumerate(gen.chat["messages"]) if m is gen.message), len(gen.chat["messages"]))
+        held = hooks.session(gen.chat_id) if hooks.session is not None else contextlib.nullcontext()
+        async with held:
+            for i, (mid, _name) in enumerate(members):
+                await self._council_member(gen, i, mid, upto)
+
+    async def _council_member(self, gen: _Generation, i: int, model_id: str, upto: int) -> None:
+        hooks = self._council
+        assert hooks is not None
+        entry = gen.message["council"][i]
+        started = time.monotonic()
+        entry["status"] = "loading"
+        gen.council()
+        try:
+            await hooks.load(model_id)
+            plan = await hooks.plan(gen.chat, model_id) if hooks.plan is not None else RunPlan()
+            history = await fit_history(gen.chat, upto, plan, old_pictures=self._can_see(model_id),
+                                        tags=self._tags(model_id))
+            if not history or history[-1].get("role") != "user":
+                raise UserError(NOTHING_TO_ANSWER)
+            extra: dict = {"max_tokens": council_mod.MEMBER_MAX_TOKENS}
+            fields = await self._member_effort(gen, model_id)
+            if fields:
+                extra = _merge_fields(extra, fields)
+            entry["status"] = "writing"
+            gen.council()
+
+            def on_delta(content: Any, reasoning: Any) -> None:
+                if isinstance(content, str) and content:
+                    if len(entry["content"]) < council_mod.MAX_ANSWER_CHARS:
+                        entry["content"] = (entry["content"] + content)[:council_mod.MAX_ANSWER_CHARS]
+                    if entry["status"] != "writing":
+                        entry["status"] = "writing"
+                        gen.council()
+                    else:
+                        gen.council(i)
+                elif isinstance(reasoning, str) and reasoning and not entry["content"] and entry["status"] != "thinking":
+                    entry["status"] = "thinking"
+                    gen.council()
+
+            complete = hooks.complete or self._complete
+            raw = await complete(model_id, history, on_delta, extra=extra)
+            result = raw if isinstance(raw, dict) else {}
+            if not entry["content"].strip() and isinstance(result.get("content"), str):
+                entry["content"] = result["content"][:council_mod.MAX_ANSWER_CHARS]
+            if entry["content"].strip():
+                entry["status"] = "done"
+            else:
+                entry["status"], entry["error"] = "error", council_mod.WROTE_NOTHING
+        except asyncio.CancelledError:
+            entry["status"] = "stopped"
+            raise
+        except UserError as exc:
+            entry["status"], entry["error"] = "error", exc.message or GENERIC_ERROR
+        except (asyncio.TimeoutError, TimeoutError):
+            entry["status"], entry["error"] = "error", TIMEOUT_ERROR
+        except ConnectionError:
+            entry["status"], entry["error"] = "error", CONNECTION_ERROR
+        except Exception:  # noqa: BLE001
+            log.exception("A council member's answer in chat %s failed", gen.chat_id)
+            entry["status"], entry["error"] = "error", GENERIC_ERROR
+        finally:
+            entry["ms"] = max(0, int(round((time.monotonic() - started) * 1000)))
+            gen.council()
+
+    async def _member_effort(self, gen: _Generation, model_id: str) -> dict:
+        """A council member's request fields for the reply's thinking level (like _effort_fields,
+        without touching what the chosen model offers)."""
+        if self._effort is None:
+            return {}
+        try:
+            found = await self._effort(model_id, gen.effort)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - then the member's own setting decides
+            log.warning("Working out a council member's thinking level failed", exc_info=True)
+            return {}
+        if not found:
+            return {}
+        fields = found[0]
         return dict(fields) if isinstance(fields, dict) else {}
 
     @staticmethod
@@ -2944,6 +3113,7 @@ class ChatManager:
         if gen.saver is not None:
             gen.saver.cancel()
         msg = gen.message
+        council_mod.finish_answers(msg.get("council"))
         outside = gen.outside or _has_outside_text(gen.chat)
         if not error:
             for key in ("content", "reasoning"):

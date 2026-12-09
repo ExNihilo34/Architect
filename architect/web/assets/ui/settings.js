@@ -24,6 +24,7 @@ import { Speaker } from './speaker.js';
 import { renderMarkdown } from '../markdown.js';
 import { UPDATE_MODES, updateLine, updateKey } from './updates.js';
 import { machineState, memoryText, osName, poolLine, poolSegments, countdown, codeDigits, formatCodeInput, PLACEMENTS, placementText } from './machinestate.js';
+import { councilSettings } from './council.js';
 
 const REPO_URL = 'https://github.com/ExNihilo34/architect';
 const DOCS_URL = 'https://github.com/ExNihilo34/architect/tree/main/docs';
@@ -437,6 +438,7 @@ function modelsInstalled(ctx) {
   ], s.idleUnloadMinutes || 0, (v) => saveSettings({ idleUnloadMinutes: Number(v) }).catch(() => {}), 'Free GPU memory when idle');
   return h('div', {},
     listBox,
+    councilSettings(ctx, { row, group }),
     folderBox,
     group('Memory', [
       row({ label: 'Load the last model at startup', desc: 'So you can chat right after turning on your PC.', control: settingSwitch('autoLoadLastModel', 'Load the last model at startup') }),

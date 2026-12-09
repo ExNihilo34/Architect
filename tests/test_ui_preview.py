@@ -320,7 +320,8 @@ def test_the_preview_uses_the_real_words_for_web_search():
 async def test_status_lists_tools_and_what_each_model_can_do(pc):
     st = await (await pc.get("/api/status")).json()
     assert [f for f in st["features"] if f != "screen"] == ["tools", "projects", "effort", "queue", "artifacts", "memory", "threads",
-                                                           "appUpdate", "voice", "talk", "messages"]
+                                                           "appUpdate", "voice", "talk", "messages", "machines",
+                                                           "council"]
     assert st["model"]["tools"] is True and st["model"]["contextSize"] > 0
     models = {m["id"]: m for m in (await (await pc.get("/api/models")).json())["models"]}
     assert models["llama-3.3-8b-instruct-Q8_0"]["tools"] is False

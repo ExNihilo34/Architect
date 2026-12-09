@@ -1224,8 +1224,10 @@ class _Api:
         prompt = _opt_str(body, "systemPrompt", MAX_PROMPT) or ""
         project_id = _chat_project(body) or ""
         tools = _chat_tools(body, r, keep_empty=True)
+        council = _opt_bool(body, "council") is True
         return self._chat(request, await self.backend.create_chat(
-            title, prompt, project_id=project_id, tools=tools, from_pc=r.from_pc, by=_caller(r)))
+            title, prompt, project_id=project_id, tools=tools, from_pc=r.from_pc, by=_caller(r),
+            **({"council": True} if council else {})))
 
     async def get_chat(self, request: web.Request) -> web.Response:
         return self._chat(request, await self.backend.get_chat(_chat_id(request)))
@@ -1240,9 +1242,10 @@ class _Api:
         project_id = _chat_project(body)
         tools = _chat_tools(body, r)
         effort = _effort(body)
+        council = _opt_bool(body, "council")
         return self._chat(request, await self.backend.update_chat(
             chat_id, title=title, system_prompt=prompt, starred=starred, project_id=project_id, tools=tools,
-            from_pc=r.from_pc, by=_caller(r), effort=effort))
+            from_pc=r.from_pc, by=_caller(r), effort=effort, **({"council": council} if council is not None else {})))
 
     async def delete_chat(self, request: web.Request) -> web.Response:
         await self.backend.delete_chat(_chat_id(request))

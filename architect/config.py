@@ -18,6 +18,7 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from architect import APP_ID
+from architect import council as council_mod
 from architect.schema import SPEAK_SPEEDS, SPEAK_VOICE_IDS, TALK_MODES, VOICE_DEVICES, VOICE_LANGUAGES, VOICE_QUALITIES
 
 log = logging.getLogger(__name__)
@@ -201,6 +202,9 @@ def default_settings() -> dict[str, Any]:
         "lendMachine": False,
         "machineName": "",
         "lendMemory": False,
+        # The council (Architect 0.2, architect.council): models that answer before the chosen one
+        # in chats with the council switched on. Any device may change it.
+        "councilModels": [],
     }
 
 
@@ -297,6 +301,7 @@ def normalize(cfg: dict[str, Any]) -> dict[str, Any]:
         s["screenKeepDays"] = d["screenKeepDays"]
     s["searxngUrl"] = clean_searxng_url(s["searxngUrl"]) or ""
     s["modelFolders"] = [str(f) for f in s["modelFolders"] if isinstance(f, str) and f.strip()]
+    s["councilModels"] = council_mod.clean_members(s["councilModels"])
     # Per-model settings: an object of objects (an entry of any other kind is dropped).
     models = out["models"] if isinstance(out["models"], dict) else {}
     out["models"] = {mid: ms for mid, ms in models.items() if isinstance(mid, str) and isinstance(ms, dict)}

@@ -2785,7 +2785,7 @@ async def test_paired_devices_cannot_change_web_search_or_screen_control(client,
 async def test_status_lists_what_this_architect_can_do(client, backend):
     st = await (await client.get("/api/status", headers=local(client))).json()
     assert st["features"] == ["tools", "projects", "screen", "effort", "queue", "artifacts", "memory", "threads",
-                              "appUpdate", "voice", "talk", "messages"]
+                              "appUpdate", "voice", "talk", "messages", "machines", "council"]
     assert st["screen"]["enabled"] is False and st["screen"]["active"] is False
     backend.features = []
     assert (await (await client.get("/api/status", headers=local(client))).json())["features"] == []

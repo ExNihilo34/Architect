@@ -616,13 +616,35 @@ class Toolkit:
             plan.refresh = self._refresher(model_id, n_ctx)
         return plan
 
-    def _house(self, chat: Chat, *, n_ctx: int, newest_text: str, role_text: str = "") -> str:
+    async def council_plan(self, chat: Chat, *, model_id: str) -> RunPlan:
+        """A council member's request (architect.council): the chat as it is, sized for that
+        model's context, with what Architect remembers about the person, but no tools, no project
+        files and no artifacts (the chosen model writes the reply; the members only advise it)."""
+        try:
+            caps = await self._fetch_caps(model_id) if model_id else None
+        except Exception:  # noqa: BLE001 - not known: the history sized as before
+            log.info("Reading what a council member can do failed.", exc_info=True)
+            caps = None
+        known_ctx = caps.n_ctx if caps is not None and caps.n_ctx > 0 else 0
+        n_ctx = known_ctx or ASSUMED_CTX
+        newest = _newest_user(chat)
+        newest_text = newest.get("content") if newest is not None and isinstance(newest.get("content"), str) else ""
+        house = self._house(chat, n_ctx=n_ctx, newest_text=newest_text, artifacts=False)
+        budget = texts.budgets(n_ctx, fixed=self._fixed(chat, None, house, ()), user=_user_tokens(newest),
+                               tools_on=False, plain=True)
+        return RunPlan(house_text=house, n_ctx=n_ctx, budget_ctx=budget.budget_ctx, reserve=budget.reserve,
+                       tool_tokens=budget.tool_tokens,
+                       history_tokens=budget.history_tokens if known_ctx else None,
+                       count=self._counter(model_id))
+
+    def _house(self, chat: Chat, *, n_ctx: int, newest_text: str, role_text: str = "",
+               artifacts: bool = True) -> str:
         """Architect's own words for the system message of an ordinary reply (``RunPlan.house_text``):
         what the chat is when it is a project chat or a thread, how to make an artifact (the
         setting ``artifacts``), and what is remembered (the setting ``memory``): Architect's memory
         and, for a chat in a project, the project's. A screen run gets none of it."""
         parts = [role_text] if role_text else []
-        if self._setting("artifacts") is True and artifacts_mod.GUIDE:
+        if artifacts and self._setting("artifacts") is True and artifacts_mod.GUIDE:
             parts.append(artifacts_mod.GUIDE)
         store = self.memory
         if store is not None and self._setting("memory") is True:

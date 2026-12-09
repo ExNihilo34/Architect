@@ -12,6 +12,7 @@ import { openMenu, openModal, confirmDialog, choiceDialog, promptDialog } from '
 import { toast } from './toasts.js';
 import { createComposer } from './composer.js';
 import { newChatTools, resetDraftTools } from './toolsmenu.js';
+import { newChatCouncil } from './council.js';
 import { setFileSourceOpener } from './steps.js';
 import { chatTitle, refreshChats, hideChats } from './chatops.js';
 import {
@@ -572,7 +573,7 @@ export function createProjectsView({ toggleSidebar, openDrawer, openModelPicker,
         created = await projectChat(p.id);
       } else {
         const tools = newChatTools();
-        created = await api.post('/api/chats', { title: '', systemPrompt: '', projectId: p.id, ...(tools ? { tools } : {}) });
+        created = await api.post('/api/chats', { title: '', systemPrompt: '', projectId: p.id, ...(tools ? { tools } : {}), ...newChatCouncil() });
       }
     } catch (err) {
       composer.restore(payload.content, payload.images);

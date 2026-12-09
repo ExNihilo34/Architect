@@ -29,6 +29,7 @@ from architect import APP_NAME, __version__
 from architect import artifacts as artifacts_mod
 from architect import chats as chats_mod
 from architect import cluster as cluster_mod
+from architect import council as council_mod
 from architect import diagnose as diagnose_mod
 from architect import engine as engine_mod
 from architect import hardware as hardware_mod
@@ -134,6 +135,7 @@ _SETTING_LABELS = {
     "screenKeepDays": "How long screenshots are kept",
     "lendMachine": "Let my other machines use this one", "machineName": "This machine's name",
     "lendMemory": "Lend this computer's memory too",
+    "councilModels": "The council",
 }
 MSG_SCREEN_CONFIRM = "Architect 2.0 asks before every action."
 MSG_SEARXNG_URL = (f"The address of your own search service must start with http:// or https:// and have no "
@@ -279,6 +281,9 @@ class App:
         self._dismissed: dict[str, float] = {}  # model id -> when a model Architect unloaded was seen to be gone
         self._load_sent: dict[str, float] = {}  # model id -> when llama.cpp last accepted Architect's load of it
         self._load_lock = asyncio.Lock()  # one model switch at a time (see _load)
+        # The council (architect.council): while its members answer, llama.cpp is theirs.
+        self.gate = council_mod.ModelGate()
+        self._council_target = ""  # the member a council is loading or using ("" = none)
         self._loading_target = ""  # the model a switch is bringing up; shown as loading meanwhile
         self._unload_gen = 0  # counts the user's "Unload" presses
         self._download_sent: dict[str, float] = {}  # model id -> when the router accepted the download
@@ -343,7 +348,10 @@ class App:
             load_epoch=lambda: self.caps.epoch, effort=self._effort, sender=self._send_queued,
             blocked=lambda: bool(self.screen.active_chat()),
             sealer=self._seal_reply, on_start=self._reply_started, on_done=self._reply_done,
-            on_feedback=lambda chat_id, text: self.keeper.feedback(chat_id, text))
+            on_feedback=lambda chat_id, text: self.keeper.feedback(chat_id, text),
+            council=council_mod.Council(members=self._council_members, load=self._council_load,
+                                        session=self._council_session, plan=self._council_plan,
+                                        sits_out=self._council_sits_out))
         # Architect 2.1: project threads (chats of a project that work by themselves, one at a
         # time) and the keeper that updates the memory after a reply, when the PC is quiet.
         self.threads = threads_mod.ThreadRunner(
@@ -607,7 +615,8 @@ class App:
         Projects, the tools menu and the screen-control banner only for a name listed here."""
         parts = (("tools", self.toolkit), ("projects", self.project_store), ("screen", self.screen))
         return [name for name, part in parts if part is not None] + ["effort", "queue", "artifacts", "memory", "threads",
-                                                                              "appUpdate", "voice", "talk", "messages"]
+                                                                              "appUpdate", "voice", "talk", "messages",
+                                                                              "machines", "council"]
 
     # -- screen control: the parts the status and the toolkit read --------------------------
 
@@ -1799,7 +1808,7 @@ class App:
 
         def wanted() -> bool:
             return (not self._stopping and gen == self._unload_gen
-                    and self.config.get()["lastModelId"] == model_id)
+                    and (self.config.get()["lastModelId"] == model_id or self._council_target == model_id))
 
         async with self._load_lock:
             rm = self._router_models.get(model_id)
@@ -1910,8 +1919,15 @@ class App:
 
     async def _ensure_loaded(self) -> None:
         """Called by the chat manager before generating: wait until the selected model (read
-        again on every pass, since the user may pick another one meanwhile) is ready."""
-        if not self.config.get()["lastModelId"]:
+        again on every pass, since the user may pick another one meanwhile) is ready. While a
+        council's members answer in another chat, it waits for them first."""
+        await self.gate.wait_free()
+        await self._ensure_model("")
+
+    async def _ensure_model(self, fixed: str) -> None:
+        """Wait until a model is loaded and ready: ``fixed`` (a council member), or "" for the
+        selected one."""
+        if not fixed and not self.config.get()["lastModelId"]:
             raise UserError("No model is selected yet. Pick one with the model button next to Send.")
         if not self._server_path():
             raise UserError("llama.cpp isn't installed yet. Open Settings → llama.cpp to install it.")
@@ -1919,7 +1935,7 @@ class App:
         kicks: dict[str, int] = {}  # model id -> loads started for this message
         kicked_at: dict[str, int] = {}  # model id -> self._unload_gen when it was last started
         while time.monotonic() < deadline:
-            mid = self.config.get()["lastModelId"]
+            mid = fixed or self.config.get()["lastModelId"]
             if not mid:
                 raise UserError("No model is selected yet. Pick one with the model button next to Send.")
             sup = self.supervisor
@@ -1938,7 +1954,8 @@ class App:
                     await self._refresh_router_models(reload=True)
                     rm = self._router_models.get(mid)
                     if rm is None:
-                        raise UserError("The selected model can't be found any more. Pick another model.")
+                        raise UserError(f"{self._model_name(mid)} can't be found any more." if fixed else
+                                        "The selected model can't be found any more. Pick another model.")
                 if rm.status not in ("loading", "loaded", "sleeping"):
                     if n and kicked_at.get(mid) != self._unload_gen:
                         raise UserError("The model was unloaded before it finished loading. Send your message "
@@ -1976,13 +1993,46 @@ class App:
                         on_delta: Callable[[str, str], None], *, extra: Optional[dict] = None) -> dict:
         """One chat request. ``extra`` (fields of a step of the tool loop: tools, tool_choice,
         max_tokens, presence_penalty, ...) goes over the model's sampling settings."""
-        sup = self.supervisor
-        if not sup or not sup.client:
-            raise UserError("llama.cpp isn't running. Try Settings → llama.cpp → Restart.")
-        options = self._request_options(model_id)
-        if extra:
-            options.update(extra)
-        return await sup.client.chat_stream(model_id, messages, options=options, on_delta=on_delta)
+        async with self.gate.request(model_id):  # (while a council swaps models, other requests wait)
+            sup = self.supervisor
+            if not sup or not sup.client:
+                raise UserError("llama.cpp isn't running. Try Settings → llama.cpp → Restart.")
+            options = self._request_options(model_id)
+            if extra:
+                options.update(extra)
+            return await sup.client.chat_stream(model_id, messages, options=options, on_delta=on_delta)
+
+    # -- the council (architect.council) ----------------------------------------------------
+
+    def _council_members(self, chat: Any, chair_id: str) -> list[tuple[str, str]]:
+        """The members of a council reply: the setting councilModels, in its order, without the
+        chosen model and without models that are gone or can't be used."""
+        wanted = council_mod.clean_members(self.config.get()["settings"].get("councilModels"))
+        names = dict(self._model_names())
+        return [(mid, names[mid]) for mid in wanted if mid != chair_id and mid in names]
+
+    def _council_sits_out(self, chat: Any) -> str:
+        chat_id = chat.get("id") if isinstance(chat, dict) else ""
+        if isinstance(chat_id, str) and chat_id and (self.screen.armed(chat_id) or self.screen.active_chat() == chat_id):
+            return council_mod.NOTICE_SCREEN
+        return ""
+
+    @contextlib.asynccontextmanager
+    async def _council_session(self, chat_id: str) -> AsyncIterator[None]:
+        async with self.gate.council(chat_id):
+            try:
+                yield
+            finally:
+                self._council_target = ""
+
+    async def _council_load(self, model_id: str) -> None:
+        """Make a council member the running model and wait until it is ready."""
+        self.gate.member = model_id
+        self._council_target = model_id
+        await self._ensure_model(model_id)
+
+    async def _council_plan(self, chat: Any, model_id: str) -> Any:
+        return await self.toolkit.council_plan(chat, model_id=model_id)
 
     async def set_model_settings(self, model_id: str, settings: ModelSettings) -> Model:
         if not isinstance(settings, dict):
@@ -2464,7 +2514,8 @@ class App:
         return chat
 
     async def create_chat(self, title: str = "", system_prompt: str = "", *, project_id: str = "",
-                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "") -> Chat:
+                          tools: Optional[dict] = None, from_pc: bool = False, by: str = "",
+                          council: bool = False) -> Chat:
         """A new chat. With a ``tools`` object that has no web switch it gets the setting
         webSearchDefault, as switched on at the PC (that setting can only be changed there).
         Without ``tools`` at all (an app from before 2.0, which can't show or switch web search)
@@ -2477,7 +2528,7 @@ class App:
             mid = self.config.get()["lastModelId"]
             system_prompt = self.config.get()["models"].get(mid, {}).get("systemPrompt", "") if mid else ""
         chat = self.chat_store.create(title or "", system_prompt or "", project_id=project_id or "",
-                                      tools=switches, by=by)
+                                      tools=switches, by=by, council=council is True)
         if switches is None and isinstance(tools, dict) and self.config.get()["settings"].get("webSearchDefault") is True:
             chat = await self.chat_store.update_async(chat["id"], tools={"web": True}, by="pc")
         if screen is True:
@@ -2492,7 +2543,8 @@ class App:
     async def update_chat(self, chat_id: str, title: Optional[str] = None,
                           system_prompt: Optional[str] = None, starred: Optional[bool] = None, *,
                           project_id: Optional[str] = None, tools: Optional[dict] = None,
-                          from_pc: bool = False, by: str = "", effort: Optional[str] = None) -> Chat:
+                          from_pc: bool = False, by: str = "", effort: Optional[str] = None,
+                          council: Optional[bool] = None) -> Chat:
         """Change a chat; ``None`` leaves a field as it is (``effort``: its thinking level). A
         projectId whose project is gone is cleared with this save. A change of the system prompt, the project or the web switch
         from a device switches screen control off for the chat."""
@@ -2502,7 +2554,7 @@ class App:
             self._screen_problem(await self.chat_store.get_async(chat_id), from_pc=from_pc)
         chat = await self.chat_store.update_async(chat_id, title=title, system_prompt=system_prompt,
                                                   starred=starred, project_id=project_id, tools=switches, by=by,
-                                                  effort=effort)
+                                                  effort=effort, council=council)
         if not from_pc and (system_prompt is not None or project_id is not None or tools is not None):
             self._device_wrote([chat_id], by)
         if isinstance(screen, bool) and (from_pc or not screen):
@@ -3294,6 +3346,11 @@ class App:
                 if not isinstance(v, str):
                     raise UserError("This machine's name must be text.")
                 v = cluster_mod.clean_name(v)
+            elif key == "councilModels":
+                try:
+                    v = council_mod.check_members(v)
+                except ValueError as e:
+                    raise UserError(str(e)) from None
             elif key == "enginePath":
                 if not isinstance(v, str):
                     raise UserError("The llama.cpp program path must be text.")

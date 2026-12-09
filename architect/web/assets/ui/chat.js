@@ -29,6 +29,8 @@ import { T as TALK_T, sentences, scriptLanguage, readAloudShown, speechAction } 
 import { Speaker } from './speaker.js';
 import { createTalk } from './talk.js';
 import { screenRunning, T as SCREEN_T } from './screenstate.js';
+import { councilBlock, newChatCouncil } from './council.js';
+import { mergeCouncil } from './councilstate.js';
 
 const SUGGESTIONS = [
   { icon: 'book', label: 'Explain a concept', text: 'Explain this concept in simple terms: ' },
@@ -702,9 +704,10 @@ export function createMain({ openModelPicker, toggleSidebar, openDrawer, pairTip
     const searchBtn = h('button', { type: 'button', class: 'msg-search', hidden: true }, icon('globe', 16), 'Search the web for this');
     const stats = h('span', { class: 'msg-stats' });
     const actions = h('div', { class: 'msg-actions', hidden: true }, versions, copyBtn, readBtn, upBtn, downBtn, retryBtn, delBtn, searchBtn, stats);
-    const el = h('div', { class: 'msg msg-assistant', 'data-id': m.id }, modelEl, thinking, body, sources, notes, notice, actions);
+    const council = councilBlock(); // (a council reply: what each member answered first)
+    const el = h('div', { class: 'msg msg-assistant', 'data-id': m.id }, modelEl, council.el, thinking, body, sources, notes, notice, actions);
     const node = {
-      el, role: 'assistant', modelEl, thinking, thinkToggle, thinkIcon, thinkLabel, thinkBody, workBody, body, dot, sources, notes, notice, actions,
+      el, role: 'assistant', modelEl, council, thinking, thinkToggle, thinkIcon, thinkLabel, thinkBody, workBody, body, dot, sources, notes, notice, actions,
       versions, copyBtn, readBtn, upBtn, downBtn, retryBtn, delBtn, searchBtn, stats, last: {}, md: null, thinkMd: null, msg: m, tl: { items: new Map(), md: null }, said: new Map(), unlinked: false,
     };
     thinkToggle.addEventListener('click', () => {
@@ -970,6 +973,7 @@ export function createMain({ openModelPicker, toggleSidebar, openDrawer, pairTip
       node.modelEl.hidden = !opts.showModel;
       node.modelEl.textContent = m.modelName || '';
     }
+    node.council.update(m, live);
     // Thinking, or for a reply that used tools the work row that takes its place
     const steps = shownSteps(m);
     const tools = steps.length > 0;
@@ -1389,6 +1393,18 @@ export function createMain({ openModelPicker, toggleSidebar, openDrawer, pairTip
         chat.queue = queueOf(ev);
         renderQueue();
         return false;
+      case 'council': {
+        if (typeof ev.messageId !== 'string') return false;
+        let m = findMsg(ev.messageId);
+        if (!m) {
+          upsertMessage({ id: ev.messageId, role: 'assistant', content: '', reasoning: '', pending: true });
+          m = findMsg(ev.messageId);
+        }
+        m.council = mergeCouncil(m.council, ev);
+        m.pending = true;
+        scheduleRender();
+        return false;
+      }
       case 'step': {
         if (!ev.step || typeof ev.step !== 'object' || typeof ev.messageId !== 'string') return false;
         let m = findMsg(ev.messageId);
@@ -1715,7 +1731,7 @@ export function createMain({ openModelPicker, toggleSidebar, openDrawer, pairTip
           // A switch changed in the menu before the chat existed goes with it; otherwise the PC
           // applies "On in new chats" (it does so only for an app that sends "tools").
           const tools = newChatTools();
-          created = await api.post('/api/chats', { title: '', systemPrompt: '', ...(tools ? { tools } : {}) });
+          created = await api.post('/api/chats', { title: '', systemPrompt: '', ...(tools ? { tools } : {}), ...newChatCouncil() });
         } catch (err) {
           giveBack(err.message);
           return false;

@@ -16,6 +16,7 @@ import { initDownloadWatch } from './ui/downloads.js';
 import { mountPairing } from './ui/pairing.js';
 import { mountOnboarding } from './ui/onboarding.js';
 import { initScreenUI } from './ui/screenbar.js';
+import { initCouncilUI } from './ui/council.js';
 import { coverShown, rememberAppWindow } from './ui/screenstate.js';
 import { mountArtifactPanel } from './ui/artifacts.js';
 import { initUpdateNotices } from './ui/updates.js';
@@ -550,6 +551,7 @@ function buildShell() {
     initModelWatch();
     initDownloadWatch();
     initScreenUI({ openModelPicker });
+    initCouncilUI();
     initUpdateNotices({
       on, state, toast, navigate, storage,
       // Architect was updated while this page was open: load the new page at once, unless that would
