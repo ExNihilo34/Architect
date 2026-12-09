@@ -270,8 +270,9 @@ class MacScreen:
 
     def _app_running(self) -> bool:
         try:
-            app = self._AK.NSApplication.sharedApplication()
-            return bool(app.isRunning())
+            app = self._AK.NSApp  # None when nothing made the shared application (no menu bar icon)
+            app = app() if callable(app) else app
+            return app is not None and bool(app.isRunning())
         except Exception:  # noqa: BLE001
             return False
 
