@@ -22,9 +22,6 @@ on:
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios.yml"
 
 # github.workflow is the calling workflow's name when ci.yml runs this for a release, so that
 # build and this workflow's own run for the same push don't cancel each other.
