@@ -120,7 +120,8 @@ _LOG_TAIL_MARK = "\n\nLast lines of its log:"
 _SETTINGS_KEYS = set(default_settings().keys())
 _SETTING_LABELS = {
     "openAs": "Open chats in", "remoteMode": "Remote access", "engineBackend": "The llama.cpp version",
-    "startAtLogin": "Start with Windows", "openChatOnStartup": "Open chat at startup",
+    "startAtLogin": "Open at login" if sys.platform == "darwin" else "Start with Windows",
+    "openChatOnStartup": "Open chat at startup",
     "autoLoadLastModel": "Load the last model at startup", "requireLoginOnPC": "Require pairing on this PC too",
     "checkUpdates": "Check for updates", "appUpdates": "Architect updates", "digitalRain": "Background animation", "rainStrength": "Background animation", "sendWithEnter": "Send with Enter",
     "keepAwake": "Keep this PC awake", "artifacts": "Artifacts", "memory": "Memory",
@@ -259,7 +260,9 @@ class App:
 
         self.installer = engine_mod.Installer(self.paths.engine_dir, self.paths.temp_dir)
         # Architect's own updates, from its GitHub releases (see architect/selfupdate.py).
-        self.updater = selfupdate.AppUpdater(self.paths.data_dir, self.paths.logs_dir, on_change=self._emit)
+        # On a Mac it quits Architect once the update helper runs (on Windows, Setup closes it).
+        self.updater = selfupdate.AppUpdater(self.paths.data_dir, self.paths.logs_dir, on_change=self._emit,
+                                             quit_app=self.quit)
         self._app_update_quiet_since: Optional[float] = None
         self._app_update_retry_at = 0.0
         self.supervisor: Optional[llamasrv.Supervisor] = None

@@ -23,8 +23,8 @@ OLD_INSTALLER = b"MZ-old" * 1000
 
 def gh_release(version: str, *, base: str, data: bytes = INSTALLER, sums: str | None = None, draft: bool = False,
                prerelease: bool = False, digest: str | None = None, tag: str | None = None,
-               installer: bool = True) -> dict[str, Any]:
-    name = selfupdate.installer_name(version)
+               installer: bool = True, platform: str = "win32") -> dict[str, Any]:
+    name = selfupdate.installer_name(version, platform)
     sha = hashlib.sha256(data).hexdigest()
     assets = []
     if installer:
@@ -120,14 +120,17 @@ async def github():
 
 
 def make_updater(tmp_path: Path, gh: FakeGitHub, *, current: str = "2.1.1", can_install: bool = True,
-                 launched: list | None = None) -> selfupdate.AppUpdater:
+                 launched: list | None = None, platform: str = "win32",
+                 quit_app: Any = None) -> selfupdate.AppUpdater:
+    """An updater for a Windows PC (the default) or a Mac (platform="darwin"), whatever runs the tests."""
     calls = launched if launched is not None else []
 
     def launcher(path: Path, log: Path, relaunch: str) -> None:
         calls.append((path, log, relaunch, path.read_bytes()))
 
     up = selfupdate.AppUpdater(tmp_path / "data", tmp_path / "data" / "logs", current=current, api_base=gh.base,
-                               can_install=can_install, launcher=launcher, trusted_hosts=None)
+                               can_install=can_install, launcher=launcher, trusted_hosts=None, platform=platform,
+                               quit_app=quit_app)
     up.retry_delay = 0.01
     return up
 
@@ -148,7 +151,7 @@ def test_versions_and_which_releases_count():
             gh_release("2.2.0", base=base), {"tag_name": "v3.0.0", "draft": False}]
     for d in data:
         d.pop("_data", None), d.pop("_sums", None)
-    found = selfupdate.releases_from_github(data)
+    found = selfupdate.releases_from_github(data, "win32")
     assert [r.version for r in found] == ["3.0.0", "2.2.0", "2.1.0"]  # drafts, pre-releases, "Architect": out
     assert found[0].installer is None and found[1].installer.name == "Architect-Setup-v2.2.0.exe"
     assert found[1].sums.name == "SHA256SUMS.txt" and found[1].installer.digest.startswith("sha256:")
@@ -532,3 +535,217 @@ async def test_while_setup_may_still_be_at_work_nothing_is_started(app_with_upda
     for i in range(15):
         await app._app_update_round(time.time() + i * 60)
     assert len(app.launched) == n and app.updater.pending
+
+
+# ---------------------------------------------------------------------------
+# The Mac: the zipped Architect.app, the helper that puts it in place, and where it can do that
+# ---------------------------------------------------------------------------
+
+
+def test_each_kind_of_computer_takes_its_own_file():
+    assert selfupdate.installer_name("2.2.0", "win32") == "Architect-Setup-v2.2.0.exe"
+    assert selfupdate.installer_name("2.2.0", "darwin") == "Architect-v2.2.0-macOS.zip"
+    both = gh_release("2.2.0", base="https://github.com")
+    both["assets"].append({"name": "Architect-v2.2.0-macOS.zip", "size": 5,
+                           "browser_download_url": "https://github.com/dl/Architect-v2.2.0-macOS.zip"})
+    both["assets"].append({"name": "Architect-v2.2.0-macOS.dmg", "size": 6,
+                           "browser_download_url": "https://github.com/dl/Architect-v2.2.0-macOS.dmg"})
+    assert selfupdate.release_from_github(both, "win32").installer.name == "Architect-Setup-v2.2.0.exe"
+    assert selfupdate.release_from_github(both, "darwin").installer.name == "Architect-v2.2.0-macOS.zip"
+
+
+async def test_a_mac_downloads_the_zipped_app_then_quits_for_the_helper(tmp_path, github, monkeypatch):
+    monkeypatch.setattr(selfupdate, "MAC_QUIT_DELAY", 0.01)
+    github.releases = [gh_release("2.2.0", base=github.base, platform="darwin")]
+    launched: list = []
+    quits: list = []
+    up = make_updater(tmp_path, github, launched=launched, platform="darwin", quit_app=lambda: quits.append(1))
+    await up.check()
+    await up.install(relaunch="tray")
+    path, log, relaunch, data = launched[0]
+    assert path.name == "Architect-v2.2.0-macOS.zip" and data == INSTALLER and relaunch == "tray"
+    assert log.name == selfupdate.INSTALL_LOG and up.pending
+    assert quits == []  # not before the answer to "install" has gone out
+    await asyncio.sleep(0.1)
+    assert quits == [1] and up.status()["state"] == "installing"
+    # Windows doesn't quit by itself: Setup closes Architect.
+    win_quits: list = []
+    github.releases = [gh_release("2.2.0", base=github.base)]
+    win = make_updater(tmp_path / "pc", github, quit_app=lambda: win_quits.append(1))
+    await win.check()
+    await win.install()
+    await asyncio.sleep(0.1)
+    assert win_quits == []
+
+
+async def test_a_release_without_the_mac_file_says_so(tmp_path, github):
+    github.releases = [gh_release("2.2.0", base=github.base)]  # only the Windows files (still uploading)
+    up = make_updater(tmp_path, github, platform="darwin")
+    await up.check()
+    with pytest.raises(UserError) as e:
+        await up.download()
+    assert e.value.message == selfupdate.MSG_NO_INSTALLER_MAC
+
+
+async def test_a_private_project_is_explained(tmp_path, github):
+    github.status = 404  # what GitHub answers anyone it doesn't show a private repository
+    up = make_updater(tmp_path, github)
+    assert await up.check() is None
+    assert up.status()["message"] == selfupdate.MSG_NOT_PUBLISHED
+
+
+def _app(folder: Path) -> Path:
+    exe = folder / "Architect.app" / "Contents" / "MacOS" / "Architect"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    return exe
+
+
+def test_where_a_mac_app_can_update_itself(tmp_path, monkeypatch):
+    apps = tmp_path / "Applications"
+    exe = _app(apps)
+    assert selfupdate.mac_bundle(str(exe)) == apps / "Architect.app"
+    assert selfupdate.mac_bundle_problem(str(exe)) == ""
+    assert selfupdate.mac_bundle_problem(str(tmp_path / "python3")) == selfupdate.MSG_SOURCE_MAC
+    moved = _app(tmp_path / "AppTranslocation" / "1A2B" / "d")  # a download macOS runs from a read-only copy
+    assert selfupdate.mac_bundle_problem(str(moved)) == selfupdate.MSG_MAC_MOVE
+    monkeypatch.setattr(selfupdate.os, "access", lambda path, mode: False)  # the disk image: read-only
+    assert selfupdate.mac_bundle_problem(str(exe)) == selfupdate.MSG_MAC_MOVE
+    assert selfupdate.mac_bundle_problem("/Applications/Architect.app/Contents/MacOS/Architect") == (
+        selfupdate.MSG_MAC_ADMIN)  # Applications, for an account that isn't an administrator
+    monkeypatch.undo()
+    monkeypatch.setattr(selfupdate.sys, "executable", str(exe))
+    monkeypatch.setattr(selfupdate.sys, "frozen", True, raising=False)
+    assert selfupdate.install_problem("darwin") == "" and selfupdate.can_install_here("darwin")
+    monkeypatch.delattr(selfupdate.sys, "frozen")
+    assert selfupdate.install_problem("darwin") == selfupdate.MSG_SOURCE_MAC
+
+
+def test_the_mac_helper_starts_in_a_session_of_its_own(tmp_path, monkeypatch):
+    exe = _app(tmp_path / "Applications")
+    started: list = []
+    monkeypatch.setattr(selfupdate.sys, "executable", str(exe))
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda args, **kw: started.append((args, kw)))
+    z = tmp_path / "Architect-v2.2.0-macOS.zip"
+    selfupdate.launch_mac_update(z, tmp_path / "update-install.log", "window")
+    args, kw = started[0]
+    assert args[:2] == ["/bin/sh", "-c"] and args[2] == selfupdate.MAC_HELPER
+    assert args[3:] == ["architect-update", str(z), str(tmp_path / "Applications" / "Architect.app"),
+                        str(selfupdate.os.getpid()), "window", str(tmp_path / "update-install.log")]
+    assert kw["start_new_session"] is True and kw["stdin"] == selfupdate.subprocess.DEVNULL
+    monkeypatch.setattr(selfupdate.sys, "executable", str(tmp_path / "python3"))
+    with pytest.raises(OSError):
+        selfupdate.launch_mac_update(z, tmp_path / "update-install.log", "window")
+
+
+# The helper itself, run by /bin/sh as on a Mac, with stand-ins for the Mac-only programs: ditto
+# (unpacks the zip), open (records how Architect was started again) and xattr.
+FAKE_DITTO = """#!/usr/bin/env python3
+import os, sys, zipfile
+src, dst = sys.argv[3], sys.argv[4]
+with zipfile.ZipFile(src) as z:
+    for info in z.infolist():
+        path = z.extract(info, dst)
+        mode = (info.external_attr >> 16) & 0o777
+        if mode:
+            os.chmod(path, mode)
+"""
+
+
+def _helper(tmp_path: Path) -> tuple[str, Path]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    ditto, opener, xattr = bin_dir / "ditto", bin_dir / "open", bin_dir / "xattr"
+    ditto.write_text(FAKE_DITTO)
+    opener.write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path / "opened.txt"}"\n')
+    xattr.write_text("#!/bin/sh\nexit 0\n")
+    for f in (ditto, opener, xattr):
+        f.chmod(0o755)
+    script = (selfupdate.MAC_HELPER.replace("/usr/bin/ditto", str(ditto)).replace("/usr/bin/open", str(opener))
+              .replace("/usr/bin/xattr", str(xattr)))
+    return script, tmp_path / "opened.txt"
+
+
+def _zip_app(path: Path, version: str, with_app: bool = True) -> None:
+    import zipfile
+
+    with zipfile.ZipFile(path, "w") as z:
+        if with_app:
+            info = zipfile.ZipInfo("Architect.app/Contents/MacOS/Architect")
+            info.external_attr = 0o100755 << 16
+            z.writestr(info, f"#!/bin/sh\n# {version}\n")
+            z.writestr("Architect.app/Contents/Info.plist", f"<plist>{version}</plist>")
+        else:
+            z.writestr("README.txt", "no app here")
+
+
+def _gone_pid() -> int:
+    import subprocess
+
+    p = subprocess.Popen(["true"])
+    p.wait()
+    return p.pid
+
+
+@pytest.mark.skipif(selfupdate.sys.platform == "win32", reason="the helper runs in a Mac's /bin/sh")
+def test_the_mac_helper_puts_the_new_app_in_place_and_opens_it(tmp_path):
+    import subprocess
+
+    script, opened = _helper(tmp_path)
+    apps = tmp_path / "Applications"
+    _app(apps)
+    (apps / "Architect.app" / "Contents" / "Info.plist").write_text("<plist>2.1.1</plist>")
+    z = tmp_path / "Architect-v2.2.0-macOS.zip"
+    _zip_app(z, "2.2.0")
+    log = tmp_path / "update-install.log"
+    app = apps / "Architect.app"
+    r = subprocess.run(["/bin/sh", "-c", script, "architect-update", str(z), str(app), str(_gone_pid()), "tray",
+                        str(log)], timeout=60)
+    assert r.returncode == 0, log.read_text()
+    assert (app / "Contents" / "Info.plist").read_text() == "<plist>2.2.0</plist>"
+    assert (app / "Contents" / "MacOS" / "Architect").stat().st_mode & 0o111
+    assert sorted(p.name for p in apps.iterdir()) == ["Architect.app"]  # nothing left behind
+    assert opened.read_text().split() == [str(app), "--args", "--no-window"]
+    assert log.read_text().rstrip().endswith("Log closed.") and "is in place" in log.read_text()
+
+
+@pytest.mark.skipif(selfupdate.sys.platform == "win32", reason="the helper runs in a Mac's /bin/sh")
+def test_the_mac_helper_leaves_the_old_app_when_the_update_is_unusable(tmp_path):
+    import subprocess
+
+    script, opened = _helper(tmp_path)
+    apps = tmp_path / "Applications"
+    _app(apps)
+    (apps / "Architect.app" / "Contents" / "Info.plist").write_text("<plist>2.1.1</plist>")
+    z = tmp_path / "Architect-v2.2.0-macOS.zip"
+    _zip_app(z, "2.2.0", with_app=False)
+    log = tmp_path / "update-install.log"
+    app = apps / "Architect.app"
+    r = subprocess.run(["/bin/sh", "-c", script, "architect-update", str(z), str(app), str(_gone_pid()),
+                        "window", str(log)], timeout=60)
+    assert r.returncode == 1
+    assert (app / "Contents" / "Info.plist").read_text() == "<plist>2.1.1</plist>"  # untouched
+    assert sorted(p.name for p in apps.iterdir()) == ["Architect.app"]
+    assert opened.read_text().split() == [str(app)]  # the old Architect is started again
+    assert "nothing was changed" in log.read_text() and log.read_text().rstrip().endswith("Log closed.")
+
+
+@pytest.mark.skipif(selfupdate.sys.platform == "win32", reason="the helper runs in a Mac's /bin/sh")
+def test_the_mac_helper_waits_until_architect_has_quit(tmp_path):
+    import subprocess
+    import threading
+
+    script, opened = _helper(tmp_path)
+    apps = tmp_path / "Applications"
+    _app(apps)
+    z = tmp_path / "Architect-v2.2.0-macOS.zip"
+    _zip_app(z, "2.2.0")
+    log = tmp_path / "update-install.log"
+    running = subprocess.Popen(["sleep", "1.5"])  # Architect, quitting
+    threading.Thread(target=running.wait, daemon=True).start()  # (reaped as it ends, as launchd would)
+    t0 = time.monotonic()
+    r = subprocess.run(["/bin/sh", "-c", script, "architect-update", str(z), str(apps / "Architect.app"),
+                        str(running.pid), "window", str(log)], timeout=60)
+    assert r.returncode == 0 and time.monotonic() - t0 >= 1.2
+    assert (apps / "Architect.app" / "Contents" / "Info.plist").read_text() == "<plist>2.2.0</plist>"

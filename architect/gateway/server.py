@@ -39,6 +39,7 @@ import logging
 import math
 import os
 import re
+import sys
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -128,7 +129,7 @@ PC_ONLY_SETTINGS = {
     "engineBackend": "The llama.cpp version",
     "remoteMode": "Remote access",
     "requireLoginOnPC": "“Require pairing on this PC”",
-    "startAtLogin": "“Start with Windows”",
+    "startAtLogin": "“Open at login”" if sys.platform == "darwin" else "“Start with Windows”",
     "appUpdates": "How Architect updates itself",
     # What leaves the PC (web search), and what may act on it (screen control).
     "webSearch": "Web search",

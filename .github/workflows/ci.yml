@@ -2,7 +2,8 @@
 # * Every push and pull request: lint + unit/integration tests on Linux, web UI tests in Chromium.
 # * Releases, version tags (v*) and manual runs: Windows tests, a real end-to-end run with a real
 #   llama.cpp build and a tiny model, the Windows installer and portable zip; macOS tests and
-#   Architect.app (with a Metal whisper-server for voice typing), zipped.
+#   Architect.app (with a Metal whisper-server for voice typing) as a disk image (.dmg: what people
+#   install from) and zipped (what Architect downloads to update itself, architect/selfupdate.py).
 # * A new version publishes itself: when a push to main raises the version in architect/__init__.py
 #   (no release "v" + version exists yet) and every job passes, the last job creates that release
 #   and its tag, with the installer, the portable zip and SHA256SUMS.txt.
@@ -322,13 +323,38 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8690/ >/dev/null
           kill "$pid"
+      # The zip is what Architect.app downloads to update itself (architect/selfupdate.py); its top
+      # folder must be Architect.app.
       - name: Zip
         run: ditto -c -k --keepParent dist/Architect.app "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip"
+      # The disk image people install from: Architect.app next to a link to Applications, to drag
+      # it onto. Opened again afterwards, to check that it holds both.
+      - name: Disk image (.dmg)
+        run: |
+          dmg="dist/Architect-v${{ steps.ver.outputs.version }}-macOS.dmg"
+          stage="$RUNNER_TEMP/dmg"
+          rm -rf "$stage" && mkdir -p "$stage"
+          ditto dist/Architect.app "$stage/Architect.app"
+          ln -s /Applications "$stage/Applications"
+          # hdiutil now and then finds a resource "busy" on GitHub's Mac runners: try a few times.
+          for i in 1 2 3 4 5; do
+            if hdiutil create -volname "Architect" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"; then break; fi
+            if [ "$i" = 5 ]; then echo "::error::hdiutil couldn't make the disk image"; exit 1; fi
+            sleep $((i * 5))
+          done
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          test -x "$mnt/Architect.app/Contents/MacOS/Architect"
+          test -L "$mnt/Applications"
+          hdiutil detach "$mnt" || hdiutil detach -force "$mnt"
+          ls -la dist/*.dmg dist/*.zip
       - uses: actions/upload-artifact@v7
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         with:
           name: Architect-v${{ steps.ver.outputs.version }}-macos
-          path: dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip
+          path: |
+            dist/Architect-v${{ steps.ver.outputs.version }}-macOS.dmg
+            dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip
           if-no-files-found: error
       # GitHub's artifact storage of this account can be full (it is shared with other projects):
       # a manual run therefore also puts the build on a pre-release named "v<version>-preview",
@@ -343,7 +369,8 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
             --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
-          gh release upload "$TAG" "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip" --clobber
+          gh release upload "$TAG" "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.dmg" \
+            "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip" --clobber
 
   # The iPhone app in ios/ is part of a release (owners build it with Xcode from the tagged
   # source), so a run that publishes also builds it, and the release waits for the result.

@@ -8,26 +8,36 @@ How it works (the whole path, end to end):
    older than or equal to the running version is ignored. The answer is cached
    with GitHub's ETag, so a check that finds nothing new doesn't count against
    GitHub's hourly limit for anonymous programs.
-2. **Download.** ``download()`` fetches that release's ``SHA256SUMS.txt`` and its
-   ``Architect-Setup-v<version>.exe`` into ``<data>/updates/`` (resuming after an
-   interruption), then checks the installer three ways: its size is the size
-   GitHub lists, its SHA-256 is the one in SHA256SUMS.txt, and, when GitHub
-   lists a digest for the file (it computes one itself as files are uploaded),
-   that one too. A file that fails any check is deleted and never run.
-3. **Install.** ``install()`` checks the file once more and starts it with
-   ``/VERYSILENT``. Setup closes Architect itself (installer.iss, StopArchitect),
-   replaces the program files, and starts Architect again (``/RELAUNCH=``). Chats,
-   settings and models live in ``%LOCALAPPDATA%\\Architect`` and are never touched.
-   If Setup fails, Inno Setup puts the old files back and installer.iss starts
-   the old Architect again.
+2. **Download.** ``download()`` fetches that release's ``SHA256SUMS.txt`` and the
+   file that updates this kind of computer (``installer_name``): on Windows
+   ``Architect-Setup-v<version>.exe``, on a Mac ``Architect-v<version>-macOS.zip``
+   (the zipped Architect.app), into ``<data>/updates/`` (resuming after an
+   interruption), then checks it three ways: its size is the size GitHub lists,
+   its SHA-256 is the one in SHA256SUMS.txt, and, when GitHub lists a digest for
+   the file (it computes one itself as files are uploaded), that one too. A file
+   that fails any check is deleted and never used.
+3. **Install.** ``install()`` checks the file once more, then:
+
+   * **Windows:** starts Setup with ``/VERYSILENT``. Setup closes Architect itself
+     (installer.iss, StopArchitect), replaces the program files, and starts Architect
+     again (``/RELAUNCH=``). Chats, settings and models live in
+     ``%LOCALAPPDATA%\\Architect`` and are never touched. If Setup fails, Inno Setup
+     puts the old files back and installer.iss starts the old Architect again.
+   * **Mac:** starts a small helper (``MAC_HELPER``, run by /bin/sh in a session of
+     its own) and quits. The helper waits until Architect has quit, unpacks the zip
+     next to Architect.app, moves the old app aside, puts the new one in its place
+     (the old one goes back if that fails) and opens Architect again. Chats, settings
+     and models live in ``~/Library/Application Support/Architect`` and are never
+     touched. Its log (update-install.log) ends like Setup's, with "Log closed.".
 4. **After.** The new Architect reads ``update.json`` at start: the update either
    arrived (``updatedFrom`` is kept, so Settings can offer to go back) or it
    didn't (the reason is shown). ``rollback()`` installs the version it came
    from the same way, and that version is then not installed automatically
    again (it is "skipped"), until a newer one comes out.
 
-Only the packaged Architect.exe on Windows installs updates (``can_install``);
-run from source, Architect only says that a new version exists.
+Only the installed Architect.exe on Windows and Architect.app on a Mac (where it can change
+its own files: in Applications, not on the disk image) install updates (``install_problem``);
+run from source or as the portable copy, Architect only says that a new version exists.
 """
 
 from __future__ import annotations
@@ -101,6 +111,18 @@ MSG_BUSY = "An update is already being downloaded or installed."
 MSG_NOTHING = "There's no update to install."
 MSG_NO_PREVIOUS = "Architect doesn't know which version to go back to."
 MSG_START_FAILED = "Architect couldn't start the installer: {reason}"
+MSG_NOT_PUBLISHED = ("GitHub didn't show Architect's releases (the project on GitHub may be private), so "
+                     "Architect can't look for updates by itself.")
+MSG_NO_INSTALLER_MAC = "This release has no Mac version yet (its files may still be uploading)."
+MSG_SOURCE_MAC = ("This Architect runs from its source code, so it can't install updates itself. Update it with "
+                  "git pull, or install Architect.app from its disk image (.dmg).")
+MSG_MAC_MOVE = ("Architect can't change its own files where it is now, so it can't update itself. Quit Architect, "
+                "drag Architect.app into your Applications folder in Finder, and open it from there.")
+MSG_MAC_ADMIN = ("Your Mac account can't change apps in the Applications folder (that takes an administrator "
+                 "account), so Architect can't update itself. Download new versions from GitHub.")
+# On a Mac, Architect quits by itself this long after starting the helper (time for its answer to
+# reach the window that asked); on Windows, Setup closes it.
+MAC_QUIT_DELAY = 1.0
 
 ProgressFn = Callable[[int, int], None]
 
@@ -162,7 +184,11 @@ class Release:
                    installer=a(d.get("installer")), sums=a(d.get("sums")))
 
 
-def installer_name(version: str) -> str:
+def installer_name(version: str, platform: str = "") -> str:
+    """The release file that updates this kind of computer: Setup on Windows, the zipped
+    Architect.app on a Mac (``platform`` as sys.platform; default: this computer's)."""
+    if (platform or sys.platform) == "darwin":
+        return f"Architect-v{version}-macOS.zip"
     return f"Architect-Setup-v{version}.exe"
 
 
@@ -176,9 +202,10 @@ def _asset(raw: Any) -> Optional[Asset]:
     return Asset(name, url, size if isinstance(size, int) and not isinstance(size, bool) and size > 0 else 0, digest)
 
 
-def release_from_github(raw: Any) -> Optional[Release]:
-    """One entry of GitHub's releases list as a Release; None for drafts, pre-releases and
-    releases whose tag isn't a version (such as a stray release tagged "Architect")."""
+def release_from_github(raw: Any, platform: str = "") -> Optional[Release]:
+    """One entry of GitHub's releases list as a Release (its installer: the file for ``platform``);
+    None for drafts, pre-releases and releases whose tag isn't a version (such as a stray release
+    tagged "Architect")."""
     if not isinstance(raw, dict) or raw.get("draft") or raw.get("prerelease"):
         return None
     v = parse_version(raw.get("tag_name"))
@@ -193,14 +220,14 @@ def release_from_github(raw: Any) -> Optional[Release]:
     return Release(version=version, tag=str(raw.get("tag_name")), notes=notes,
                    url=raw.get("html_url") if isinstance(raw.get("html_url"), str) else "",
                    published_at=raw.get("published_at") if isinstance(raw.get("published_at"), str) else "",
-                   installer=by_name.get(installer_name(version)), sums=by_name.get(SUMS_NAME))
+                   installer=by_name.get(installer_name(version, platform)), sums=by_name.get(SUMS_NAME))
 
 
-def releases_from_github(data: Any) -> list[Release]:
+def releases_from_github(data: Any, platform: str = "") -> list[Release]:
     """Every usable release in GitHub's answer, newest version first."""
     if not isinstance(data, list):
         raise ValueError("not a list")
-    out = [r for r in (release_from_github(x) for x in data) if r is not None]
+    out = [r for r in (release_from_github(x, platform) for x in data) if r is not None]
     out.sort(key=lambda r: parse_version(r.version) or (0, 0, 0), reverse=True)
     return out
 
@@ -241,20 +268,57 @@ def _default_session() -> aiohttp.ClientSession:
     return aiohttp.ClientSession(trust_env=True)
 
 
-def can_install_here() -> bool:
-    """The installed Architect.exe on Windows can install updates. Architect run from source can't, and
-    neither can the portable copy (Setup would install a second Architect beside it): Inno Setup puts
-    its uninstaller next to the programs it installs, the portable zip has none."""
-    if sys.platform != "win32" or not getattr(sys, "frozen", False):
-        return False
+def can_install_here(platform: str = "") -> bool:
+    """This Architect can install its updates (see install_problem)."""
+    return install_problem(platform) == ""
+
+
+def install_problem(platform: str = "") -> str:
+    """"" when this Architect can install its updates, else why not, in plain words.
+
+    Windows: the installed Architect.exe can. Architect run from source can't, and neither can the
+    portable copy (Setup would install a second Architect beside it): Inno Setup puts its
+    uninstaller next to the programs it installs, the portable zip has none.
+    Mac: Architect.app can, where it may replace its own files (mac_bundle_problem)."""
+    plat = platform or sys.platform
+    frozen = bool(getattr(sys, "frozen", False))
+    if plat == "darwin":
+        return mac_bundle_problem(sys.executable) if frozen else MSG_SOURCE_MAC
+    if plat != "win32" or not frozen:
+        return MSG_SOURCE
     try:
-        return any(Path(sys.executable).parent.glob("unins*.exe"))
+        installed = any(Path(sys.executable).parent.glob("unins*.exe"))
     except OSError:
-        return False
+        installed = False
+    return "" if installed else MSG_PORTABLE
 
 
 def is_portable() -> bool:
     return sys.platform == "win32" and bool(getattr(sys, "frozen", False)) and not can_install_here()
+
+
+def mac_bundle(executable: str) -> Optional[Path]:
+    """``/Applications/Architect.app`` for ``.../Architect.app/Contents/MacOS/Architect``, else None."""
+    for parent in Path(executable).parents:
+        if parent.suffix == ".app":
+            return parent
+    return None
+
+
+def mac_bundle_problem(executable: str) -> str:
+    """"" when the Architect.app around ``executable`` can be replaced by its next version, else why
+    not. It can't while it runs from the disk image (read-only), from where macOS runs a freshly
+    downloaded app that wasn't moved yet (App Translocation: a read-only copy), or from a folder this
+    account may not change (Applications, for an account that isn't an administrator)."""
+    bundle = mac_bundle(executable)
+    if bundle is None:
+        return MSG_SOURCE_MAC
+    translocated = "/AppTranslocation/" in str(bundle)
+    if not translocated and os.access(bundle.parent, os.W_OK) and os.access(bundle, os.W_OK):
+        return ""
+    if not translocated and str(bundle.parent) == "/Applications":
+        return MSG_MAC_ADMIN
+    return MSG_MAC_MOVE
 
 
 def launch_installer(path: Path, log_path: Path, relaunch: str) -> None:
@@ -275,6 +339,59 @@ def launch_installer(path: Path, log_path: Path, relaunch: str) -> None:
         subprocess.Popen(args, creationflags=flags, **kw)
 
 
+# The Mac's update helper, run as ``/bin/sh -c MAC_HELPER architect-update <zip> <app> <pid>
+# <relaunch> <log>`` in a session of its own (it outlives Architect). Every step is logged; the
+# log ends with "Log closed." (as Setup's does), which tells the next Architect that it is over.
+MAC_HELPER = r"""
+zip="$1"; app="$2"; pid="$3"; relaunch="$4"; log="$5"
+exec >>"$log" 2>&1
+say() { printf '%s %s\n' "$(/bin/date '+%Y-%m-%d %H:%M:%S')" "$*"; }
+start_app() {
+  if [ "$relaunch" = "tray" ]; then /usr/bin/open "$app" --args --no-window; else /usr/bin/open "$app"; fi
+}
+fail() { say "$1"; start_app; echo "Log closed."; exit 1; }
+say "Updating $app from $zip once Architect (process $pid) has quit."
+n=0
+while /bin/kill -0 "$pid" 2>/dev/null; do
+  n=$((n + 1))
+  if [ "$n" -ge 1200 ]; then say "Architect didn't quit within 2 minutes; nothing was changed."; echo "Log closed."; exit 1; fi
+  /bin/sleep 0.1
+done
+work="$(/usr/bin/dirname "$app")/.Architect-update.$$"
+/bin/rm -rf "$work"
+/bin/mkdir "$work" || fail "Couldn't make a folder next to Architect.app; nothing was changed."
+/usr/bin/ditto -x -k "$zip" "$work" || { /bin/rm -rf "$work"; fail "Couldn't unpack the update; nothing was changed."; }
+new="$work/Architect.app"
+if [ ! -x "$new/Contents/MacOS/Architect" ]; then
+  /bin/rm -rf "$work"; fail "The update has no Architect.app in it; nothing was changed."
+fi
+/usr/bin/xattr -dr com.apple.quarantine "$new" 2>/dev/null
+/bin/mv "$app" "$work/Architect-old.app" || { /bin/rm -rf "$work"; fail "macOS didn't let Architect move its old version aside (System Settings → Privacy & Security → App Management); nothing was changed."; }
+if /bin/mv "$new" "$app"; then
+  /bin/rm -rf "$work"
+  say "The new Architect.app is in place."
+  start_app
+  echo "Log closed."
+  exit 0
+fi
+/bin/mv "$work/Architect-old.app" "$app"
+/bin/rm -rf "$work"
+fail "Couldn't put the new Architect.app in place; the old one is back."
+"""
+
+
+def launch_mac_update(path: Path, log_path: Path, relaunch: str) -> None:
+    """Start the Mac's update helper (MAC_HELPER) for the checked zip at ``path``. Architect must quit
+    afterwards (AppUpdater does that): the helper waits for it."""
+    bundle = mac_bundle(sys.executable)
+    if bundle is None:
+        raise OSError(2, "Architect.app wasn't found")
+    args = ["/bin/sh", "-c", MAC_HELPER, "architect-update", str(path), str(bundle), str(os.getpid()),
+            relaunch, str(log_path)]
+    subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=True, cwd=str(path.parent), start_new_session=True)
+
+
 # ---------------------------------------------------------------------------
 # The updater
 # ---------------------------------------------------------------------------
@@ -284,14 +401,17 @@ class AppUpdater:
     """Finds, downloads, checks and installs new versions of Architect. One per running Architect.
 
     ``on_change()`` is called (on the event loop) whenever ``status()`` changes. ``launcher``
-    starts Setup (tests replace it); ``quit_app`` is not needed: Setup closes Architect itself.
+    starts Setup on Windows, the update helper on a Mac (tests replace it). ``quit_app`` stops
+    Architect: on a Mac it is called once the helper runs (on Windows, Setup closes Architect).
+    ``platform`` (as sys.platform; default: this computer's) picks the release file and the way.
     """
 
     def __init__(self, data_dir: Path, logs_dir: Path, *, current: str = __version__, repo: str = REPO,
                  api_base: str = API_BASE, session_factory: Optional[Callable[[], aiohttp.ClientSession]] = None,
                  can_install: Optional[bool] = None, on_change: Callable[[], None] = lambda: None,
-                 launcher: Callable[[Path, Path, str], None] = launch_installer,
-                 trusted_hosts: Optional[tuple[str, ...]] = TRUSTED_HOSTS):
+                 launcher: Optional[Callable[[Path, Path, str], None]] = None,
+                 trusted_hosts: Optional[tuple[str, ...]] = TRUSTED_HOSTS, platform: str = "",
+                 quit_app: Optional[Callable[[], None]] = None):
         self.data_dir = Path(data_dir)
         self.logs_dir = Path(logs_dir)
         self.state_path = self.data_dir / STATE_FILE
@@ -299,12 +419,14 @@ class AppUpdater:
         self.current = current
         self.repo = repo
         self.api_base = api_base.rstrip("/")
-        self.can_install = can_install_here() if can_install is None else can_install
+        self.platform = platform or sys.platform
+        self.can_install = can_install_here(self.platform) if can_install is None else can_install
         self.trusted_hosts = trusted_hosts
         self.retry_delay = 2.0
         self._session_factory = session_factory or _default_session
         self._on_change = on_change
-        self._launcher = launcher
+        self._launcher = launcher or (launch_mac_update if self.platform == "darwin" else launch_installer)
+        self._quit_app = quit_app
         self._lock = asyncio.Lock()  # one download or install at a time
         self._check_lock = asyncio.Lock()
         self._state: dict[str, Any] = self._load()
@@ -442,7 +564,7 @@ class AppUpdater:
             st["checkedAt"] = _iso(self.last_check)
         message = self._message or self._state.get("lastError") or ""
         if not self.can_install and rel is not None and not message:
-            message = MSG_PORTABLE if is_portable() else MSG_SOURCE
+            message = install_problem(self.platform) or MSG_SOURCE
         if message:
             st["message"] = message
         frm = self._state.get("updatedFrom")
@@ -503,6 +625,8 @@ class AppUpdater:
                     etag = resp.headers.get("ETag", "")
                 elif resp.status in (403, 429):
                     raise UserError(MSG_RATE_LIMIT, 503)
+                elif resp.status == 404:  # what GitHub answers anyone it doesn't show a private project
+                    raise UserError(MSG_NOT_PUBLISHED, 503)
                 else:
                     log.info("update check: GitHub answered %s", resp.status)
                     raise UserError(MSG_OFFLINE, 503)
@@ -517,7 +641,7 @@ class AppUpdater:
             newest = Release.from_json(self._state.get("latestSeen"))
         else:
             try:
-                found = releases_from_github(data)
+                found = releases_from_github(data, self.platform)
             except ValueError as e:
                 raise UserError(MSG_BAD_ANSWER, 502) from e
             newest = found[0] if found else None
@@ -555,7 +679,7 @@ class AppUpdater:
             raise UserError(MSG_OFFLINE, 503) from e
         except ValueError as e:
             raise UserError(MSG_BAD_ANSWER, 502) from e
-        rel = release_from_github(data)
+        rel = release_from_github(data, self.platform)
         if rel is None or rel.version != version:
             raise UserError(f"GitHub has no usable release of Architect {version}.", 404)
         return rel
@@ -593,9 +717,9 @@ class AppUpdater:
         if ready is not None:
             return ready
         if rel.installer is None:
-            self._message = MSG_NO_INSTALLER
+            self._message = MSG_NO_INSTALLER_MAC if self.platform == "darwin" else MSG_NO_INSTALLER
             self._changed()
-            raise UserError(MSG_NO_INSTALLER, 409)
+            raise UserError(self._message, 409)
         if rel.sums is None:
             self._message = MSG_NO_SUMS
             self._changed()
@@ -770,7 +894,7 @@ class AppUpdater:
 
     async def _install(self, rel: Release, *, kind: str, relaunch: str) -> None:
         if not self.can_install:
-            raise UserError(MSG_PORTABLE if is_portable() else MSG_SOURCE, 409)
+            raise UserError(install_problem(self.platform) or MSG_SOURCE, 409)
         if relaunch not in ("window", "tray"):
             relaunch = "window"
         if self._lock.locked():
@@ -803,7 +927,10 @@ class AppUpdater:
                 self._message = e.message
                 self._changed()
                 raise
-            # Stays "installing" until Setup closes Architect.
+            if self.platform == "darwin" and self._quit_app is not None:
+                # The helper waits for Architect to quit: quit, once this answer has gone out.
+                asyncio.get_running_loop().call_later(MAC_QUIT_DELAY, self._quit_app)
+            # Stays "installing" until Setup (Windows) or the helper (Mac) has replaced Architect.
 
 
 def _unlink(p: Path) -> None:

@@ -30,7 +30,7 @@ from architect.tray import (
 )
 
 EXPECTED_TOP = ["Open Architect", "Model", "Unload model (free GPU)", "-", "Connect iPhone…",
-                "Open classic Llama Chat", "Settings…", "-", "Start with Windows", "Quit Architect"]
+                "Open classic Llama Chat", "Settings…", "-", tray_mod.TEXT_START_AT_LOGIN, "Quit Architect"]
 
 
 class Recorder:
@@ -191,7 +191,7 @@ def test_menu_layout_matches_spec(callbacks):
     sal = entries[8]
     assert sal.checked is True and sal.radio is False
     for e in entries:
-        if not e.separator and e.text not in ("Model", "Start with Windows"):
+        if not e.separator and e.text not in ("Model", tray_mod.TEXT_START_AT_LOGIN):
             assert e.checked is None
 
 
@@ -199,7 +199,7 @@ def test_menu_actions_call_the_right_callbacks(callbacks, rec):
     entries = build_menu([("org/model:Q4_K_M", "Gemma 4 12B", False)], False, callbacks)
     by_text = {e.text: e for e in entries if not e.separator}
     for text in ("Open Architect", "Unload model (free GPU)", "Connect iPhone…", "Open classic Llama Chat",
-                 "Settings…", "Start with Windows", "Quit Architect"):
+                 "Settings…", tray_mod.TEXT_START_AT_LOGIN, "Quit Architect"):
         by_text[text].action()
     by_text["Model"].submenu[0].action()
     assert rec.calls == [("open",), ("unload",), ("pair",), ("classic",), ("settings",), ("toggle", True),
@@ -209,7 +209,7 @@ def test_menu_actions_call_the_right_callbacks(callbacks, rec):
 @pytest.mark.parametrize("enabled", [True, False])
 def test_start_with_windows_toggle_sends_the_new_value(callbacks, rec, enabled):
     entries = build_menu([], enabled, callbacks)
-    item = next(e for e in entries if e.text == "Start with Windows")
+    item = next(e for e in entries if e.text == tray_mod.TEXT_START_AT_LOGIN)
     assert item.checked is enabled
     item.action()
     assert rec.calls == [("toggle", not enabled)]

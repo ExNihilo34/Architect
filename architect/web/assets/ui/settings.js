@@ -26,6 +26,11 @@ import { UPDATE_MODES, updateLine, updateKey } from './updates.js';
 import { machineState, memoryText, osName, poolLine, poolSegments, countdown, codeDigits, formatCodeInput, PLACEMENTS, placementText } from './machinestate.js';
 import { councilSettings } from './council.js';
 
+/** Architect runs on a Mac (status.app.os): the few words that differ from a Windows PC. */
+const hostIsMac = () => state.status?.app?.os === 'darwin';
+const hostWord = () => (hostIsMac() ? 'Mac' : 'PC');
+const loginLabel = () => (hostIsMac() ? 'Open at login' : 'Start with Windows');
+
 const REPO_URL = 'https://github.com/ExNihilo34/architect';
 const DOCS_URL = 'https://github.com/ExNihilo34/architect/tree/main/docs';
 const VC_REDIST_URL = 'https://aka.ms/vc14/vc_redist.x64.exe';
@@ -249,11 +254,11 @@ function generalPage() {
 
   const el = h('div', {}, pageHead('General'),
     group('Profile', [row({ label: 'Your name', id: 'set-name', desc: 'Used in the greeting on a new chat.', control: nameInput, cls: 'wrap-control' })]),
-    group('On your PC', [
-      isRemoteClient() ? null : row({ label: 'Start with Windows', desc: 'Architect starts quietly when you sign in, so it’s ready in seconds.', control: settingSwitch('startAtLogin', 'Start with Windows') }),
+    group(`On your ${hostWord()}`, [
+      isRemoteClient() ? null : row({ label: loginLabel(), desc: hostIsMac() ? 'Architect starts quietly when you log in to your Mac, so it’s ready in seconds.' : 'Architect starts quietly when you sign in, so it’s ready in seconds.', control: settingSwitch('startAtLogin', loginLabel()) }),
       row({ label: 'Open chat at startup', desc: 'Show the chat window when Architect starts.', control: settingSwitch('openChatOnStartup', 'Open chat at startup') }),
       row({ label: 'Open Architect as', desc: 'An app window has no browser toolbars.', control: openAs, cls: 'wrap-control' }),
-    ], { note: isRemoteClient() ? pcOnlyNote('You can change “Start with Windows” on the PC running Architect.') : undefined }),
+    ], { note: isRemoteClient() ? pcOnlyNote(`You can change “${loginLabel()}” on the ${hostWord()} running Architect.`) : undefined }),
     group('Chat', [
       row({ label: 'Enter to send', desc: s.sendWithEnter === false ? 'Press Ctrl+Enter to send. Enter adds a new line.' : 'Shift+Enter adds a new line.', control: switchControl(s.sendWithEnter !== false, (v, sw) => {
         saveSettings({ sendWithEnter: v }).then(() => { sw.closest('.row').querySelector('.row-desc').textContent = v ? 'Shift+Enter adds a new line.' : 'Press Ctrl+Enter to send. Enter adds a new line.'; }).catch(() => sw.setAttribute('aria-checked', String(!v)));
@@ -1014,7 +1019,7 @@ function remotePage(ctx) {
     seg ? h('div', { style: { marginBottom: '24px' } }, seg) : null,
     statusBox,
     // On a phone "this PC" would be the wrong word for the computer at home.
-    group(pc ? 'This PC' : 'Your PC', [row({ label: pc ? 'Keep this PC awake' : 'Keep the PC awake', desc: 'While remote access is on and the PC is plugged in, Windows won’t put it to sleep by itself. Closing a laptop’s lid or choosing Sleep still stops access.', control: settingSwitch('keepAwake', pc ? 'Keep this PC awake' : 'Keep the PC awake') })]));
+    group(pc ? `This ${hostWord()}` : `Your ${hostWord()}`, [row({ label: pc ? `Keep this ${hostWord()} awake` : `Keep the ${hostWord()} awake`, desc: hostIsMac() ? 'While remote access is on and the Mac is plugged in, it won’t go to sleep by itself. Closing a laptop’s lid or choosing Sleep still stops access.' : 'While remote access is on and the PC is plugged in, Windows won’t put it to sleep by itself. Closing a laptop’s lid or choosing Sleep still stops access.', control: settingSwitch('keepAwake', pc ? `Keep this ${hostWord()} awake` : `Keep the ${hostWord()} awake`) })]));
 }
 
 // ---- Machines -------------------------------------------------------------------------------
@@ -1844,7 +1849,7 @@ function logsView(cleanup, first = 'server') {
   const timer = setInterval(() => load(), 2000);
   cleanup(() => clearInterval(timer));
   // People paste logs into public bug reports: say what is in them before they copy.
-  const note = h('p', { class: 'logs-note' }, 'The log can contain your Windows user name, folder names, network addresses and device names. Read it through before posting it publicly.');
+  const note = h('p', { class: 'logs-note' }, `The log can contain your ${hostIsMac() ? 'Mac' : 'Windows'} user name, folder names, network addresses and device names. Read it through before posting it publicly.`);
   return [h('div', { class: 'logs-toolbar' }, seg, copy, live), pre, note];
 }
 
