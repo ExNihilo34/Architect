@@ -2411,7 +2411,9 @@ class Fake(ScreenFake, ThreadFake):
             await asyncio.sleep(RESOLVE_SECONDS)
             if how == "replace" and kind == "refuse":
                 self.remote = before
-                self.emit()
+                # The refusal gets to the page before the news that the status is back to the
+                # choice (as it can with the real thing): "Turning on…" is still the latest there.
+                asyncio.get_running_loop().call_later(0.4, self.emit)
                 return err("Tailscale refused to remove the other share (access denied). "
                            "Try again from your own Windows account.")
             if how == "replace" and kind == "changed":  # not what the page showed any more: left alone

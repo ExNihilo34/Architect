@@ -928,6 +928,7 @@ function remotePage(ctx) {
   async function settle(choice, btn) {
     if (busy) return;
     busy = true;
+    const before = remote();
     for (const b of statusBox.querySelectorAll('.remote-choice .btn')) b.setAttribute('aria-disabled', 'true');
     btn.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Working…');
     statusBox.querySelector('.remote-wait')?.replaceChildren('Setting things up. This can take up to half a minute.');
@@ -939,9 +940,12 @@ function remotePage(ctx) {
       toast(err.message, { kind: 'error' });
     }
     busy = false;
+    // A refusal leaves things as they were. The answer can arrive before the PC's own news that
+    // it stopped "Setting things up"; until that news comes, the card shows the choice again.
+    const now = rs || (remote().state === 'starting' ? before : remote());
     const hadFocus = statusBox.contains(document.activeElement);
-    keepFocus(statusBox, () => renderStatus(rs || remote()));
-    seg?.setValue((rs || remote()).mode || 'off');
+    keepFocus(statusBox, () => renderStatus(now));
+    seg?.setValue(now.mode || 'off');
     if (rs?.state === 'on' && rs.url) toast(`Architect is now at ${rs.url}`, { kind: 'success' });
     else if (rs?.conflict && choice.id === 'replace') toast('What is shared there changed in the meantime, so nothing was removed.', { kind: 'info' });
     // The buttons are gone once it is settled: the keyboard goes on from the mode switch above.
