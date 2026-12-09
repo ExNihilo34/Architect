@@ -1144,6 +1144,7 @@ function machinesPage(ctx) {
     if (lending && me.lendingError) rows.push(h('div', { class: 'warn-card', role: 'note' }, icon('warning', 16), h('div', {}, me.lendingError)));
     if (lending && pc && view.pairing) rows.push(pairingRow(me));
     for (const u of view.users || []) rows.push(userRow(u));
+    if (pc && lending && me.canLendMemory) rows.push(memoryRow(me));
     if (pc) rows.push(nameRow(me));
     if (pc && (me.cacheBytes || lending)) rows.push(cacheRow(me));
     return group('This machine', rows, { note: lending ? `Others see it as “${me.name}”, ${memoryText(me.memory, fmtGB)}.` : undefined });
@@ -1185,6 +1186,15 @@ function machinesPage(ctx) {
       });
     }
     return row({ label: u.name, desc, control });
+  }
+
+  function memoryRow(me) {
+    // With an NVIDIA card, rpc-server can offer the computer's memory as well as the card's.
+    const sw = switchControl(!!me.lendMemory, (v, el) => {
+      saveSettings({ lendMemory: v }).then(refresh).catch(() => el.setAttribute('aria-checked', String(!v)));
+    }, 'Lend this computer’s memory too');
+    const extra = me.ramBytes ? ` (about ${fmtGB(me.ramBytes * 0.7)})` : '';
+    return row({ label: 'Lend this computer’s memory too', desc: `Besides the graphics card, your other machines can use this computer’s memory${extra} for a model. Much bigger models fit, but answers come more slowly. Best when nobody needs this computer for other work.`, control: sw });
   }
 
   function nameRow(me) {

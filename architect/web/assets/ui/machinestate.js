@@ -33,7 +33,10 @@ export const osName = (os) => OS_NAMES[os] || 'Computer';
  */
 export function poolSegments(view) {
   const me = view?.this || {};
-  const list = [{ id: me.id || 'this', name: me.name || 'This machine', bytes: Math.max(0, me.memory?.bytes || 0), mine: true }];
+  // This machine counts what a model run here uses (pool.thisBytes: its graphics memory), not
+  // what it lends the others (this.memory, which can include its RAM).
+  const own = Number.isFinite(view?.pool?.thisBytes) ? view.pool.thisBytes : me.memory?.bytes || 0;
+  const list = [{ id: me.id || 'this', name: me.name || 'This machine', bytes: Math.max(0, own), mine: true }];
   for (const m of view?.machines || []) {
     if (machineUsable(m)) list.push({ id: m.id, name: m.name, bytes: Math.max(0, m.memory?.bytes || 0), mine: false });
   }

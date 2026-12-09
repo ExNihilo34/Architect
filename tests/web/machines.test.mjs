@@ -40,6 +40,9 @@ test('the pool counts this machine and the machines a model can use now', () => 
   assert.match(poolLine(view([mac('offline')]), fmt), /None of your other machines can help right now/);
   assert.match(poolLine(view(), fmt), /Only this machine \(8 GB\)/);
   assert.deepEqual(poolSegments({}).segments.map((s) => s.bytes), [0]);
+  // Lending its memory too, the PC tells the others 30 GB; a model run on it counts its card's 8 GB.
+  const lends = { ...view(), this: { ...view().this, memory: { bytes: 30 * GB, kind: 'gpu+ram', label: 'RTX 4060 + memory' } }, pool: { thisBytes: 8 * GB } };
+  assert.equal(poolSegments(lends).total, 8 * GB);
 });
 
 test('memory, countdown and codes read the way people say them', () => {

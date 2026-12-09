@@ -338,7 +338,7 @@ ul, ol { margin: 0; padding: 0; }
 
 .kbd { font-family: var(--font-mono); font-size: var(--fs-12); color: var(--text-tertiary); letter-spacing: 0.02em; }
 
-.fit-gpu { color: var(--accent); }
+.fit-gpu, .fit-pool { color: var(--accent); }
 .fit-partial, .fit-cpu { color: var(--warning); }
 .fit-too-big, .fit-broken { color: var(--danger); }
 .fit-unknown { color: var(--text-tertiary); }

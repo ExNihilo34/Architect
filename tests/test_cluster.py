@@ -306,6 +306,78 @@ def test_what_a_machine_can_lend() -> None:
     assert c.model_memory(pc) == {"bytes": 8 << 30, "kind": "gpu", "label": "NVIDIA GeForce RTX 4060"}
     assert c.model_memory({"ramBytes": 16 << 30, "gpus": []})["bytes"] == int((16 << 30) * 0.7)
     assert c.model_memory(None)["bytes"] == 0  # type: ignore[arg-type]
+    # "Lend this computer's memory too": the graphics card and 70% of the memory.
+    assert c.model_memory(pc, with_ram=True) == {"bytes": (8 << 30) + int((32 << 30) * 0.7), "kind": "gpu+ram",
+                                                 "label": "NVIDIA GeForce RTX 4060 + memory"}
+    assert c.model_memory(HW_MAC, with_ram=True)["kind"] == "apple"  # (a Mac's GPU already uses its memory)
+
+
+HW_PC = {"os": "win32", "ramBytes": 32 << 30, "gpus": [
+    {"vendor": "nvidia", "name": "NVIDIA GeForce RTX 4060", "vramBytes": 8 << 30},
+    {"vendor": "amd", "name": "AMD Radeon(TM) Graphics", "vramBytes": 512 << 20, "integrated": True}]}
+
+
+def test_a_pc_lends_its_memory_too_only_when_asked_and_only_with_an_nvidia_card(tmp_path: Path) -> None:
+    settings: dict[str, Any] = {"lendMachine": True, "lendMemory": False}
+    backend, hw = ["cuda"], [HW_PC]
+    hooks = c.EngineHooks(tag=lambda: TAG, backend=lambda: backend[0], rpc_folder=lambda tag: None,
+                          want_build=lambda tag: None, installing=lambda: None)
+    pc = c.Cluster(tmp_path / "machines.json", data_dir=tmp_path, version="0.2.0", hardware=lambda: hw[0],
+                   engine=hooks, settings=lambda: settings, host="127.0.0.1")
+    assert pc.nvidia_cards() == 1 and pc.rpc_devices() == []  # (rpc-server's own choice: the card)
+    assert pc.lent_memory()["bytes"] == 8 << 30
+    settings["lendMemory"] = True
+    assert pc.rpc_devices() == ["CUDA0", "CPU"]
+    assert pc.lent_memory() == {"bytes": (8 << 30) + int((32 << 30) * 0.7), "kind": "gpu+ram",
+                                "label": "NVIDIA GeForce RTX 4060 + memory", "ramBytes": 32 << 30}
+    two = dict(HW_PC, gpus=[*HW_PC["gpus"], {"vendor": "nvidia", "name": "NVIDIA GeForce RTX 3060",
+                                              "vramBytes": 12 << 30}])
+    hw[0] = two
+    assert pc.rpc_devices() == ["CUDA0", "CUDA1", "CPU"]
+    backend[0] = "vulkan"  # (only llama.cpp's CUDA build is asked for both)
+    assert pc.rpc_devices() == [] and pc.nvidia_cards() == 0
+    backend[0], hw[0] = "metal", HW_MAC
+    assert pc.rpc_devices() == [] and pc.lent_memory()["kind"] == "apple"
+
+
+RECORDING_RPC_SERVER = '''
+import json, os, socket, sys
+args = sys.argv[1:]
+with open(os.environ["RPC_ARGS_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\\n")
+if "--device" in args and os.environ.get("RPC_KNOWS_DEVICE") != "1":
+    sys.exit("error: unknown argument: --device")
+srv = socket.socket()
+srv.bind((args[args.index("-H") + 1], int(args[args.index("-p") + 1])))
+srv.listen(4)
+print("listening", flush=True)
+while True:
+    srv.accept()[0].close()
+'''
+
+
+@pytest.mark.parametrize("knows_device", [True, False])
+async def test_rpc_server_offers_the_card_and_the_memory_or_falls_back(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, knows_device: bool) -> None:
+    program = tmp_path / "rpc-server"
+    program.write_text(f"#!{sys.executable}\n{RECORDING_RPC_SERVER}", encoding="utf-8")
+    program.chmod(0o755)
+    log = tmp_path / "args.jsonl"
+    monkeypatch.setenv("RPC_ARGS_LOG", str(log))
+    monkeypatch.setenv("RPC_KNOWS_DEVICE", "1" if knows_device else "0")
+    rpc = c.RpcServer(tmp_path / "cache")
+    try:
+        port = await rpc.ensure(program, ["CUDA0", "CPU"])
+        assert port and rpc.running() and rpc.devices == ["CUDA0", "CPU"]
+        runs = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert runs[0][-3:] == ["--device", "CUDA0,CPU", "-c"]
+        assert len(runs) == (1 if knows_device else 2)  # an older build: the plain command line
+        assert runs[-1][:2] == ["-H", "127.0.0.1"]
+        assert await rpc.ensure(program, ["CUDA0", "CPU"]) == port  # (kept running)
+        await rpc.ensure(program)  # switched off: rpc-server's own choice again
+        assert "--device" not in json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    finally:
+        await rpc.stop()
 
 
 # ---------------------------------------------------------------------------

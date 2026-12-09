@@ -136,6 +136,7 @@ PC_ONLY_SETTINGS = {
     "searxngUrl": "The address of your own search service",
     "lendMachine": "Lending this machine to your other machines",
     "machineName": "This machine's name",
+    "lendMemory": "Lending this computer's memory",
     "screenControl": "Screen control",
     "screenConfirm": "How screen control asks",
     "screenMaxActions": "The limits of screen control",

@@ -625,6 +625,10 @@ QWEN27 = "unsloth/Qwen3.8-27B-GGUF:Q4_K_M"
 QWEN35 = "unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M"
 GEMMA_E4B = "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M"
 QWEN4 = "unsloth/Qwen3.5-4B-GGUF:Q4_K_M"
+GPT_OSS = "unsloth/gpt-oss-120b-GGUF:F16"
+QWEN122 = "unsloth/Qwen3.5-122B-A10B-GGUF:Q4_K_M"
+QWEN397 = "unsloth/Qwen3.5-397B-A17B-GGUF:Q4_K_M"
+LARGE = (GPT_OSS, QWEN122, QWEN397)
 
 
 # ---------------------------------------------------------------------------
@@ -749,7 +753,7 @@ _SETTINGS_KEYS = set(ModelSettings.__annotations__)
 
 def test_catalog_entries_are_well_formed() -> None:
     ids = [e["id"] for e in CATALOG]
-    assert len(ids) == len(set(ids)) == 5
+    assert len(ids) == len(set(ids)) == 8
     for e in CATALOG:
         repo, _, tag = e["id"].rpartition(":")
         assert repo.count("/") == 1 and tag and "-" not in tag, e["id"]  # single-token tag
@@ -761,7 +765,8 @@ def test_catalog_entries_are_well_formed() -> None:
 
 
 def test_catalog_has_the_planned_models() -> None:
-    assert {GEMMA12, QWEN27, QWEN35, GEMMA_E4B, QWEN4} == set(CAT)
+    assert {GEMMA12, QWEN27, QWEN35, GEMMA_E4B, QWEN4, *LARGE} == set(CAT)
+    assert all("large" in CAT[m]["tags"] and "moe" in CAT[m]["tags"] for m in LARGE)
     assert "moe" in CAT[QWEN35]["tags"] and "moe" not in CAT[QWEN27]["tags"]
     assert sum("small" in e["tags"] for e in CATALOG) == 2
     assert CAT[GEMMA12]["name"] == "Gemma 4 12B"
@@ -771,8 +776,8 @@ def test_catalog_has_the_planned_models() -> None:
 def test_catalog_names_match_router_names() -> None:
     for e in CATALOG:
         name, quant = friendly_from_router_id(e["id"])
-        assert quant == "Q4_K_M"
-        assert name.startswith(e["name"].split(" ")[0])
+        assert quant == ("F16" if e["id"] == GPT_OSS else "Q4_K_M")
+        assert name.lower().startswith(e["name"].split(" ")[0].lower().replace("-", " "))
 
 
 @pytest.mark.parametrize("hw, expected", [
@@ -786,7 +791,9 @@ def test_catalog_names_match_router_names() -> None:
 def test_catalog_for_hardware(hw: dict[str, Any], expected: dict[str, str]) -> None:
     out = catalog_for(hw, set())
     assert [e["id"] for e in out] == [e["id"] for e in CATALOG]  # curated order kept
-    assert {e["id"]: e["fit"] for e in out} == expected
+    assert {e["id"]: e["fit"] for e in out if e["id"] not in LARGE} == {
+        k: v for k, v in expected.items() if k not in LARGE}
+    assert all(e["fit"] in ("too-big", "unknown") for e in out if e["id"] in LARGE)  # (on one such PC)
     assert all(e["installed"] is False for e in out)
     assert all(bool(e["fitText"]) == (e["fit"] != "unknown") for e in out)
 
@@ -984,3 +991,22 @@ def test_catalog_entry_and_defaults_match_router_ids() -> None:
     assert models.catalog_defaults(entry["id"]) == entry["defaults"]
     assert models.catalog_defaults("someone/unknown-GGUF:Q4_K_M") == {}
     assert models.catalog_entry("local-file") is None
+
+
+def test_large_models_run_across_the_machines_that_lend_memory() -> None:
+    """Jake's machines: a Mac mini (64 GB, ~48 GB for its GPU) uses a MacBook Air (16 GB for its
+    GPU) and a PC's graphics card (8 GB)."""
+    mini = {"os": "darwin", "ramBytes": 64 << 30,
+            "gpus": [{"vendor": "apple", "name": "Apple M5 Pro", "vramBytes": 48 << 30, "integrated": True}]}
+    alone = {e["id"]: e["fit"] for e in catalog_for(mini, set())}
+    together = {e["id"]: e for e in catalog_for(mini, set(), (16 + 8) << 30)}
+    assert alone[GPT_OSS] in ("partial", "too-big") and together[GPT_OSS]["fit"] == "pool"
+    assert together[GPT_OSS]["fitText"] == "Runs across your machines"
+    assert together[QWEN397]["fit"] == "too-big" and together[QWEN397]["fitText"] == \
+        "Too big even for all your machines together"
+    assert together[GEMMA12]["fit"] == "gpu"  # what fits here stays here
+    # Qwen 3.5 122B (~77 GB) needs more than the three graphics chips hold...
+    assert together[QWEN122]["fit"] == "too-big"
+    # ...but fits once the PC lends its memory too (70% of 32 GB next to its graphics card).
+    with_pc_ram = {e["id"]: e["fit"] for e in catalog_for(mini, set(), int((16 + 8 + 0.7 * 32) * GiB))}
+    assert with_pc_ram[QWEN122] == "pool" and with_pc_ram[QWEN397] == "too-big"

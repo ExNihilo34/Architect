@@ -178,14 +178,25 @@ const FIT = {
   gpu: { text: 'Fits your GPU', cls: 'fit-gpu' },
   partial: { text: 'Partly on CPU', cls: 'fit-partial' },
   cpu: { text: 'Runs on CPU', cls: 'fit-cpu' },
+  pool: { text: 'Across your machines', cls: 'fit-pool' },
+  'pool-partial': { text: 'Across machines, partly CPU', cls: 'fit-partial' },
   'too-big': { text: 'Too big for this PC', cls: 'fit-too-big' },
 };
+
+/** "Too big for this Mac" / "...for your machines": the server's text says which. */
+function tooBigText(detail) {
+  if (/machines/i.test(detail)) return 'Too big for your machines';
+  if (/\bMac\b/.test(detail)) return 'Too big for this Mac';
+  return FIT['too-big'].text;
+}
 
 /** {text, cls, detail, blocked} for a Model or CatalogEntry; text is '' when the fit is unknown. */
 export function fitInfo(m) {
   if (m && m.usable === false) return { text: 'Can’t load', cls: 'fit-broken', detail: m.problem || '', blocked: true };
   const f = FIT[m?.fit] || { text: '', cls: 'fit-unknown' };
-  return { ...f, detail: m?.fitText || '', blocked: m?.fit === 'too-big' };
+  const detail = m?.fitText || '';
+  const text = m?.fit === 'too-big' ? tooBigText(detail) : f.text;
+  return { ...f, text, detail, blocked: m?.fit === 'too-big' };
 }
 
 /**

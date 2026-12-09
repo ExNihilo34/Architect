@@ -895,6 +895,7 @@ class RpcServer:
         self.job: Optional[procutil.Job] = None
         self.port = 0
         self.program: Optional[Path] = None
+        self.devices: list[str] = []
         self.tail: list[str] = []
         self._lock = asyncio.Lock()
         self._reader: Optional[asyncio.Task] = None
@@ -902,15 +903,21 @@ class RpcServer:
     def running(self) -> bool:
         return self.proc is not None and self.proc.returncode is None
 
-    async def ensure(self, program: Path) -> int:
-        """Start ``program`` (or keep it running) and return its port once it accepts connections."""
+    async def ensure(self, program: Path, devices: Optional[list[str]] = None) -> int:
+        """Start ``program`` (or keep it running) and return its port once it accepts connections.
+        ``devices``: what it offers (e.g. ["CUDA0", "CPU"]); none: its own choice (every graphics
+        card, or the processor when there is none)."""
+        devices = list(devices or [])
         async with self._lock:
-            if self.running() and self.program == program:
+            if self.running() and self.program == program and self.devices == devices:
                 return self.port
             await self._stop_locked()
-            for extra in (["-c"], []):  # (an old build may not know the cache option)
+            # (A build that doesn't know an option gets the next, plainer command line.)
+            tries = ([["--device", ",".join(devices), "-c"]] if devices else []) + [["-c"], []]
+            for extra in tries:
                 port = await self._start(program, extra)
                 if port:
+                    self.devices = devices
                     return port
             raise UserError("llama.cpp's helper program (rpc-server) didn't start: "
                             + (" ".join(self.tail[-3:]) or "no output"), 503)
@@ -1007,10 +1014,11 @@ def folder_bytes(folder: Path) -> int:
 # ---------------------------------------------------------------------------
 
 
-def model_memory(hw: Hardware) -> dict[str, Any]:
+def model_memory(hw: Hardware, *, with_ram: bool = False) -> dict[str, Any]:
     """The memory llama.cpp can put a model in on a machine, as rpc-server offers it by default:
     the graphics cards (an Apple chip's share of the unified memory), or 70% of the RAM when there
-    is no graphics card. ``bytes``, ``kind`` ("gpu" | "apple" | "cpu") and a ``label``."""
+    is no graphics card; ``with_ram``: graphics cards plus 70% of the RAM (Settings.lendMemory).
+    ``bytes``, ``kind`` ("gpu" | "gpu+ram" | "apple" | "cpu") and a ``label``."""
     hw = hw if isinstance(hw, dict) else {}
     gpus = [g for g in (hw.get("gpus") or []) if isinstance(g, dict)]
     apple = [g for g in gpus if g.get("vendor") == "apple"]
@@ -1021,6 +1029,9 @@ def model_memory(hw: Hardware) -> dict[str, Any]:
     if cards:
         total = sum(int(g.get("vramBytes") or 0) for g in cards)
         names = sorted({str(g.get("name") or "graphics card") for g in cards})
+        if with_ram:
+            ram = int(hw.get("ramBytes") or 0)
+            return {"bytes": total + int(ram * 0.7), "kind": "gpu+ram", "label": " + ".join(names) + " + memory"}
         return {"bytes": total, "kind": "gpu", "label": " + ".join(names)}
     ram = int(hw.get("ramBytes") or 0)
     return {"bytes": int(ram * 0.7), "kind": "cpu", "label": "processor and memory"}
@@ -1283,6 +1294,29 @@ class Cluster:
     def lending(self) -> bool:
         return self.settings().get("lendMachine") is True
 
+    def rpc_devices(self) -> list[str]:
+        """What rpc-server offers here when its default isn't right: with Settings.lendMemory and
+        NVIDIA cards (CUDA), the cards *and* the processor with the computer's memory; [] = its
+        default (every graphics card, or the processor when there is none)."""
+        n = self.nvidia_cards()
+        if self.settings().get("lendMemory") is not True or not n:
+            return []
+        return [*(f"CUDA{i}" for i in range(n)), "CPU"]
+
+    def nvidia_cards(self) -> int:
+        """NVIDIA cards llama.cpp runs on here (CUDA): only then can the memory be lent as well."""
+        if self.engine.backend() != "cuda":
+            return 0
+        gpus = [g for g in (self.hardware() or {}).get("gpus") or [] if isinstance(g, dict)]
+        return sum(1 for g in gpus if g.get("vendor") == "nvidia" and not g.get("integrated"))
+
+    def lent_memory(self) -> dict[str, Any]:
+        """What this machine offers a model, as the others are told."""
+        hw = self.hardware() or {}
+        mem = model_memory(hw, with_ram=bool(self.rpc_devices()))
+        mem["ramBytes"] = int(hw.get("ramBytes") or 0)
+        return mem
+
     def changed(self) -> None:
         with contextlib.suppress(Exception):
             self.on_change()
@@ -1474,9 +1508,7 @@ class Cluster:
                 problem = self.engine.problem(tag)
                 if not problem:
                     self.engine.want_build(tag)
-        hw = self.hardware() or {}
-        mem = model_memory(hw)
-        mem["ramBytes"] = int(hw.get("ramBytes") or 0)
+        mem = self.lent_memory()
         busy_id = next((uid for uid, n in self._active.items() if n > 0 and uid != user.id), "")
         busy = {"id": busy_id, "name": self.store.users[busy_id].name} if busy_id in self.store.users else None
         out = {"id": self.store.id, "name": self.name(), "os": os_key(), "version": self.version,
@@ -1547,7 +1579,7 @@ class Cluster:
                     writer.close()
                     return
                 try:
-                    port = await self.rpc.ensure(program)
+                    port = await self.rpc.ensure(program, self.rpc_devices())
                     target = await asyncio.wait_for(
                         asyncio.open_connection("127.0.0.1", port, limit=TUNNEL_BUFFER), 10.0)
                 except (UserError, OSError, asyncio.TimeoutError) as e:
@@ -1787,9 +1819,10 @@ class Cluster:
     def view(self, *, from_pc: bool) -> dict[str, Any]:
         """Everything the Machines page shows. The pairing code only on the machine itself."""
         tag = self.tag()
-        hw = self.hardware() or {}
-        mine = model_memory(hw)
-        mine["ramBytes"] = int(hw.get("ramBytes") or 0)
+        mine = self.lent_memory()
+        # (For a model run from here this machine counts its graphics memory: what it lends may
+        # include its RAM, which a model run here uses anyway once the graphics memory is full.)
+        own = int(model_memory(self.hardware() or {})["bytes"])
         machines = [link.view(tag) for link in sorted(self.links.values(), key=lambda x: x.helper.name.lower())]
         users = [{"id": u.id, "name": u.name, "os": u.os, "pairedAt": u.paired_at,
                   "active": self._active.get(u.id, 0) > 0}
@@ -1798,11 +1831,13 @@ class Cluster:
             "this": {"id": self.store.id, "name": self.name(), "os": os_key(), "memory": mine,
                      "lending": self.lending(), "lendingError": self.lending_error, "usedBy": self.used_by(),
                      "port": self.port, "addresses": [],
-                     "cacheBytes": self.cache_bytes()},
+                     "cacheBytes": self.cache_bytes(), "canLendMemory": self.nvidia_cards() > 0,
+                     "lendMemory": bool(self.rpc_devices()),
+                     "ramBytes": int((self.hardware() or {}).get("ramBytes") or 0)},
             "machines": machines,
             "users": users,
             "found": self.found_view(),
-            "pool": {"bytes": int(mine["bytes"]) + self.lent_bytes(), "thisBytes": int(mine["bytes"]),
+            "pool": {"bytes": own + self.lent_bytes(), "thisBytes": own,
                      "lentBytes": self.lent_bytes(), "ready": sum(1 for m in machines if m["state"] in
                                                                    ("ready", "working"))},
             "tag": tag,

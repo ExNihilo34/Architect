@@ -133,6 +133,7 @@ _SETTING_LABELS = {
     "screenMaxActions": "Actions per screen run", "screenMaxMinutes": "Minutes per screen run",
     "screenKeepDays": "How long screenshots are kept",
     "lendMachine": "Let my other machines use this one", "machineName": "This machine's name",
+    "lendMemory": "Lend this computer's memory too",
 }
 MSG_SCREEN_CONFIRM = "Architect 2.0 asks before every action."
 MSG_SEARXNG_URL = (f"The address of your own search service must start with http:// or https:// and have no "
@@ -3217,7 +3218,7 @@ class App:
             self.voice.settings_changed()
         if any(new.get(k) != old.get(k) for k in ("talk", "speakVoice", "speakSpeed")):
             self.speech.settings_changed()
-        if any(new.get(k) != old.get(k) for k in ("lendMachine", "machineName")):
+        if any(new.get(k) != old.get(k) for k in ("lendMachine", "machineName", "lendMemory")):
             await self.cluster.apply_settings()
             for link in self.cluster.links.values():
                 link.poke()  # (the other machines learn the new name with the next question)

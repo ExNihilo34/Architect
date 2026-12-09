@@ -212,7 +212,7 @@ class FakeBackend:
             "this": {"id": "a" * 32, "name": "Mock PC", "os": "windows",
                      "memory": {"bytes": 8 << 30, "kind": "gpu", "label": "Mock GPU", "ramBytes": 32 << 30},
                      "lendingError": "", "usedBy": [], "port": 8688, "addresses": ["192.168.1.10"],
-                     "cacheBytes": 3 << 30},
+                     "cacheBytes": 3 << 30, "canLendMemory": True, "lendMemory": False, "ramBytes": 32 << 30},
             "machines": [], "users": [], "found": [], "tag": "b12939", "models": [],
             "pairing": {"open": False}}
         self.web_providers: list[dict[str, Any]] = [

@@ -200,6 +200,7 @@ def default_settings() -> dict[str, Any]:
         # paired with it (architect.cluster), and the name they see it under ("" = the computer's name).
         "lendMachine": False,
         "machineName": "",
+        "lendMemory": False,
     }
 
 

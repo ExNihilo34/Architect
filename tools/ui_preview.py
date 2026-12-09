@@ -246,6 +246,7 @@ PC_ONLY_SETTINGS = {
     "voiceDevice": "Where voice typing runs",
     "lendMachine": "Lending this machine to your other machines",
     "machineName": "This machine's name",
+    "lendMemory": "Lending this computer's memory",
 }
 MSG_PC_ONLY_MACHINES = ("For your security, machines can only be added, removed or switched on and off on the "
                         "machine itself.")
@@ -1717,7 +1718,8 @@ class MachinesFake:
 
     def machines_view(self, *, from_pc: bool) -> dict[str, Any]:
         ready = [m for m in self.machine_list if m["state"] in ("ready", "working")]
-        mine = 8 << 30
+        mine = 8 << 30  # (the graphics card; lent: + 70% of the RAM with "Lend this computer's memory too")
+        lends = mine + (int((32 << 30) * 0.7) if self.settings.get("lendMemory") is True else 0)
         lent = sum(m["memory"]["bytes"] for m in ready)
         if self.machine_pairing.get("open"):
             left = int(self.machine_pairing_until - time.time())
@@ -1727,10 +1729,14 @@ class MachinesFake:
                 self.machine_pairing["secondsLeft"] = left
         out = {
             "this": {"id": self.THIS_ID, "name": self.settings.get("machineName") or "GAMING-PC", "os": "windows",
-                     "memory": {"bytes": mine, "kind": "gpu", "label": "NVIDIA GeForce RTX 4060", "ramBytes": 32 << 30},
+                     "memory": {"bytes": lends, "kind": "gpu+ram" if lends > mine else "gpu",
+                                "label": "NVIDIA GeForce RTX 4060" + (" + memory" if lends > mine else ""),
+                                "ramBytes": 32 << 30},
                      "lending": self.settings.get("lendMachine") is True, "lendingError": "",
                      "usedBy": list(self.machine_used_by), "port": 8688,
-                     "addresses": ["192.168.1.20"] if from_pc else [], "cacheBytes": self.machine_cache},
+                     "addresses": ["192.168.1.20"] if from_pc else [], "cacheBytes": self.machine_cache,
+                     "canLendMemory": True, "lendMemory": self.settings.get("lendMemory") is True,
+                     "ramBytes": 32 << 30},
             "machines": copy.deepcopy(self.machine_list),
             "users": copy.deepcopy(self.machine_users),
             "found": copy.deepcopy(self.machine_found),
@@ -1798,6 +1804,7 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
             "keepAwake": True,
             "lendMachine": False,
             "machineName": "",
+            "lendMemory": False,
             "requireLoginOnPC": unauth,
             "idleUnloadMinutes": 0,
             "engineBackend": "auto",

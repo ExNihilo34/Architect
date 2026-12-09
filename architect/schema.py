@@ -816,6 +816,7 @@ SCREEN_KEEP_DAYS = (0, 1, 7)  # Settings.screenKeepDays
 class Settings(TypedDict, total=False):
     lendMachine: bool  # this machine lends its memory to the user's paired machines (architect.cluster)
     machineName: str  # how the other machines name this one ("" = the computer's own name)
+    lendMemory: bool  # with an NVIDIA card: lend the computer's memory (RAM) as well (rpc-server --device CUDA0,CPU)
     userName: str  # used in the greeting ("Good evening, Alex")
     startAtLogin: bool
     openChatOnStartup: bool

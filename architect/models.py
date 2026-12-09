@@ -2076,6 +2076,38 @@ CATALOG: list[CatalogEntry] = [
         "tags": ["small", "fast", "vision"],
         "defaults": {"temperature": 0.7, "topP": 0.8, "topK": 20, "minP": 0.0, "presencePenalty": 1.5},
     },
+    # Large models (Architect 0.2): for a Mac with a lot of memory, or several machines together
+    # (Settings → Machines). Sizes from the Hugging Face file lists, checked 2026-12-09.
+    {
+        "id": "unsloth/gpt-oss-120b-GGUF:F16",
+        "name": "GPT-OSS 120B",
+        "description": "OpenAI's large open model: strong at reasoning and coding, and quick for its size. "
+                       "Needs about 65 GB: a big Mac, or your machines together.",
+        "sizeBytes": 65_400_000_000,
+        "params": "120B-A5B",
+        "tags": ["smart", "coding", "moe", "large"],
+        "defaults": {"temperature": 1.0, "topP": 1.0, "topK": 0},
+    },
+    {
+        "id": "unsloth/Qwen3.5-122B-A10B-GGUF:Q4_K_M",
+        "name": "Qwen 3.5 122B-A10B",
+        "description": "Excellent at hard questions, coding and long documents, and can look at pictures. "
+                       "About 77 GB: needs several machines together (Settings → Machines).",
+        "sizeBytes": 76_500_000_000 + 909_000_000,
+        "params": "122B-A10B",
+        "tags": ["smart", "coding", "vision", "moe", "large"],
+        "defaults": {"temperature": 1.0, "topP": 0.95, "topK": 20, "minP": 0.0, "presencePenalty": 1.5},
+    },
+    {
+        "id": "unsloth/Qwen3.5-397B-A17B-GGUF:Q4_K_M",
+        "name": "Qwen 3.5 397B-A17B",
+        "description": "One of the strongest open models. About 245 GB: for several machines with a lot of "
+                       "memory together.",
+        "sizeBytes": 244_000_000_000,
+        "params": "397B-A17B",
+        "tags": ["smart", "coding", "moe", "large"],
+        "defaults": {"temperature": 1.0, "topP": 0.95, "topK": 20, "minP": 0.0, "presencePenalty": 1.5},
+    },
 ]
 
 # Local file names (without .gguf) of the catalog downloads, so a copy the
@@ -2086,6 +2118,9 @@ _CATALOG_FILES: dict[str, str] = {
     "unsloth/Qwen3.6-35B-A3B-GGUF:Q4_K_M": "Qwen3.6-35B-A3B-UD-Q4_K_M",
     "unsloth/gemma-4-E4B-it-GGUF:Q4_K_M": "gemma-4-E4B-it-Q4_K_M",
     "unsloth/Qwen3.5-4B-GGUF:Q4_K_M": "Qwen3.5-4B-Q4_K_M",
+    "unsloth/gpt-oss-120b-GGUF:F16": "gpt-oss-120b-F16",
+    "unsloth/Qwen3.5-122B-A10B-GGUF:Q4_K_M": "Qwen3.5-122B-A10B-Q4_K_M",
+    "unsloth/Qwen3.5-397B-A17B-GGUF:Q4_K_M": "Qwen3.5-397B-A17B-Q4_K_M",
 }
 
 
