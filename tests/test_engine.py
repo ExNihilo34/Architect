@@ -496,6 +496,24 @@ async def test_latest_picks_newest_nightly_with_binaries(tmp_path, gh):
     assert call["path"] == "/repos/ggml-org/llama.cpp/releases?per_page=15"
     assert call["User-Agent"].startswith("Architect/") and call["Accept"] == "application/vnd.github+json"
     assert (await make_installer(tmp_path, gh, platform="win32", machine="AMD64").latest()).tag == "b101"
+    # Automatic updates look further back (for a build that has been out for a day).
+    await make_installer(tmp_path, gh).latest(40)
+    assert gh.api_calls[-1]["path"] == "/repos/ggml-org/llama.cpp/releases?per_page=40"
+    await make_installer(tmp_path, gh).latest(500)
+    assert gh.api_calls[-1]["path"] == "/repos/ggml-org/llama.cpp/releases?per_page=100"  # GitHub's limit
+
+
+def test_settled_release_is_the_newest_that_has_been_out_long_enough():
+    t = engine.iso_seconds
+    assert t("2026-12-10T08:15:00Z") == 1796890500.0
+    assert t("") == t("yesterday") == t(None) == 0.0  # type: ignore[arg-type]
+    newest = Release("b300", "2026-12-11T09:00:00Z", [])
+    newest.older = [Release("b290", "2026-12-10T07:00:00Z", []), Release("b280", "2026-12-09T07:00:00Z", []),
+                    Release("b270", "", [])]
+    rel = engine.settled_release(newest, t("2026-12-11T08:00:00Z"))
+    assert rel is not None and rel.tag == "b290" and [r.tag for r in rel.older] == ["b280", "b270"]
+    assert engine.settled_release(newest, t("2026-12-12T00:00:00Z")).tag == "b300"  # type: ignore[union-attr]
+    assert engine.settled_release(newest, t("2026-12-01T00:00:00Z")) is None  # all too new (b270 has no date)
 
 
 async def test_latest_rate_limited(tmp_path, gh):
@@ -1145,6 +1163,21 @@ def test_prune(tmp_path):
     inst.prune(0)
     assert sorted(p.name for p in e.iterdir()) == ["notes"]
     Installer(tmp_path / "missing", tmp_path / "tmp").prune()  # no folder: no error
+
+
+def test_remove_one_build(tmp_path):
+    e = tmp_path / "engine"
+    now = time.time()
+    _fake_install(e, "b1-cpu", now - 300)
+    b2 = _fake_install(e, "b2-cpu", now - 200)
+    _fake_install(e, "b2-vulkan", now - 100)
+    inst = Installer(e, tmp_path / "tmp", platform="linux", machine="x86_64")
+    inst.remove("b2", "cpu", protect=[b2])  # e.g. another machine uses it
+    assert sorted(p.name for p in e.iterdir()) == ["b1-cpu", "b2-cpu", "b2-vulkan"]
+    inst.remove("b2", "cpu")
+    assert sorted(p.name for p in e.iterdir()) == ["b1-cpu", "b2-vulkan"]
+    inst.remove("b9", "cpu")  # not installed: nothing happens
+    assert sorted(p.name for p in e.iterdir()) == ["b1-cpu", "b2-vulkan"]
 
 
 def test_prune_skips_leftovers_during_install(tmp_path):

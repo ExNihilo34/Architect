@@ -847,6 +847,7 @@ class Settings(TypedDict, total=False):
     engineBackend: str  # auto | cuda | vulkan | cpu | hip | sycl | custom
     enginePath: str  # used when engineBackend == "custom"
     checkUpdates: bool  # look for a newer llama.cpp once a day
+    engineAutoUpdate: bool  # install a newer llama.cpp by itself (weekly at most, when quiet; default True; PC only)
     appUpdates: Literal["auto", "ask", "off"]  # Architect's own updates (default "auto"; only the PC may change it)
     digitalRain: bool  # the falling-glyph background animation is on (main pane, sign-in, setup)
     rainStrength: str  # "quiet" | "full": how strong the animation is

@@ -22,6 +22,10 @@ from architect import llamasrv
 from architect import models as models_mod
 from architect import websearch
 from architect.app import (
+    APP_UPDATE_QUIET_SECONDS,
+    ENGINE_BUSY_RETRY_SECONDS,
+    ENGINE_RELEASES_LOOKED_AT,
+    ENGINE_UPDATE_EVERY,
     MSG_DOWNLOAD_INTERRUPTED,
     MSG_DOWNLOAD_UNFINISHED,
     App,
@@ -1539,6 +1543,221 @@ async def test_the_daily_check_for_a_newer_llama_cpp(make_app, monkeypatch) -> N
     app._engine_status = {}
     app._refresh_engine_status()
     assert app.status()["engine"].get("updateAvailable") == "b99999"
+
+
+def _iso(t: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
+async def engine_updating_itself(make_app, monkeypatch, starts: list[str]) -> SimpleNamespace:
+    """An app whose llama.cpp b9000 was installed 8 days ago, while the daily check knows b9100.
+    GitHub has b9100 (out for 2 hours), b9090 (30 hours) and b9080 (2 days). ``starts``: how each
+    start of llama.cpp ends ("running" or "error")."""
+    app = (await make_app(server=None)).app
+    app._hw = {"os": "linux", "cpu": "Test CPU", "ramBytes": 16 << 30, "gpus": []}
+    now = time.time()
+
+    def build(tag: str, backend: str = "cpu") -> engine_mod.Installed:
+        exe = app.paths.engine_dir / f"{tag}-{backend}" / engine_mod.server_binary_name()
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("")
+        return engine_mod.Installed(tag, backend, exe.parent, exe)
+
+    old = build("b9000")
+    app.config.update(lambda c: c["engine"].update(tag="b9000", backend="cpu", serverPath=str(old.server_path),
+                                                   installedAt=_iso(now - 8 * 24 * 3600), latest="b9100"))
+    app._refresh_engine_status()
+    ns = SimpleNamespace(app=app, now=now, old=old, asked=[], installs=[], pruned=[], removed=[], restarts=[])
+
+    async def latest(count: int = 15) -> engine_mod.Release:
+        ns.asked.append(count)
+        rel = engine_mod.Release("b9100", _iso(now - 2 * 3600), [])
+        rel.older = [engine_mod.Release("b9090", _iso(now - 30 * 3600), []),
+                     engine_mod.Release("b9080", _iso(now - 48 * 3600), [])]
+        return rel
+
+    async def install(rel: engine_mod.Release, backend: str, hw: dict, progress: Any) -> engine_mod.Installed:
+        ns.installs.append((rel.tag, backend))
+        progress(1, 2, f"Downloading llama.cpp {rel.tag}…")
+        return build(rel.tag)
+
+    def prune(keep: int, protect: Any = ()) -> None:
+        ns.pruned.append([str(p) for p in protect])
+
+    def remove(tag: str, backend: str, protect: Any = ()) -> None:
+        ns.removed.append((tag, backend))
+
+    async def restart(load_last: bool) -> None:
+        ns.restarts.append(load_last)
+        app.supervisor = SimpleNamespace(state=starts.pop(0), message="")  # type: ignore[assignment]
+
+    monkeypatch.setattr(app.installer, "latest", latest)
+    monkeypatch.setattr(app.installer, "install", install)
+    monkeypatch.setattr(app.installer, "prune", prune)
+    monkeypatch.setattr(app.installer, "remove", remove)
+    monkeypatch.setattr(app, "_restart_server", restart)
+    return ns
+
+
+async def quiet_rounds(ns: SimpleNamespace, start: float) -> None:
+    """Rounds of llama.cpp's automatic updates while Architect has nothing to do, for 10 minutes."""
+    app = ns.app
+    await app._engine_update_round(start)
+    await app._engine_update_round(start + APP_UPDATE_QUIET_SECONDS - 1)
+    await app._engine_update_round(start + APP_UPDATE_QUIET_SECONDS)
+    if app._install_task is not None:
+        await app._install_task
+
+
+async def test_llama_cpp_updates_itself_a_week_after_its_install(make_app, monkeypatch) -> None:
+    ns = await engine_updating_itself(make_app, monkeypatch, ["running"])
+    app = ns.app
+    for key in ("engineAutoUpdate", "checkUpdates"):  # either switched off: nothing happens
+        app.config.update(lambda c, key=key: c["settings"].__setitem__(key, False))
+        await quiet_rounds(ns, ns.now)
+        assert ns.asked == []
+        app.config.update(lambda c, key=key: c["settings"].__setitem__(key, True))
+    assert app.settings()["engineAutoUpdate"] is True  # on by default
+
+    await app._engine_update_round(ns.now)  # quiet from now on...
+    await app._engine_update_round(ns.now + APP_UPDATE_QUIET_SECONDS - 1)
+    assert ns.asked == [] and ns.installs == []
+    await app._engine_update_round(ns.now + APP_UPDATE_QUIET_SECONDS)  # ... for 10 minutes
+    assert app.status()["engine"]["state"] == "installing"
+    await app._install_task
+    # The newest build out for a day (not the 2 hours old one), as the recommended build type. No model
+    # was in use, so none is loaded; the build from before is kept (to go back to).
+    assert ns.asked == [ENGINE_RELEASES_LOOKED_AT] and ns.installs == [("b9090", "auto")]
+    assert ns.restarts == [False] and str(ns.old.server_path) in ns.pruned[0] and ns.removed == []
+    e = app.config.get()["engine"]
+    assert (e["tag"], e["latest"], e["choice"], e["autoFailed"], e["autoNextTry"]) == ("b9090", "b9100", "", "", 0.0)
+    st = app.status()["engine"]
+    assert st["state"] == "ready" and st["version"] == "b9090" and "message" not in st
+
+    # Installed just now: the next automatic update is a week away.
+    await quiet_rounds(ns, ns.now + 3600)
+    assert ns.asked == [ENGINE_RELEASES_LOOKED_AT]
+    app.config.update(lambda c: c["engine"].update(installedAt=_iso(ns.now - ENGINE_UPDATE_EVERY - 60), tag="b9080"))
+    app._engine_status = {}
+    app._refresh_engine_status()
+    await quiet_rounds(ns, ns.now + 3600)
+    assert ns.asked == [ENGINE_RELEASES_LOOKED_AT] * 2
+
+
+async def test_an_automatic_llama_cpp_update_waits_for_quiet_and_keeps_the_chosen_build_type(make_app,
+                                                                                                monkeypatch) -> None:
+    ns = await engine_updating_itself(make_app, monkeypatch, ["running", "running"])
+    app = ns.app
+    busy = [True]
+    monkeypatch.setattr(app, "_nothing_going_on", lambda: not busy[0])
+    await quiet_rounds(ns, ns.now)
+    await quiet_rounds(ns, ns.now + 3600)
+    assert ns.asked == []  # a reply (or download, thread, screen run) is under way all the time
+
+    # Chosen by hand earlier: the Vulkan build (an install by hand remembers the choice).
+    await app._install("vulkan")
+    assert ns.installs == [("b9100", "vulkan")] and ns.restarts == [True]
+    assert app.config.get()["engine"]["choice"] == "vulkan"
+    app.config.update(lambda c: c["engine"].update(tag="b9000", backend="vulkan", installedAt=_iso(ns.now - 8 * 24 * 3600),
+                                                   serverPath=str(ns.old.server_path)))
+    app._engine_status = {}
+    app._refresh_engine_status()
+
+    # Quiet for 10 minutes, but busy again by the time the download is done: no switch for now
+    # (that would restart llama.cpp); another try in an hour.
+    busy[0] = False
+
+    async def install(rel: engine_mod.Release, backend: str, hw: dict, progress: Any) -> engine_mod.Installed:
+        ns.installs.append((rel.tag, backend))
+        busy[0] = True
+        exe = app.paths.engine_dir / f"{rel.tag}-{backend}" / engine_mod.server_binary_name()
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text("")
+        return engine_mod.Installed(rel.tag, backend, exe.parent, exe)
+
+    monkeypatch.setattr(app.installer, "install", install)
+    await quiet_rounds(ns, ns.now)
+    assert ns.installs[-1] == ("b9090", "vulkan") and ns.restarts == [True]
+    e = app.config.get()["engine"]
+    assert e["tag"] == "b9000" and 0 < e["autoNextTry"] - time.time() <= ENGINE_BUSY_RETRY_SECONDS
+    assert app.status()["engine"]["state"] == "ready"
+    busy[0] = False
+    await quiet_rounds(ns, ns.now + 600)
+    assert len(ns.installs) == 2  # not before the hour is up
+    monkeypatch.setattr(app.installer, "install", lambda *a: (_ for _ in ()).throw(AssertionError("no")))
+
+    async def reuse(rel: engine_mod.Release, backend: str, hw: dict, progress: Any) -> engine_mod.Installed:
+        ns.installs.append((rel.tag, backend))
+        exe = app.paths.engine_dir / f"{rel.tag}-{backend}" / engine_mod.server_binary_name()
+        return engine_mod.Installed(rel.tag, backend, exe.parent, exe)  # (already there: no download)
+
+    monkeypatch.setattr(app.installer, "install", reuse)
+    await quiet_rounds(ns, time.time() + ENGINE_BUSY_RETRY_SECONDS + 60)
+    assert ns.installs[-1] == ("b9090", "vulkan") and ns.restarts == [True, False]
+    assert app.config.get()["engine"]["tag"] == "b9090"
+
+
+async def test_a_llama_cpp_that_does_not_start_after_an_automatic_update_makes_way_for_the_one_before(
+        make_app, monkeypatch) -> None:
+    starts = ["error", "running"]
+    ns = await engine_updating_itself(make_app, monkeypatch, starts)
+    app = ns.app
+    # A model is loaded (one that runs on this machine alone): it is loaded again after the switch.
+    app.config.update(lambda c: c.__setitem__("lastModelId", "m"))
+    app._router_models = {"m": llamasrv.RouterModel(id="m", status="loaded")}
+    await quiet_rounds(ns, ns.now)
+    assert ns.installs == [("b9090", "auto")] and ns.restarts == [True, True]
+    assert ns.removed == [("b9090", "cpu")]
+    e = app.config.get()["engine"]
+    assert (e["tag"], e["serverPath"], e["autoFailed"]) == ("b9000", str(ns.old.server_path), "b9090")
+    assert ENGINE_UPDATE_EVERY - 60 < e["autoNextTry"] - time.time() <= ENGINE_UPDATE_EVERY
+    app._router_models = {}
+    st = app.status()["engine"]
+    assert st["state"] == "ready" and st["version"] == "b9000"
+    assert st["message"] == ("Architect updated llama.cpp to b9090 by itself, but it didn't start on this computer, so "
+                             "Architect went back to b9000. It tries a newer one in a week.")
+
+    # Not tried again the next day (although the installed build is old)...
+    await quiet_rounds(ns, ns.now + 24 * 3600)
+    assert ns.asked == [ENGINE_RELEASES_LOOKED_AT]
+    # ... and a week later not the same build again, while it is the newest one out for a day...
+    newest = app.installer.latest
+
+    async def still_b9090(count: int = 15) -> engine_mod.Release:
+        ns.asked.append(count)
+        return engine_mod.Release("b9090", _iso(ns.now - 30 * 3600), [])
+
+    monkeypatch.setattr(app.installer, "latest", still_b9090)
+    await quiet_rounds(ns, time.time() + ENGINE_UPDATE_EVERY + 60)
+    assert ns.asked == [ENGINE_RELEASES_LOOKED_AT] * 2 and len(ns.installs) == 1
+    # ... but the next one, once it has been out for a day.
+    monkeypatch.setattr(app.installer, "latest", newest)
+    starts.append("running")
+    await quiet_rounds(ns, time.time() + ENGINE_UPDATE_EVERY + 2 * 24 * 3600)
+    assert ns.installs[-1] == ("b9100", "auto") and app.config.get()["engine"]["tag"] == "b9100"
+    assert app.config.get()["engine"]["autoFailed"] == "" and app.status()["engine"].get("message") is None
+
+
+async def test_llama_cpp_does_not_update_itself_when_it_was_chosen_by_hand(make_app, monkeypatch, tmp_path: Path) -> None:
+    ns = await engine_updating_itself(make_app, monkeypatch, [])
+    app = ns.app
+    own = tmp_path / "mine" / engine_mod.server_binary_name()
+    own.parent.mkdir()
+    own.write_text("")
+    app.config.update(lambda c: c["settings"].update(engineBackend="custom", enginePath=str(own)))
+    app._engine_status = {}
+    app._refresh_engine_status()
+    await quiet_rounds(ns, ns.now)
+    assert ns.asked == []
+    app.config.update(lambda c: c["settings"].update(engineBackend="auto", enginePath=""))
+    app.config.update(lambda c: c["engine"].update(latest="b9000"))  # nothing newer known
+    app._engine_status = {}
+    app._refresh_engine_status()
+    await quiet_rounds(ns, ns.now)
+    assert ns.asked == []
+    # A program given on the command line (--server) isn't updated either.
+    started = (await make_app()).app
+    assert started._server_path_override and not started._engine_update_due(time.time())
 
 
 # ---------------------------------------------------------------------------

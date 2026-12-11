@@ -1745,7 +1745,12 @@ function enginePage(ctx) {
     const versionLabel = ready ? `${es.version || 'Installed'}${es.backend ? ` · ${BACKEND_LABELS[es.backend] || es.backend}` : ''}` : es.state === 'missing' ? 'Not installed' : es.state === 'error' ? 'Problem' : 'Installing';
     const versionRow = row({
       label: h('div', { class: 'model-row-name engine-version' }, h('span', {}, versionLabel), es.updateAvailable ? h('span', { class: 'badge accent' }, `Update available: ${es.updateAvailable}`) : null),
-      desc: es.state === 'error' ? h('span', { style: { color: 'var(--danger)' } }, es.message || 'llama.cpp has a problem.') : es.path ? h('div', { class: 'row-desc mono row-path', title: es.path }, es.path) : (info.latest ? `Latest version: ${info.latest}` : ''),
+      // (Ready with a message: why another build than planned is installed, or that an automatic
+      // update went back to the build from before.)
+      desc: es.state === 'error' ? h('span', { style: { color: 'var(--danger)' } }, es.message || 'llama.cpp has a problem.')
+        : es.path ? (ready && es.message ? h('div', {}, h('div', { class: 'row-desc mono row-path', title: es.path }, es.path), h('div', { class: 'row-desc engine-note' }, es.message))
+          : h('div', { class: 'row-desc mono row-path', title: es.path }, es.path))
+          : (info.latest ? `Latest version: ${info.latest}` : ''),
     });
     const installRow = !pc ? null : row({
       label: 'Install or update',
@@ -1773,7 +1778,8 @@ function enginePage(ctx) {
           h('a', { class: 'link-btn', href: VC_REDIST_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Download it from Microsoft'), ', run it, then restart Architect.')
         : h('div', {}, 'llama.cpp needs the Microsoft Visual C++ runtime, which isn’t installed on the PC running Architect. Install it on the PC, then restart Architect.')));
     }
-    parts.push(group('Engine', [versionRow, installRow, row({ label: 'Check for updates', desc: 'Look for a newer llama.cpp once a day.', control: settingSwitch('checkUpdates', 'Check for updates') })],
+    const autoRow = !pc ? null : row({ label: 'Install updates by itself', desc: 'At most once a week, while you aren’t using Architect. If a new version doesn’t start, Architect goes back to the one before.', control: settingSwitch('engineAutoUpdate', 'Install updates by itself') });
+    parts.push(group('Engine', [versionRow, installRow, row({ label: 'Check for updates', desc: 'Look for a newer llama.cpp once a day.', control: settingSwitch('checkUpdates', 'Check for updates') }), autoRow],
       { note: pc ? undefined : pcOnlyNote('You can install or update llama.cpp on the PC running Architect.') }));
     parts.push(group('Server', [row({ label: h('div', { class: 'model-row-name' }, h('span', { class: `dot ${sDot}` }), h('span', {}, sLabel)), desc: serverState.message || 'The background program that runs the model.', control: restart })]));
     parts.push(group('Graphics devices', deviceRows.length ? deviceRows : [row({ label: 'No graphics card found', desc: 'Models will run on the processor, which is slower.' })]));

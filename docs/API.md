@@ -59,7 +59,7 @@ Paired devices (browsers, the native app) get `403` with a plain-English reason 
 | `POST /api/app-update/install`, `/rollback`, `/skip` | installing (or going back to) a version of Architect restarts it; looking (`/check`) is fine |
 | `POST /api/remote` with a different mode | sending the current mode again is fine |
 | `POST /api/remote` with `resolve` or `target` | always, also when the mode stays the same: it changes what Tailscale shares |
-| `PUT /api/settings` changing `enginePath`, `engineBackend`, `remoteMode`, `requireLoginOnPC`, `startAtLogin` or `appUpdates` | values sent back unchanged are fine |
+| `PUT /api/settings` changing `enginePath`, `engineBackend`, `remoteMode`, `requireLoginOnPC`, `startAtLogin`, `appUpdates` or `engineAutoUpdate` | values sent back unchanged are fine |
 | `PUT /api/settings` changing `webSearch`, `webSearchDefault`, `searxngUrl`, `screenControl`, `screenConfirm`, `screenMaxActions`, `screenMaxMinutes` or `screenKeepDays` | what leaves the PC, and what may act on it; values sent back unchanged are fine |
 | `PUT /api/settings` adding to `modelFolders` | removing folders is fine |
 | `POST /api/models/find`, `POST /api/models/find/cancel` | looking for models on the PC's disks |
@@ -411,11 +411,13 @@ in `features`):
 | GET | `/api/settings` | `Settings`, including `revision` (a number that changes whenever the settings change, on any device, the tray icon or Architect itself) |
 | PUT | `/api/settings` | `Settings` → `Settings` (applies start-at-login, remote mode, folders, etc.). See below. 503 while Architect can't read its settings file (another program has it open): it runs on default settings until it can, and saves nothing over the file. |
 | GET | `/api/engine` | `EngineInfo`. `classicUrl` is the address of llama.cpp's own chat page on the PC (`http://127.0.0.1:8687/`), or `""` when Architect isn't serving it (its port is taken by another program). |
-| POST | `/api/engine/install` | `{"backend":"auto"}` → 202 (also used to update) |
+| POST | `/api/engine/install` | `{"backend":"auto"}` → 202 (also used to update). The build type asked for is remembered: automatic updates keep it. |
 | POST | `/api/server/restart` | → 202 |
 | GET | `/api/remote` | `RemoteStatus` |
 | POST | `/api/remote` | `{"mode":"off"\|"tailscale"\|"lan"}` → `RemoteStatus`. A change of mode waits for a Yes on the PC while screen control is switched on ([Confirmed on the PC](#confirmed-on-the-pc)). |
 | POST | `/api/remote` | PC only. `{"mode":"tailscale","resolve":"replace","target":"<conflict.target>"}` or `{"mode":"tailscale","resolve":"keep-both"}` → `RemoteStatus`. Settles a Tailscale conflict, see below. Can take up to 25 seconds. |
+
+**llama.cpp updates itself (0.2.1).** With `checkUpdates` (look once a day) and `engineAutoUpdate` (PC only, default `true`) both on, a llama.cpp that Architect installed (not one chosen with `engineBackend` `"custom"` or `--server`) is replaced once it is a week old: Architect installs the newest build that has been out for a day, after it has had nothing to do for 10 minutes (no reply, thread, screen run or model download). While it works, `EngineStatus.state` is `"installing"`. If the new build doesn't start, Architect uses the build from before again, doesn't install that one automatically again, waits a week before the next try, and `EngineStatus.message` says so. Machines lending their memory get the same build by themselves. Switched off by the environment variable `ARCHITECT_NO_SELF_UPDATE` (as Architect's own updates).
 
 **Settings revisions.** A page sends the whole `Settings` object back with the `revision` it
 loaded. Only the fields that differ from the settings at that revision are applied, so a page

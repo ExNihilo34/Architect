@@ -2657,7 +2657,7 @@ JSON_TYPE = {"Content-Type": "application/json"}
 OWN_READER_UA = "Mozilla/5.0 (compatible; ArchitectLocalAI/2.0; a local AI assistant reading this page for its user)"
 NEW_PC_ONLY = (("webSearch", False), ("webSearchDefault", True), ("searxngUrl", "http://192.168.1.5:8080"),
                ("screenControl", True), ("screenConfirm", "auto"), ("screenMaxActions", 20),
-               ("screenMaxMinutes", 5), ("screenKeepDays", 7))
+               ("screenMaxMinutes", 5), ("screenKeepDays", 7), ("engineAutoUpdate", False))
 # Every route that Architect 2.0 adds: (method, path with {p}, {f} and {c} for a project, file and chat id).
 NEW_ROUTES = (
     ("GET", "/api/projects"), ("POST", "/api/projects"), ("GET", "/api/projects/{p}"), ("PATCH", "/api/projects/{p}"),

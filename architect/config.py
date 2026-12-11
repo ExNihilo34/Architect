@@ -168,6 +168,9 @@ def default_settings() -> dict[str, Any]:
         "engineBackend": "auto",
         "enginePath": "",
         "checkUpdates": True,  # look for a newer llama.cpp once a day
+        # ... and install it by itself: at most once a week, a build that has been out for a day,
+        # while Architect has nothing to do; one that doesn't start is replaced by the one before.
+        "engineAutoUpdate": True,
         # Architect's own updates from its GitHub releases: "auto" (download, and install when Architect
         # has nothing to do), "ask" (download, install when asked) or "off" (don't look).
         "appUpdates": "auto",
@@ -222,6 +225,9 @@ def default_config() -> dict[str, Any]:
             "lastUpdateCheck": 0.0,
             "latest": "",
             "note": "",  # why another build than planned was installed (shown in the status)
+            "choice": "",  # the build type last asked for by hand ("auto", "cuda", ...): automatic updates keep it
+            "autoNextTry": 0.0,  # no automatic update is tried before this time (seconds since 1970)
+            "autoFailed": "",  # a build an automatic update installed that didn't start (not tried again)
         },
         "port": DEFAULT_PORT,
         "classicPort": DEFAULT_CLASSIC_PORT,

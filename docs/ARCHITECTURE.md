@@ -95,10 +95,11 @@ program folder. Linux/macOS run headless (no tray) for development and CI.
    `/health`, then `POST /models/load` the last-used model.
 6. In the background: refresh hardware info, rescan model folders (rewrite presets +
    `GET /models?reload=1` only if something changed), check Tailscale, check for llama.cpp
-   updates (once a day).
+   updates (once a day; a week after an install, the newest build out for a day is installed
+   while Architect has nothing to do, see docs/API.md, "llama.cpp updates itself").
 
-Architect only updates llama.cpp. A newer Architect is installed by running its Setup over the old
-copy (README, "Updating Architect"): Setup closes the running Architect (`Architect.exe --quit`, then
+Architect also updates itself from its GitHub releases (docs/dev/SELF_UPDATE.md): on Windows its
+Setup runs over the old copy, closes the running Architect (`Architect.exe --quit`, then
 `taskkill`), removes the old `_internal` folder and copies the new files; the data folder is
 not touched.
 

@@ -131,6 +131,7 @@ PC_ONLY_SETTINGS = {
     "requireLoginOnPC": "“Require pairing on this PC”",
     "startAtLogin": "“Open at login”" if sys.platform == "darwin" else "“Start with Windows”",
     "appUpdates": "How Architect updates itself",
+    "engineAutoUpdate": "How llama.cpp updates itself",
     # What leaves the PC (web search), and what may act on it (screen control).
     "webSearch": "Web search",
     "webSearchDefault": "“Web search in new chats”",

@@ -147,6 +147,7 @@ def test_a_damaged_config_is_set_aside(tmp_path: Path) -> None:
     {"engine": ["b9000"]}, {"models": {"m": 5, "n": "default", "ok": {"topK": 40}}}, {"models": []},
     {"engine": {"lastUpdateCheck": "2026-01-01T00:00:00Z", "latest": 9000, "tag": None, "note": ["x"]}},
     {"engine": {"lastUpdateCheck": True}}, {"engine": {"lastUpdateCheck": float("nan")}},
+    {"engine": {"autoNextTry": "tomorrow", "choice": 3, "autoFailed": None}}, {"engine": {"autoNextTry": float("inf")}},
     {"lastModelId": 7, "downloaded": {"a": 1}, "port": "8686", "installedVersion": 1, "version": "one"},
 ])
 def test_a_config_with_values_of_the_wrong_kind_still_opens(tmp_path: Path, raw: dict) -> None:
@@ -170,13 +171,15 @@ def test_a_config_with_values_of_the_wrong_kind_still_opens(tmp_path: Path, raw:
     assert all(isinstance(engine[k], str) for k, v in defaults["engine"].items() if isinstance(v, str))
     # (what App._update_check_loop and the status do with them)
     assert math.isfinite(float(engine["lastUpdateCheck"])) and not isinstance(engine["lastUpdateCheck"], bool)
+    assert math.isfinite(float(engine["autoNextTry"])) and not isinstance(engine["autoNextTry"], bool)
     # The cleaned config is what was written back, and it reads the same the next time.
     assert ConfigStore(path).get() == cfg
 
 
 def test_good_engine_values_are_kept() -> None:
     engine = {"tag": "b9000", "backend": "cuda", "serverPath": "C:/x/llama-server.exe", "latest": "b9001",
-              "lastUpdateCheck": 1700000000, "note": "why", "installedAt": "2026-01-01T00:00:00Z"}
+              "lastUpdateCheck": 1700000000, "note": "why", "installedAt": "2026-01-01T00:00:00Z",
+              "choice": "vulkan", "autoNextTry": 1700086400.5, "autoFailed": "b8999"}
     assert normalize({"engine": dict(engine)})["engine"] == engine
 
 

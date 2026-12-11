@@ -10,7 +10,7 @@ same design can be copied into any other desktop app that is released through Gi
 |---|---|---|
 | Releases | `.github/workflows/ci.yml` (job `release`) | Each version is a GitHub release `v<version>` with `Architect-Setup-v<version>.exe`, the portable zip, `Architect-v<version>-macOS.dmg` (to install), `Architect-v<version>-macOS.zip` (to update) and `SHA256SUMS.txt`. Published only when every test, the real-installer check and the iPhone build pass. |
 | Updater | `architect/selfupdate.py` (`AppUpdater`) | Check, download, verify, start Setup (Mac: the update helper), read the result at the next start, go back. No UI, no settings: plain methods and a small status dict. Each kind of computer takes its own file (`installer_name`). |
-| Policy | `architect/app.py` (`_app_update_round`) | When to look (90 s after start, then every 6 h), when to install (mode `auto`, downloaded, Architect quiet for 10 min). |
+| Policy | `architect/app.py` (`_app_update_round`; llama.cpp: `_engine_update_round`) | When to look (90 s after start, then every 6 h), when to install (mode `auto`, downloaded, Architect quiet for 10 min). |
 | Installer | `packaging/installer.iss` | `/RELAUNCH=window|tray` starts Architect again after a silent install; `DeinitializeSetup` starts the old Architect again when Setup stopped it but failed before the new files were in. |
 | API | `architect/gateway/server.py` | `GET /api/app-update`, `POST …/check|install|rollback|skip` (installing is PC-only). |
 | UI | `architect/web/assets/ui/settings.js` (About → Updates), `ui/updates.js` | Version, what's new (release notes), Check now, mode, Install, Go back; one-time notices; reload of an open page once the PC runs another version. |
@@ -58,6 +58,27 @@ quarantine mark, so macOS doesn't ask again after an update. An Architect.app th
 the disk image, from App Translocation (a download that wasn't moved to Applications yet), or
 from a folder the account may not change, doesn't install updates and says why
 (`install_problem`).
+
+## llama.cpp updates itself too (0.2.1)
+
+`App._engine_update_round` (every minute, next to `_app_update_round`) keeps Architect's own
+llama.cpp current with the setting `engineAutoUpdate` (on by default; needs `checkUpdates`, the
+daily look):
+
+* Due once the installed build is a week old (`engine.installedAt`) and the daily look knows a
+  newer one; never for a llama-server chosen by hand (`engineBackend` `custom`, `--server`).
+* Waits until Architect has been quiet for 10 minutes, then installs the newest build that has
+  been out for a day (`engine.settled_release` over the 40 newest releases): a nightly with a
+  problem is usually followed by a fixed one within hours. The build type last chosen by hand
+  (`engine.choice`) is kept; otherwise "auto" picks one again.
+* The download happens with the old build still running. If Architect got busy meanwhile, the
+  switch (a restart of llama.cpp) waits an hour; the downloaded build is reused.
+* After the switch, a llama.cpp that doesn't start (`Supervisor.start` fails its health check)
+  is replaced by the build from before (kept by `prune`), deleted, remembered in
+  `engine.autoFailed` (not installed automatically again), and the next try waits a week
+  (`engine.autoNextTry`). `EngineStatus.message` says what happened.
+* A model that was in use is loaded again, unless it runs across machines: those first get the
+  same build by themselves (the machines page shows them "getting llama.cpp b… to match").
 
 ## Rules worth keeping in any app
 

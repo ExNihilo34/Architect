@@ -95,6 +95,17 @@ APP_UPDATE_INTERVAL = 6 * 3600
 APP_UPDATE_TICK = 60.0
 APP_UPDATE_QUIET_SECONDS = 10 * 60
 APP_UPDATE_RETRY_SECONDS = 30 * 60
+# llama.cpp's automatic updates (the setting engineAutoUpdate, with checkUpdates): once the installed
+# build is ENGINE_UPDATE_EVERY old and the daily check knows a newer one, the newest build that has
+# been out for ENGINE_SETTLE_SECONDS (of the ENGINE_RELEASES_LOOKED_AT newest) is installed after
+# Architect has been quiet for APP_UPDATE_QUIET_SECONDS. One try a day at most (an hour later when
+# Architect got busy while it downloaded); a build that doesn't start is replaced by the one from
+# before and isn't tried again, and the next try waits ENGINE_UPDATE_EVERY.
+ENGINE_UPDATE_EVERY = 7 * 24 * 3600
+ENGINE_SETTLE_SECONDS = 24 * 3600
+ENGINE_UPDATE_RETRY_SECONDS = 24 * 3600
+ENGINE_BUSY_RETRY_SECONDS = 3600
+ENGINE_RELEASES_LOOKED_AT = 40
 # An unload Architect asked for is remembered until llama.cpp reports the model as gone, at most this
 # long (after that Architect shows whatever llama.cpp reports about the model).
 ARCHITECT_UNLOAD_GRACE = 60.0
@@ -123,7 +134,8 @@ _SETTING_LABELS = {
     "startAtLogin": "Open at login" if sys.platform == "darwin" else "Start with Windows",
     "openChatOnStartup": "Open chat at startup",
     "autoLoadLastModel": "Load the last model at startup", "requireLoginOnPC": "Require pairing on this PC too",
-    "checkUpdates": "Check for updates", "appUpdates": "Architect updates", "digitalRain": "Background animation", "rainStrength": "Background animation", "sendWithEnter": "Send with Enter",
+    "checkUpdates": "Check for updates", "engineAutoUpdate": "Install llama.cpp updates by itself",
+    "appUpdates": "Architect updates", "digitalRain": "Background animation", "rainStrength": "Background animation", "sendWithEnter": "Send with Enter",
     "keepAwake": "Keep this PC awake", "artifacts": "Artifacts", "memory": "Memory",
     "memoryAuto": "Updating the memory",
     "voice": "Voice typing", "voiceQuality": "Voice typing quality", "voiceLanguage": "The language you speak",
@@ -265,6 +277,7 @@ class App:
                                              quit_app=self.quit)
         self._app_update_quiet_since: Optional[float] = None
         self._app_update_retry_at = 0.0
+        self._engine_update_quiet_since: Optional[float] = None  # llama.cpp's own automatic updates
         self.supervisor: Optional[llamasrv.Supervisor] = None
         self._supervisor_lock = asyncio.Lock()
         self._install_task: Optional[asyncio.Task] = None
@@ -438,8 +451,9 @@ class App:
             self.updater.startup()  # did an update that was being installed arrive?
         except Exception:  # noqa: BLE001
             log.exception("reading the update state failed")
-        if not os.environ.get(selfupdate.DISABLE_ENV):
+        if not os.environ.get(selfupdate.DISABLE_ENV):  # (also llama.cpp's automatic updates)
             self._spawn(self._app_update_loop())
+            self._spawn(self._engine_update_loop())
         try:
             await self.project_store.start()  # files left waiting at the last exit are read now
         except Exception:  # noqa: BLE001 - Projects still open; reading starts with the next upload
@@ -1012,11 +1026,22 @@ class App:
         self._emit()
         self._install_task = self._spawn(self._install(backend))
 
-    async def _install(self, backend: str) -> None:
+    async def _install(self, backend: str, rel: Optional[engine_mod.Release] = None, *, auto: bool = False) -> None:
+        """Install llama.cpp ``rel`` (None: the newest) as build type ``backend``, then start it.
+
+        ``auto``: an automatic update (_engine_update_round). The model in use is loaded again only if
+        one was loaded (and doesn't use other machines, which first get the same build), a problem
+        is only logged, and a build that doesn't start is replaced by the one from before."""
+        before = dict(self.config.get()["engine"])
+        mid = self.config.get()["lastModelId"]
+        in_use = any(rm.status in ("loading", "loaded", "sleeping") for rm in self._router_models.values())
+        load_again = (in_use and mid not in self._pooled) if auto else True
         try:
             if not self._hw:
                 await self._detect_hardware()
-            rel = await self.installer.latest()
+            if rel is None:
+                rel = await self.installer.latest()
+            got = rel
 
             def progress(done: int, total: int, msg: str) -> None:
                 self._engine_status = {"state": "installing",
@@ -1024,12 +1049,31 @@ class App:
                 self._emit()
 
             inst = await self.installer.install(rel, backend, self._hw, progress)
+            if auto and _tag_num(inst.tag) <= _tag_num(str(before.get("tag") or "")):
+                # (The chosen release had no build of this type, and the older ones aren't newer.)
+                log.info("no newer llama.cpp build of this type than %s yet", before.get("tag"))
+                self._engine_status = {}
+                self._refresh_engine_status()
+                return
+            if auto and not self._nothing_going_on():
+                # Architect got busy while it downloaded: switch (which restarts llama.cpp) another time.
+                # The build stays in its folder, so the next try doesn't download it again.
+                log.info("llama.cpp %s is ready; Architect switches to it when it has nothing to do", inst.tag)
+                self._engine_next_try(ENGINE_BUSY_RETRY_SECONDS)
+                self._engine_status = {}
+                self._refresh_engine_status()
+                return
 
             def save(c: dict) -> None:
+                e = c["engine"]
                 # note: why another build than planned was installed ("" clears an older one).
-                c["engine"].update(tag=inst.tag, backend=inst.backend, serverPath=str(inst.server_path),
-                                   installedAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), latest=rel.tag,
-                                   note=inst.note)
+                e.update(tag=inst.tag, backend=inst.backend, serverPath=str(inst.server_path),
+                         installedAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), note=inst.note,
+                         autoFailed="", autoNextTry=0.0)
+                if _tag_num(got.tag) > _tag_num(e.get("latest", "")):
+                    e["latest"] = got.tag  # (an automatic update may install a build a day older than the newest)
+                if not auto:
+                    e["choice"] = backend
                 s = c["settings"]
                 if s["engineBackend"] == "custom" and not os.path.isfile(models_mod.clean_folder(s["enginePath"])):
                     s["engineBackend"] = "auto"  # the program chosen earlier is gone: use the new install
@@ -1037,17 +1081,63 @@ class App:
             self.config.update(save)
             self._engine_status = {}  # let refresh recompute details
             self._refresh_engine_status()
+            keep = [*self._rpc_folders(), *([before["serverPath"]] if auto and before.get("serverPath") else [])]
             try:
-                await asyncio.to_thread(self.installer.prune, 2, protect=self._rpc_folders())
+                await asyncio.to_thread(self.installer.prune, 2, protect=keep)
             except Exception:  # noqa: BLE001
                 log.warning("could not remove old llama.cpp builds", exc_info=True)
-            await self._restart_server(load_last=True)
+            await self._restart_server(load_last=load_again)
+            if auto and not self._stopping:
+                if self._server_running():
+                    log.info("llama.cpp %s was installed by itself and runs", inst.tag)
+                else:
+                    await self._engine_go_back(before, inst, load_last=load_again)
         except UserError as e:
-            self._install_failed(e.message)
+            if auto:
+                log.info("the automatic llama.cpp update didn't finish: %s", e.message)
+                self._engine_status = {}
+                self._refresh_engine_status()
+            else:
+                self._install_failed(e.message)
         except Exception:  # noqa: BLE001
             log.exception("llama.cpp install failed")
-            self._install_failed("Installing llama.cpp failed. Check your internet connection and try again. "
-                                 "Details are in Settings → Logs.")
+            if auto:
+                self._engine_status = {}
+                self._refresh_engine_status()
+            else:
+                self._install_failed("Installing llama.cpp failed. Check your internet connection and try again. "
+                                     "Details are in Settings → Logs.")
+
+    def _server_running(self) -> bool:
+        sup = self.supervisor
+        return sup is not None and sup.state == "running"
+
+    async def _engine_go_back(self, before: dict[str, Any], failed: engine_mod.Installed, *, load_last: bool) -> None:
+        """An automatic update installed a llama.cpp that doesn't start on this computer: use the build
+        from before again, don't install this one automatically again, and wait a week to try a newer one."""
+        prev = str(before.get("serverPath") or "")
+        if not prev or not await asyncio.to_thread(os.path.isfile, prev):
+            log.warning("llama.cpp %s didn't start after an automatic update, and the build from before is gone",
+                        failed.tag)
+            self.config.update(lambda c: c["engine"].update(autoFailed=failed.tag))
+            self._engine_next_try(ENGINE_UPDATE_EVERY)
+            return
+        old = str(before.get("tag") or "")
+        log.warning("llama.cpp %s didn't start after an automatic update: going back to %s", failed.tag, old)
+        note = (f"Architect updated llama.cpp to {failed.tag} by itself, but it didn't start on this computer, so "
+                f"Architect went back to {old or 'the build from before'}. It tries a newer one in a week.")
+        self.config.update(lambda c: c["engine"].update(
+            tag=old, backend=str(before.get("backend") or ""), serverPath=prev,
+            installedAt=str(before.get("installedAt") or ""), note=note, autoFailed=failed.tag))
+        self._engine_next_try(ENGINE_UPDATE_EVERY)
+        self._engine_status = {}
+        self._refresh_engine_status()
+        await self._restart_server(load_last=load_last)
+        try:
+            await asyncio.to_thread(self.installer.remove, failed.tag, failed.backend,
+                                    protect=[*self._rpc_folders(), prev])
+        except Exception:  # noqa: BLE001
+            log.warning("could not remove llama.cpp %s", failed.tag, exc_info=True)
 
     def _install_failed(self, message: str) -> None:
         """After a failed install or update: an older llama.cpp that is still there keeps
@@ -1075,6 +1165,71 @@ class App:
                     log.info("update check failed", exc_info=True)
             await asyncio.sleep(3600)
 
+    async def _engine_update_loop(self) -> None:
+        await asyncio.sleep(APP_UPDATE_FIRST_CHECK)
+        while True:
+            try:
+                await self._engine_update_round()
+            except Exception:  # noqa: BLE001 - one bad round must not end the updates for good
+                log.exception("the llama.cpp update round failed")
+            await asyncio.sleep(APP_UPDATE_TICK)
+
+    def _engine_update_due(self, now: float) -> bool:
+        """Is it time for llama.cpp to update itself (once Architect is quiet)? See ENGINE_UPDATE_EVERY.
+        Only a llama.cpp Architect installed updates itself, not one chosen by hand."""
+        cfg = self.config.get()
+        s, e = cfg["settings"], cfg["engine"]
+        if not (s["checkUpdates"] and s["engineAutoUpdate"]) or s["engineBackend"] == "custom":
+            return False
+        if self._server_path_override or self._engine_status.get("state") != "ready":
+            return False
+        if self._install_task is not None and not self._install_task.done():
+            return False
+        if not e["tag"] or not e["serverPath"] or self._server_path() != e["serverPath"]:
+            return False
+        if _tag_num(e["latest"]) <= _tag_num(e["tag"]):
+            return False  # the daily check knows nothing newer
+        if now - engine_mod.iso_seconds(e["installedAt"]) < ENGINE_UPDATE_EVERY:
+            return False
+        # (A next try more than a week away means the clock was changed: don't wait for it.)
+        return not 0 < float(e["autoNextTry"]) - now <= ENGINE_UPDATE_EVERY
+
+    def _engine_next_try(self, seconds: float) -> None:
+        when = time.time() + seconds
+        self.config.update(lambda c: c["engine"].update(autoNextTry=when))
+
+    async def _engine_update_round(self, now: Optional[float] = None) -> None:
+        """One minute of llama.cpp's automatic updates: when it is time (_engine_update_due) and
+        Architect has been quiet for APP_UPDATE_QUIET_SECONDS, install the newest build that has been
+        out for ENGINE_SETTLE_SECONDS, as the build type last chosen by hand (or the recommended one)."""
+        now = time.time() if now is None else now
+        if not self._engine_update_due(now) or not self._quiet_for_update() or self.updater.installing:
+            self._engine_update_quiet_since = None
+            return
+        if self._engine_update_quiet_since is None:
+            self._engine_update_quiet_since = now
+            return
+        if now - self._engine_update_quiet_since < APP_UPDATE_QUIET_SECONDS:
+            return
+        self._engine_update_quiet_since = None
+        self._engine_next_try(ENGINE_UPDATE_RETRY_SECONDS)
+        try:
+            newest = await self.installer.latest(ENGINE_RELEASES_LOOKED_AT)
+        except UserError as e:
+            log.info("no automatic llama.cpp update: %s", e.message)
+            return
+        e = self.config.get()["engine"]
+        rel = engine_mod.settled_release(newest, now - ENGINE_SETTLE_SECONDS)
+        if rel is None or _tag_num(rel.tag) <= _tag_num(e["tag"]) or rel.tag == e["autoFailed"]:
+            return  # nothing newer has been out for a day (the next try is tomorrow)
+        if (self._install_task is not None and not self._install_task.done()) or not self._quiet_for_update():
+            return
+        backend = e["choice"] if e["choice"] in ("cuda", "vulkan", "cpu", "hip", "sycl") else "auto"
+        log.info("updating llama.cpp from %s to %s by itself (Architect has been quiet)", e["tag"], rel.tag)
+        self._engine_status = {"state": "installing", "progress": 0.0, "message": f"Updating llama.cpp to {rel.tag}…"}
+        self._emit()
+        self._install_task = self._spawn(self._install(backend, rel, auto=True))
+
     # ------------------------------------------------------------------
     # Architect's own updates
     # ------------------------------------------------------------------
@@ -1084,11 +1239,13 @@ class App:
 
     def _quiet_for_update(self) -> bool:
         """Nothing is going on that an update (which restarts Architect) would cut short."""
+        return self._nothing_going_on() and self._engine_status.get("state") != "installing"
+
+    def _nothing_going_on(self) -> bool:
+        """No reply, thread, screen run or model download is under way."""
         if self.chat_manager.busy() or not self.threads.idle() or self.screen.locked():
             return False
-        if any(d.get("state") == "downloading" for d in self._downloads.values()):
-            return False
-        return self._engine_status.get("state") != "installing"
+        return not any(d.get("state") == "downloading" for d in self._downloads.values())
 
     async def _app_update_loop(self) -> None:
         await asyncio.sleep(APP_UPDATE_FIRST_CHECK)

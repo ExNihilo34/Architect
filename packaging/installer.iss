@@ -1,10 +1,10 @@
 ; Inno Setup script for Architect (per-user install, no admin rights needed).
 ; Build after PyInstaller, from the repository root:
-;   iscc /DAppVersion=0.2.0 packaging\installer.iss
+;   iscc /DAppVersion=0.2.1 packaging\installer.iss
 ; Output: dist\Architect-Setup-v<version>.exe
 
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.2.1"
 #endif
 
 [Setup]

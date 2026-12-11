@@ -1201,6 +1201,7 @@ ul, ol { margin: 0; padding: 0; }
 .row-desc { font-size: var(--fs-13); color: var(--text-secondary); line-height: 1.45; margin-top: 2px; }
 .row-desc.mono, .row-label.mono { font-family: var(--font-mono); font-size: var(--fs-12); }
 .row-path { color: var(--text-tertiary); overflow-wrap: anywhere; }
+.engine-note { margin-top: 4px; }
 .row-control { flex: none; display: flex; align-items: center; gap: var(--s2); max-width: 60%; }
 .row-control .input { width: 240px; }
 .row-control .select-btn, .row-control .input:not(.textarea) { height: 32px; }

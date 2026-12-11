@@ -121,6 +121,9 @@ Dev-only helpers for tests (all POST, except the two GETs above):
                                         missing). kind=fixed: the owner installed the runtime, so
                                         the next POST /api/server/restart ("Try again") starts
                                         llama.cpp; until then a restart ends in the same problem
+    /__preview/engine-went-back         llama.cpp updated itself to a build that didn't start here, so
+                                        Architect went back to the one before (the note under the path);
+                                        ?clear=1 takes the note away again
     /__preview/remote-conflict?kind=K   Tailscale mode, with something else already shared on the
                                         PC's Tailscale address (RemoteStatus.conflict): leftover
                                         (nothing runs there any more), running (a program does),
@@ -180,7 +183,7 @@ except ImportError:  # started as "python tools/ui_preview.py" without Architect
 
 WEB_DIR = ROOT / "architect" / "web"
 GIB = 1024**3
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 PREVIEW_NEXT_VERSION = "2.3.0"  # the newer release the preview's update check "finds"
 PREVIEW_NOTES = """## Architect 2.3.0
 
@@ -227,6 +230,10 @@ def loud_seconds(pcm: bytes) -> float:
             loud += 1
     return loud * 0.03
 
+# What Architect says when an automatic llama.cpp update went back (architect/app.py, _engine_go_back).
+ENGINE_WENT_BACK = ("Architect updated llama.cpp to b13020 by itself, but it didn't start on this computer, so "
+                    "Architect went back to b12939. It tries a newer one in a week.")
+
 # What only the PC may do (the same words as architect/gateway/server.py).
 PC_ONLY_SETTINGS = {
     "enginePath": "The llama.cpp program path",
@@ -235,6 +242,7 @@ PC_ONLY_SETTINGS = {
     "requireLoginOnPC": "“Require pairing on this PC”",
     "startAtLogin": "“Start with Windows”",
     "appUpdates": "How Architect updates itself",
+    "engineAutoUpdate": "How llama.cpp updates itself",
     "webSearch": "Web search",
     "webSearchDefault": "“Web search in new chats”",
     "searxngUrl": "The address of your own search service",
@@ -1820,6 +1828,7 @@ class Fake(MachinesFake, ScreenFake, ThreadFake):
             "engineBackend": "auto",
             "enginePath": "",
             "checkUpdates": True,
+            "engineAutoUpdate": True,
             "appUpdates": "auto",
             "digitalRain": True,
             "rainStrength": "quiet",
@@ -3276,6 +3285,14 @@ def create_app(fake: Fake) -> web.Application:
             fake.vc_runtime_ok = True  # (llama.cpp stays stopped until it is started again)
         else:
             fake.engine_problem = kind
+        return web.json_response({})
+
+    @routes.post("/__preview/engine-went-back")
+    async def engine_went_back(request):
+        fake.engine = {k: v for k, v in fake.engine.items() if k != "message"}
+        if not request.query.get("clear"):
+            fake.engine.update(state="ready", message=ENGINE_WENT_BACK)
+        fake.emit()
         return web.json_response({})
 
     @routes.post("/__preview/remote-conflict")

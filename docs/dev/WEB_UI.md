@@ -260,8 +260,10 @@ Desktop (≥ 900 px):
     Below it, a group "This PC" with the switch "Keep this PC awake" (`keepAwake`): while
     remote access is on and the PC is plugged in, Windows won't put it to sleep by itself. Any
     device may change it; on a paired device the group reads "Your PC" / "Keep the PC awake".
-  * **llama.cpp**: installed version + backend, "Update available" badge, "Install / Update" with
-    backend choice (Recommended, CUDA, Vulkan, CPU, ...), devices list, VC++ runtime warning with
+  * **llama.cpp**: installed version + backend (with the engine's note under the path: why another
+    build than planned, or that an automatic update went back), "Update available" badge,
+    "Install / Update" with backend choice (Recommended, CUDA, Vulkan, CPU, ...), "Check for
+    updates", "Install updates by itself" (PC only), devices list, VC++ runtime warning with
     download link, Restart server, open classic Llama Chat (PC only).
   * **Logs**: server/app log viewer (mono 12 px on `--code-bg`, auto-refresh while open, copy),
     with one tertiary line under it saying what a log can contain (Windows user name, folder

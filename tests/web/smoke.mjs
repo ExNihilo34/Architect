@@ -650,6 +650,16 @@ async function desktopApp(browser, base) {
     await openSettingsTab(page, 'engine');
     await page.locator('.settings-page').getByText('Install or update', { exact: true }).waitFor();
     assert(await page.locator('.settings-page .pc-only-note').count() === 0, 'llama.cpp page shows a PC-only note on the PC');
+    // llama.cpp updates itself (on by default), and the switch for it is on the PC.
+    const selfUpdate = page.getByRole('switch', { name: 'Install updates by itself' });
+    await selfUpdate.waitFor();
+    assert(await selfUpdate.getAttribute('aria-checked') === 'true', '"Install updates by itself" should be on by default');
+    // When an automatic update went back to the build from before, the page says so under the path.
+    await postJSON(base, '/__preview/engine-went-back');
+    await page.locator('.settings-page .engine-note', { hasText: 'went back to b12939' }).waitFor();
+    await shot(page, P, 'settings-engine-went-back');
+    await postJSON(base, '/__preview/engine-went-back?clear=1');
+    await page.locator('.settings-page .engine-note').waitFor({ state: 'detached' });
   });
 
   await step(page, P, 'create an API key (shown once)', async () => {
@@ -791,6 +801,7 @@ async function desktopPaired(browser, base) {
     await page.locator('.settings-page .pc-only-note', { hasText: 'You can install or update llama.cpp on the PC running Architect.' }).waitFor();
     assert(await page.locator('.settings-page').getByText('Install or update', { exact: true }).count() === 0, 'install/update is shown on a paired device');
     assert(await page.getByRole('switch', { name: 'Check for updates' }).count() === 1, '"Check for updates" should still be there');
+    assert(await page.getByRole('switch', { name: 'Install updates by itself' }).count() === 0, '"Install updates by itself" is shown on a paired device');
     await shot(page, P, 'settings-engine');
 
     await openSettingsTab(page, 'about');
