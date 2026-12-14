@@ -788,7 +788,22 @@ def check_queue(c: Client) -> dict:
     if msgs[3].get("pending") or msgs[3].get("error") or not (msgs[3].get("content") or "").strip():
         raise Fail(f"the waiting message's reply: {_short(msgs[3])}")
 
-    # "Send now": the reply in progress is stopped and the waiting message is sent at once.
+    # "Send now": the reply in progress is stopped and the waiting message is sent at once. A
+    # reply that ended by itself just before "Send now" had nothing left to stop (a fast runner,
+    # a fast model): then once more, in a new chat.
+    reply = send_now(c, chat_id, len(msgs))
+    if reply is None:
+        reply = send_now(c, new_chat(c), 0)
+    if reply is None:
+        raise Fail("the long reply ended by itself before \"Send now\" twice, so nothing was stopped")
+    return {"lined up": msgs[3]["content"][:60], "sent now": reply["content"][:60]}
+
+
+def send_now(c: Client, chat_id: str, before: int) -> Optional[dict]:
+    """In a chat of ``before`` messages: send LONG_PROMPT, line up "Say yes." while the reply is
+    written and press "Send now" on it. The reply is stopped (keeping what it wrote) and "Say
+    yes." answered: its reply is returned. None when the long reply was already through when
+    "Send now" came (then whole, and "Say yes." answered all the same)."""
     c.ok("POST", f"/api/chats/{chat_id}/send", {"content": LONG_PROMPT}, timeout=60)
     queued = c.ok("POST", f"/api/chats/{chat_id}/queue", {"content": "Say yes."})
     if queued.get("sent") or len(queued.get("queue") or []) != 1:
@@ -799,16 +814,20 @@ def check_queue(c: Client) -> dict:
         raise Fail(f"the reply to the message sent now ended with {_short(end)}")
     chat = c.ok("GET", f"/api/chats/{chat_id}")
     msgs = chat.get("messages") or []
-    if chat.get("queue") or len(msgs) != 8:
+    if chat.get("queue") or len(msgs) != before + 4:
         raise Fail(f"the chat after Send now: {_short(chat, 2000)}")
-    stopped, user, reply = msgs[5], msgs[6], msgs[7]
-    if stopped.get("error") != "Stopped" or stopped.get("pending"):
-        raise Fail(f"Send now didn't stop the reply in progress: {_short(stopped)}")
+    stopped, user, reply = msgs[before + 1], msgs[before + 2], msgs[before + 3]
     if (user.get("content"), reply.get("id")) != ("Say yes.", sent.get("assistantId")):
-        raise Fail(f"Send now sent the wrong message: {_short(msgs[6:], 1500)}")
+        raise Fail(f"Send now sent the wrong message: {_short(msgs[before + 2:], 1500)}")
     if reply.get("pending") or reply.get("error") or not (reply.get("content") or "").strip():
         raise Fail(f"the reply to the message sent now: {_short(reply)}")
-    return {"lined up": msgs[3]["content"][:60], "sent now": reply["content"][:60]}
+    if stopped.get("pending") or stopped.get("error") not in ("Stopped", None, ""):
+        raise Fail(f"Send now didn't stop the reply in progress: {_short(stopped)}")
+    if stopped.get("error") != "Stopped":
+        if not (stopped.get("content") or "").strip():
+            raise Fail(f"Send now didn't stop the reply in progress: {_short(stopped)}")
+        return None  # through before "Send now" came
+    return reply
 
 
 def speak_to_wav(text: str, path: Path, repeat: int = 3) -> bool:

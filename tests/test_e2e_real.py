@@ -325,3 +325,61 @@ def test_rpc_server_check_fails_for_a_build_without_it(tmp_path):
         e2e.check_rpc_server(tmp_path)
     with pytest.raises(e2e.Fail, match="has no rpc-server: no build installed"):
         e2e.check_rpc_server(tmp_path / "elsewhere")
+
+
+# ---------------------------------------------------------------------------
+# send_now: "Send now" stops the reply in progress (check_queue)
+# ---------------------------------------------------------------------------
+
+
+class _QueueClient:
+    """Stands in for e2e_real.Client in send_now(): Architect's chats as far as "Send now" goes.
+    ``long_reply``: how the long reply has ended when "Send now" comes ("Stopped" by it, or
+    "through" by itself just before, or another error)."""
+
+    def __init__(self, long_reply: str):
+        self.long_reply = long_reply
+        self.chats: dict[str, list[dict]] = {}
+
+    def ok(self, method: str, path: str, body: Any = None, timeout: float = 30.0) -> dict:
+        if (method, path) == ("POST", "/api/chats"):
+            self.chats[f"c{len(self.chats)}"] = []
+            return {"id": f"c{len(self.chats) - 1}"}
+        chat_id, *rest = path.removeprefix("/api/chats/").split("/")
+        msgs = self.chats[chat_id]
+        if rest == ["send"]:
+            msgs += [{"role": "user", "content": body["content"]},
+                     {"role": "assistant", "id": f"a{len(msgs)}", "content": "1\n2\n3", "pending": True}]
+            return {}
+        if rest == ["queue"]:
+            return {"queue": [{"id": "q1", "content": body["content"]}]}
+        if rest == ["queue", "q1", "send"]:
+            msgs[-1]["pending"] = False
+            if self.long_reply != "through":
+                msgs[-1]["error"] = self.long_reply
+            msgs += [{"role": "user", "content": "Say yes."}, {"role": "assistant", "id": "yes", "content": "Yes."}]
+            return {"assistantId": "yes"}
+        assert (method, rest) == ("GET", []), path
+        return {"messages": msgs}
+
+    def stream(self, path: str, timeout: float = 0) -> Any:
+        yield {"type": "done"}
+
+
+def test_send_now_stops_the_reply_in_progress():
+    c = _QueueClient("Stopped")
+    chat_id = e2e.new_chat(c)
+    assert e2e.send_now(c, chat_id, 0)["content"] == "Yes."
+    assert e2e.send_now(c, chat_id, 4)["content"] == "Yes."  # (after a chat's first messages)
+
+
+def test_send_now_after_the_reply_was_through_by_itself_is_told_apart():
+    """Nothing was left to stop: check_queue then tries once more in a new chat."""
+    c = _QueueClient("through")
+    assert e2e.send_now(c, e2e.new_chat(c), 0) is None
+
+
+def test_send_now_fails_when_the_reply_in_progress_ended_otherwise():
+    c = _QueueClient("The model stopped answering.")
+    with pytest.raises(e2e.Fail, match="Send now didn't stop the reply in progress"):
+        e2e.send_now(c, e2e.new_chat(c), 0)
