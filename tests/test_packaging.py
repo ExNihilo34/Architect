@@ -736,8 +736,9 @@ def _run_script(step: str) -> str:
 
 
 def test_windows_and_mac_builds_run_only_for_releases_tags_and_by_hand():
-    """A private repository pays double for Windows minutes and ten times for macOS minutes: no
-    daily schedule, and the two costly jobs run only when a release is built or someone asks."""
+    """The Windows and Mac jobs are slow (and a private copy of the repository pays double for
+    Windows minutes and ten times for macOS minutes): no daily schedule, and the two jobs run only
+    when a release is built or someone asks."""
     text = _ci_text()
     assert "schedule:" not in _triggers(text)
     jobs = _ci_jobs(text)

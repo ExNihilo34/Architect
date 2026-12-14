@@ -9,6 +9,13 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    ignore:
+      # sherpa-onnx 2.x lacks the espeak frontend Architect's voices (Kokoro) need, and the two
+      # packages only install as a pair (requirements-lock.txt keeps both on 1.13.x).
+      - dependency-name: "sherpa-onnx"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "sherpa-onnx-core"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

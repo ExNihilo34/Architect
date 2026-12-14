@@ -101,7 +101,7 @@ jobs:
         run: ruff check .
       - name: Python tests
         run: pytest -q
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       # Node 22 doesn't accept a folder here: list the test files (bash expands the glob).
@@ -139,9 +139,10 @@ jobs:
           path: ${{ runner.temp }}/architect-shots/
           if-no-files-found: ignore
 
-  # Architect's repository is private, where GitHub counts Windows minutes twice and macOS minutes
-  # ten times against the free monthly allowance. So the Windows and Mac builds run only for a
-  # release, a version tag, or when started by hand (Actions → CI → Run workflow).
+  # The Windows and Mac builds take long (the Mac runner is the slowest), so they run only for a
+  # release, a version tag, or when started by hand (Actions → CI → Run workflow). Architect's
+  # repository is public, so these minutes are free; a private copy counts Windows minutes twice
+  # and macOS minutes ten times against GitHub's free monthly allowance.
   windows:
     name: Windows (tests, real llama.cpp, installer)
     needs: linux
