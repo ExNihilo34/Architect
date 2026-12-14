@@ -287,7 +287,7 @@ def _installed_build(home: Path, *, rpc_server: bool = True) -> Path:
     with tests/test_cluster.py's recording stand-in for rpc-server."""
     folder = home / "engine" / "b9000-cpu"
     folder.mkdir(parents=True)
-    (folder / "llama-server").write_text("", encoding="utf-8")
+    (folder / ("llama-server.exe" if sys.platform == "win32" else "llama-server")).write_text("", encoding="utf-8")
     if rpc_server:
         program = folder / "rpc-server"
         program.write_text(f"#!{sys.executable}\n{RECORDING_RPC_SERVER}", encoding="utf-8")
