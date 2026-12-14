@@ -750,6 +750,22 @@ def test_windows_and_mac_builds_run_only_for_releases_tags_and_by_hand():
     assert not re.search(r"^    if: ", jobs["linux"], re.M)
 
 
+def test_a_manual_run_builds_after_failed_python_tests_but_does_not_end_green():
+    """A manual run goes on to the test build when a Python test fails (continue-on-error), and
+    its last step fails the job then: a run that looks green must have passed its tests (failed
+    tests inside a green job once went unnoticed for days)."""
+    jobs = _ci_jobs(_ci_text())
+    for name in ("windows", "mac"):
+        steps = _workflow_steps(jobs[name])
+        tests = [s for s in steps if re.match(r" {6}- name: Python tests ", s)]
+        assert len(tests) == 1, name
+        assert "        id: tests\n" in tests[0], name
+        assert "        continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}\n" in tests[0], name
+        assert steps[-1].startswith("      - name: The Python tests passed\n"), name
+        assert "        if: steps.tests.outcome == 'failure'\n" in steps[-1], name
+        assert re.search(r"^ {10}exit 1$", steps[-1], re.M), name
+
+
 def _tag_check() -> str:
     steps = _workflow_steps(_ci_jobs(_ci_text())["linux"])
     assert "actions/checkout@" in steps[0]

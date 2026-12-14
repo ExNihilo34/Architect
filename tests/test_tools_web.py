@@ -489,6 +489,10 @@ async def test_a_slow_parser_is_abandoned_at_its_deadline(monkeypatch: pytest.Mo
         assert time.monotonic() - started < 1.5, "given up at the deadline, not when the page was through"
         assert await _idle(reader)
         assert 2 <= _SlowParser.fed <= 8
+        # The quick page with the real parser: the slow one would read it twice (a page this short
+        # is read again with less left out) at a tenth of a second each, too close to the 0.35 s
+        # deadline on GitHub's slow Mac runners.
+        monkeypatch.undo()
         assert (await reader.read("http://public.example/quick")).text == "A quick page."  # the thread is free again
         await reader.close()
 

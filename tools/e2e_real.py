@@ -14,7 +14,11 @@ Steps:
  2. install llama.cpp through the API and wait until the engine is ready (if GitHub's API
     rate limit stops it, wait for the limit to reset and try once more; set
     ARCHITECT_GITHUB_TOKEN so Architect's release lookup is authenticated, as CI does);
-    then check that Architect found out how much memory the PC has and what its processor is
+    then check that Architect found out how much memory the PC has and what its processor is;
+    source tree only: start the installed build's rpc-server the way Architect does when this PC
+    lends itself to another machine (check_rpc_server; it imports Architect's own
+    architect/cluster.py): with "lend the memory too" (--device CPU -c), then with its own choice
+    of devices (-c), listening on 127.0.0.1 only, and gone once stopped
  3. download a tiny model through the API (first candidate that exists)
  4. select it, chat with it over the streaming API, check the reply
  5. the 2.0 features with the real model (check_features): Status lists them and knows the
@@ -328,6 +332,93 @@ def check_engine_stopped(home: Path, timeout: float = 20.0, *, programs=running_
     if still:
         names = ", ".join(f"{Path(exe).name} (process {pid})" for pid, exe in still[:5])
         raise Fail(f"Architect was stopped, but programs it started are still running after {timeout:.0f} s: {names}")
+
+
+# ---------------------------------------------------------------------------
+# rpc-server: what lends this PC to another machine (architect/cluster.py)
+# ---------------------------------------------------------------------------
+
+
+def _architect_cluster() -> Any:
+    """Architect's own architect/cluster.py, from this source tree."""
+    _architect_engine()  # (puts this source tree on sys.path)
+    from architect import cluster
+
+    return cluster
+
+
+def _network_address() -> str:
+    """This computer's address on its network, or "" when it has none. Nothing is sent: connecting
+    a UDP socket only picks the way out (192.0.2.1 is a documentation address)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            address = str(s.getsockname()[0])
+    except OSError:
+        return ""
+    return "" if address.startswith("127.") or address == "0.0.0.0" else address
+
+
+def _answers_on(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def check_rpc_server(home: Path) -> dict:
+    """llama.cpp's helper program that lends this PC to another machine (rpc-server) comes with the
+    build Architect installed and starts the way Architect starts it (architect/cluster.py
+    RpcServer): with the options for "lend the memory too" (--device, -c for the model cache),
+    then with rpc-server's own choice of devices, each time on 127.0.0.1 only, and it is gone once
+    Architect stops it. Architect falls back to a plainer command line when a build doesn't know an
+    option; here that fails, because the owner would quietly lend less. The unit tests use a
+    stand-in written in Python, which Windows can't start: this is the real program."""
+    import asyncio
+
+    engine, cluster = _architect_engine(), _architect_cluster()
+    builds = engine.Installer(home / "engine", home / "tmp").list_installed()
+    program = next((p for p in (cluster.find_rpc_server(b.dir) for b in builds) if p is not None), None)
+    if program is None:
+        raise Fail("the llama.cpp build Architect installed has no rpc-server: "
+                   + (", ".join(b.dir.name for b in builds) or "no build installed"))
+    started: list[list[str]] = []  # the options of each start that worked
+    refused: list[str] = []  # what rpc-server said when a start didn't work
+
+    class Recording(cluster.RpcServer):
+        async def _start(self, program: Path, extra: list[str]) -> int:
+            port = await super()._start(program, extra)
+            if port:
+                started.append(list(extra))
+            else:
+                refused.append(f"{' '.join(extra) or 'no options'}: {' '.join(self.tail[-3:]) or 'no output'}")
+            return port
+
+    async def lend() -> dict:
+        rpc = Recording(home / "rpc-cache", home / "logs" / "rpc-server.log")
+        address, port = _network_address(), 0
+        try:
+            for devices, want in ((["CPU"], ["--device", "CPU", "-c"]), (None, ["-c"])):
+                try:
+                    port = await rpc.ensure(program, devices)
+                except engine.UserError as exc:
+                    raise Fail(f"{program.name} didn't start: {exc.message} (refused: {'; '.join(refused)})") from exc
+                if started[-1] != want:
+                    raise Fail(f"{program.name} didn't take {' '.join(want)}: it only started with "
+                               f"{' '.join(started[-1]) or 'no options'} (refused: {'; '.join(refused)})")
+                if not _answers_on("127.0.0.1", port):
+                    raise Fail(f"{program.name} doesn't answer on 127.0.0.1:{port}")
+                if address and _answers_on(address, port):
+                    raise Fail(f"{program.name} answers on {address}:{port}: it must only listen on 127.0.0.1")
+        finally:
+            await rpc.stop()
+        if _answers_on("127.0.0.1", port):
+            raise Fail(f"{program.name} still answers on port {port} after Architect stopped it")
+        return {"program": program.name, "build": program.parent.name,
+                "started": [" ".join(extra) for extra in started], "networkChecked": bool(address)}
+
+    return asyncio.run(lend())
 
 
 def hf_exists(model_id: str) -> bool:
@@ -1243,6 +1334,8 @@ def run(args: argparse.Namespace) -> dict:
         wait_until(lambda: c.ok("GET", "/api/status")["server"].get("state") == "running", 120, "llama-server")
         step("server running")
         step("hardware detected", **check_hardware(c))
+        if not args.exe:  # (Architect's own code from this source tree: the built app's is the same)
+            step("rpc-server lends this PC to other machines", **check_rpc_server(home))
         step("Architect's own update check", **check_app_update(c))
 
         # 3. model

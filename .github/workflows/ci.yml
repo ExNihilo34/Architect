@@ -167,8 +167,9 @@ jobs:
       # The versions in requirements-lock.txt are the ones that end up inside Architect.exe.
       - run: pip install -r requirements-dev.txt -c requirements-lock.txt
       # A manual run goes on to build the installer even when a test fails, so there is a test
-      # build to try (the failures are in the log); a release doesn't.
+      # build to try, and ends red at its last step ("The Python tests passed"); a release doesn't.
       - name: Python tests (Windows code paths)
+        id: tests
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         run: pytest -q
       # Screen control on a real desktop (design 8.5): the same checks as "Check this PC" (the
@@ -263,6 +264,14 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
             --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
           gh release upload "$TAG" "dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe" "dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip" --clobber
+      # A manual run builds even when a Python test failed (above), but it doesn't end green then:
+      # otherwise a failed test would only show inside that step's log.
+      - name: The Python tests passed
+        if: steps.tests.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::error::Python tests failed (see the \"Python tests\" step). The test build was made anyway."
+          exit 1
 
   mac:
     name: macOS (tests, Architect.app)
@@ -287,8 +296,10 @@ jobs:
             requirements-lock.txt
       - run: pip install -r requirements-dev.txt -c requirements-lock.txt
       # A test that hangs prints where it waits (faulthandler) after 90 seconds. A manual run goes on
-      # to build the app even when a test fails, so there is a test build to try; a release doesn't.
+      # to build the app even when a test fails, so there is a test build to try, and ends red at its
+      # last step ("The Python tests passed"); a release doesn't.
       - name: Python tests (macOS code paths)
+        id: tests
         timeout-minutes: 20
         continue-on-error: ${{ github.event_name == 'workflow_dispatch' }}
         run: pytest -q -o faulthandler_timeout=90 --durations=15
@@ -372,6 +383,14 @@ jobs:
             --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
           gh release upload "$TAG" "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.dmg" \
             "dist/Architect-v${{ steps.ver.outputs.version }}-macOS.zip" --clobber
+      # A manual run builds even when a Python test failed (above), but it doesn't end green then:
+      # otherwise a failed test would only show inside that step's log.
+      - name: The Python tests passed
+        if: steps.tests.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::error::Python tests failed (see the \"Python tests\" step). The test build was made anyway."
+          exit 1
 
   # The iPhone app in ios/ is part of a release (owners build it with Xcode from the tagged
   # source), so a run that publishes also builds it, and the release waits for the result.

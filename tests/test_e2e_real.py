@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import shutil
 import sys
 import threading
@@ -19,6 +20,7 @@ from aiohttp import web
 
 from architect.gateway import create_app
 from tests.fakes import FakeBackend
+from tests.test_cluster import RECORDING_RPC_SERVER
 from tests.test_llamasrv import KEY, free_port, mockllama
 
 
@@ -273,3 +275,53 @@ def test_running_programs_reads_the_windows_and_ps_listings():
         (1, "/sbin/launchd"), (733, "/Users/a/Library/Application Support/x/llama-server")]
     with pytest.raises(e2e.Fail, match="could not list the running programs"):
         e2e.running_programs("win32", run=lambda cmd, **kw: Done(1, "", "Access denied"))
+
+
+# ---------------------------------------------------------------------------
+# check_rpc_server: the real rpc-server on the Windows runner, a stand-in here
+# ---------------------------------------------------------------------------
+
+
+def _installed_build(home: Path, *, rpc_server: bool = True) -> Path:
+    """A llama.cpp build in Architect's data folder, as engine.Installer.list_installed() finds it,
+    with tests/test_cluster.py's recording stand-in for rpc-server."""
+    folder = home / "engine" / "b9000-cpu"
+    folder.mkdir(parents=True)
+    (folder / "llama-server").write_text("", encoding="utf-8")
+    if rpc_server:
+        program = folder / "rpc-server"
+        program.write_text(f"#!{sys.executable}\n{RECORDING_RPC_SERVER}", encoding="utf-8")
+        program.chmod(0o755)
+    return folder
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in rpc-server is a Python script")
+def test_rpc_server_check_starts_it_as_architect_does(tmp_path, monkeypatch):
+    _installed_build(tmp_path)
+    log = tmp_path / "args.jsonl"
+    monkeypatch.setenv("RPC_ARGS_LOG", str(log))
+    monkeypatch.setenv("RPC_KNOWS_DEVICE", "1")
+    got = e2e.check_rpc_server(tmp_path)
+    assert got["program"] == "rpc-server" and got["build"] == "b9000-cpu"
+    assert got["started"] == ["--device CPU -c", "-c"]  # "lend the memory too", then its own choice
+    runs = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert len(runs) == 2 and all(run[:2] == ["-H", "127.0.0.1"] for run in runs)  # (never on the network)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in rpc-server is a Python script")
+def test_rpc_server_check_fails_when_a_build_no_longer_takes_an_option(tmp_path, monkeypatch):
+    """Architect itself falls back to a plainer command line; the check names the lost option."""
+    _installed_build(tmp_path)
+    monkeypatch.setenv("RPC_ARGS_LOG", str(tmp_path / "args.jsonl"))
+    monkeypatch.setenv("RPC_KNOWS_DEVICE", "0")
+    with pytest.raises(e2e.Fail, match=r"didn't take --device CPU -c: it only started with -c \(refused: "
+                                       r"--device CPU -c: "):
+        e2e.check_rpc_server(tmp_path)
+
+
+def test_rpc_server_check_fails_for_a_build_without_it(tmp_path):
+    _installed_build(tmp_path, rpc_server=False)
+    with pytest.raises(e2e.Fail, match="has no rpc-server: b9000-cpu"):
+        e2e.check_rpc_server(tmp_path)
+    with pytest.raises(e2e.Fail, match="has no rpc-server: no build installed"):
+        e2e.check_rpc_server(tmp_path / "elsewhere")

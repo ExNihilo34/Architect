@@ -356,6 +356,8 @@ while True:
 '''
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake rpc-server is a Python script "
+                    "(tools/e2e_real.py starts the real one on Windows)")
 @pytest.mark.parametrize("knows_device", [True, False])
 async def test_rpc_server_offers_the_card_and_the_memory_or_falls_back(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, knows_device: bool) -> None:
