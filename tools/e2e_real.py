@@ -46,7 +46,7 @@ Steps:
 
 Prints a JSON summary and exits non-zero on failure.
 
-Two more checks, each run instead of the steps above:
+Three more checks, each run instead of the steps above:
 
     python tools/e2e_real.py --check-builds
 
@@ -54,6 +54,13 @@ asks GitHub for llama.cpp's newest releases, exactly as Architect does before an
 that Architect finds a complete download for every kind of graphics card on a Windows PC (CUDA with
 its runtime archive, Vulkan, AMD ROCm, Intel SYCL, CPU). Nothing is downloaded. It imports Architect's
 own code (architect/engine.py), so it runs from the source tree with the requirements installed.
+
+    python tools/e2e_real.py --check-catalog
+
+checks every model Settings → Models offers (architect/models.py CATALOG) against its Hugging Face
+repository: the file Architect expects is still there (in one piece or split), no other model file
+has the same quant (else "user/repo:QUANT" could fetch that one, e.g. a small MTP head), and its size
+is near the catalog's. Nothing is downloaded; it imports Architect's own code too.
 
     python tools/e2e_real.py --installer dist/Architect-Setup-v1.2.3.exe
 
@@ -82,8 +89,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from collections.abc import Callable, Mapping
 from typing import Any, Optional
-from collections.abc import Mapping
 
 ROOT = Path(__file__).resolve().parent.parent
 TINY_MODELS = [
@@ -1046,6 +1053,120 @@ def check_api_key(c: Client, port: int, max_tokens: int = 16) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# --check-catalog: every model Settings → Models offers is still on Hugging Face
+# ---------------------------------------------------------------------------
+
+HF_TREE = "https://huggingface.co/api/models/{repo}/tree/main?recursive=true"
+CATALOG_SIZE_SLACK = 0.10  # (a re-upload may change a file's size a little)
+_SPLIT_RE = re.compile(r"-\d{5}-of-\d{5}$")
+_NEXT_PAGE_RE = re.compile(r'<([^>]+)>;\s*rel="next"')
+
+
+def _architect_models() -> Any:
+    """Architect's own architect/models.py, from this source tree."""
+    _architect_engine()  # (puts this source tree on sys.path)
+    from architect import models
+
+    return models
+
+
+def hf_files(repo: str, *, opener=urllib.request.urlopen) -> dict[str, int]:
+    """Every file of the Hugging Face model repository ``repo``, in all its folders: path -> bytes.
+    Follows the pages of a long list."""
+    url: Optional[str] = HF_TREE.format(repo=repo)
+    files: dict[str, int] = {}
+    while url:
+        req = urllib.request.Request(url, headers={"User-Agent": "Architect-e2e", "Accept": "application/json"})
+        with opener(req, timeout=30) as r:
+            items = json.loads(r.read())
+            nxt = _NEXT_PAGE_RE.search(r.headers.get("Link") or "")
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and item.get("type") == "file" and isinstance(item.get("path"), str):
+                lfs = item.get("lfs") if isinstance(item.get("lfs"), dict) else {}
+                files[item["path"]] = int(lfs.get("size") or item.get("size") or 0)
+        url = nxt.group(1) if nxt else None
+    return files
+
+
+def gguf_stem(path: str) -> str:
+    """"UD-Q4_K_XL/Model-UD-Q4_K_XL-00001-of-00002.gguf" -> "Model-UD-Q4_K_XL": a model's name
+    without its folder, its split part and ".gguf"."""
+    name = path.rsplit("/", 1)[-1]
+    if name.lower().endswith(".gguf"):
+        name = name[:-5]
+    return _SPLIT_RE.sub("", name)
+
+
+def _quant_of(stem: str) -> str:
+    """The quant llama.cpp names a download by: the last "-"/"."-separated part ("UD-Q4_K_M" ->
+    "Q4_K_M", as architect/models.py _router_key reads it)."""
+    return re.split(r"[-.]", stem)[-1].upper()
+
+
+def check_catalog_entry(entry: Mapping[str, Any], stem: str, files: Mapping[str, int]) -> dict:
+    """One CATALOG entry against the files of its repository (hf_files): the model ``stem`` (as
+    architect/models.py _CATALOG_FILES names it) is there, in one piece or split; no other model
+    file of a different size has its quant, so "user/repo:QUANT" can't fetch something else (such
+    as a 240 MB MTP head named "...-MTP-Q4_K_M"; a same-size twin such as Unsloth's "UD-Q4_K_M"
+    copy of "Q4_K_M" is harmless); and its size is near the catalog's, which counts the image
+    projector downloaded with it."""
+    repo, _, quant = str(entry["id"]).rpartition(":")
+    name = str(entry.get("name") or entry["id"])
+    projectors: list[int] = []
+    totals: dict[str, int] = {}  # model name (gguf_stem) -> bytes of all its pieces
+    parts = 0
+    for path, n in files.items():
+        if not path.lower().endswith(".gguf"):
+            continue
+        if path.rsplit("/", 1)[-1].lower().startswith("mmproj"):
+            projectors.append(n)
+            continue
+        totals[gguf_stem(path)] = totals.get(gguf_stem(path), 0) + n
+        parts += gguf_stem(path) == stem
+    if not parts:
+        raise Fail(f"{name}: {repo} no longer has {stem}.gguf")
+    size, want = totals[stem], int(entry["sizeBytes"])
+    others = sorted(f"{s} ({n / 1e9:.1f} GB)" for s, n in totals.items()
+                    if s != stem and _quant_of(s) == quant.upper() and abs(n - size) > CATALOG_SIZE_SLACK * size)
+    if others:
+        raise Fail(f"{name}: in {repo}, “:{quant}” could also mean {', '.join(others)}")
+    if not any(abs(size + extra - want) <= CATALOG_SIZE_SLACK * want for extra in [0, *projectors]):
+        raise Fail(f"{name}: {stem} is {size / 1e9:.1f} GB on Hugging Face, the catalog says {want / 1e9:.1f} GB")
+    return {"model": name, "pieces": parts, "GB": round(size / 1e9, 1)}
+
+
+def check_catalog(*, files: Optional[Callable[[str], dict[str, int]]] = None, sleep=time.sleep) -> dict:
+    """Every model of architect/models.py CATALOG against Hugging Face (check_catalog_entry), with
+    ``files`` (hf_files) listing a repository. A repository Hugging Face doesn't list is asked for
+    once more after a few seconds."""
+    files = files or hf_files
+    models = _architect_models()
+    done: list[dict] = []
+    problems: list[str] = []
+    for entry in models.CATALOG:
+        repo = str(entry["id"]).rpartition(":")[0]
+        listing: Optional[dict[str, int]] = None
+        for attempt in (1, 2):
+            try:
+                listing = files(repo)
+                break
+            except (OSError, ValueError) as exc:
+                if attempt == 2:
+                    problems.append(f"{entry['name']}: Hugging Face didn't list {repo} ({exc})")
+                else:
+                    sleep(5)
+        if listing is None:
+            continue
+        try:
+            done.append(check_catalog_entry(entry, models._CATALOG_FILES[entry["id"]], listing))
+        except Fail as exc:
+            problems.append(str(exc))
+    if problems:
+        raise Fail("The model catalog doesn't match Hugging Face: " + "; ".join(problems))
+    return {"models": done}
+
+
+# ---------------------------------------------------------------------------
 # --check-builds: llama.cpp's newest release has a download for every graphics card
 # ---------------------------------------------------------------------------
 
@@ -1465,12 +1586,19 @@ def main() -> int:
     p.add_argument("--keep", action="store_true", help="keep the temporary data folder")
     p.add_argument("--check-builds", action="store_true",
                    help="only check that llama.cpp's newest release has a download for every graphics card")
+    p.add_argument("--check-catalog", action="store_true",
+                   help="only check every model of the catalog against its Hugging Face repository")
     p.add_argument("--installer", default="", metavar="SETUP_EXE",
                    help="only test this Architect-Setup exe: install, upgrade, uninstall (Windows CI machines)")
     args = p.parse_args()
     if args.check_builds:
         try:
             summary = {"ok": True, **check_builds()}
+        except Fail as exc:
+            summary = {"ok": False, "error": str(exc)}
+    elif args.check_catalog:
+        try:
+            summary = {"ok": True, **check_catalog()}
         except Fail as exc:
             summary = {"ok": False, "error": str(exc)}
     elif args.installer:

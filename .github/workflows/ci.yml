@@ -264,6 +264,12 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
             --title "Architect $TAG (test build)" --notes "Test build from a manual run. Not a release."
           gh release upload "$TAG" "dist/Architect-Setup-v${{ steps.ver.outputs.version }}.exe" "dist/Architect-v${{ steps.ver.outputs.version }}-portable.zip" --clobber
+      # The models Settings → Models offers (architect/models.py CATALOG) are still on Hugging Face
+      # under the file names and sizes Architect expects, and each "user/repo:QUANT" can only fetch
+      # that model. Manual runs only (the weekly checks): a release never waits on Hugging Face.
+      - name: The model catalog matches Hugging Face (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        run: python tools/e2e_real.py --check-catalog
       # A manual run builds even when a Python test failed (above), but it doesn't end green then:
       # otherwise a failed test would only show inside that step's log.
       - name: The Python tests passed

@@ -2,7 +2,8 @@
 ``--cleanup-remote`` uninstall mode), packaging/installer.iss, packaging/architect.spec, the
 workflows in .github/workflows, the pinned dependency versions, the places that state Architect's
 version, and tools/e2e_real.py (GitHub API rate limits in CI, the check that llama.cpp has a
-download for every graphics card, the installer check)."""
+download for every graphics card, the check of the model catalog against Hugging Face, the
+installer check)."""
 
 from __future__ import annotations
 
@@ -62,9 +63,11 @@ def test_ci_end_to_end_runs_authenticate_to_github():
     steps = [s for s in _workflow_steps((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
              if re.search(r"^ {8}run: .*tools/e2e_real\.py", s, re.M)]  # (a comment may name it too)
     # From source, the graphics card builds, the built Architect.exe, the installer: in that order.
+    # Then the model catalog, which asks Hugging Face, not GitHub.
     marks = ["e2e_real.py --backend cpu", "e2e_real.py --check-builds", "e2e_real.py --exe dist/Architect/Architect.exe",
-             "e2e_real.py --installer"]
+             "e2e_real.py --installer", "e2e_real.py --check-catalog"]
     assert len(steps) == len(marks) and all(mark in s for mark, s in zip(marks, steps, strict=True))
+    assert "ARCHITECT_GITHUB_TOKEN" not in steps.pop()
     for s in steps:
         assert re.search(r"^ {8}env:\n(?: {10}.*\n)*? {10}ARCHITECT_GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}$",
                          s, re.M), s
@@ -494,6 +497,158 @@ def test_builds_check_asks_as_architect_does_and_waits_once_for_the_rate_limit(m
 
 
 # ---------------------------------------------------------------------------
+# The model catalog is still on Hugging Face (tools/e2e_real.py --check-catalog)
+# ---------------------------------------------------------------------------
+
+GB = 1_000_000_000
+MODEL = {"id": "someone/Model-GGUF:Q4_K_M", "name": "Model", "sizeBytes": 20 * GB + 900_000_000}
+
+
+def test_catalog_check_finds_the_model_file_as_hugging_face_lists_it():
+    files = {"Model-UD-Q4_K_M.gguf": 20 * GB, "Model-UD-Q4_K_XL.gguf": 21 * GB, "Model-Q8_0.gguf": 36 * GB,
+             "BF16/Model-BF16-00001-of-00002.gguf": 49 * GB, "BF16/Model-BF16-00002-of-00002.gguf": 20 * GB,
+             "mmproj-BF16.gguf": 900_000_000, "mmproj-F32.gguf": 1_800_000_000,
+             "imatrix_unsloth.gguf_file": 10_000, "README.md": 3_000}
+    assert e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", files) == {"model": "Model", "pieces": 1, "GB": 20.0}
+    # Without the picture projector, as a model that can't look at pictures counts it.
+    assert e2e.check_catalog_entry({**MODEL, "sizeBytes": 20 * GB}, "Model-UD-Q4_K_M", files)["GB"] == 20.0
+
+
+def test_catalog_check_adds_up_a_model_split_into_pieces_and_allows_a_same_size_twin():
+    """Big models come in pieces in a folder; Unsloth sometimes also keeps an identical "UD-" copy
+    of the same quant, which is harmless whichever of the two llama.cpp fetches."""
+    sizes = [10_943_552, 15 * GB, 5 * GB - 10_943_552]
+    files = {f"{folder}/Model-{folder}-{i:05d}-of-00003.gguf": n
+             for folder in ("Q4_K_M", "UD-Q4_K_M") for i, n in enumerate(sizes, 1)}
+    assert e2e.check_catalog_entry(MODEL, "Model-Q4_K_M", files) == {"model": "Model", "pieces": 3, "GB": 20.0}
+
+
+def test_catalog_check_fails_when_the_quant_could_fetch_another_model():
+    """The ":Q4_K_M" of a catalog id must not also match a small extra file, such as the MTP
+    heads some repositories now carry: llama.cpp could download that instead of the model."""
+    files = {"Model-UD-Q4_K_M.gguf": 20 * GB, "MTP/Model-MTP-Q4_K_M.gguf": 240_000_000,
+             "MTP/mtp-Model-Q8_0.gguf": 400_000_000, "mmproj-F16.gguf": 900_000_000}
+    with pytest.raises(e2e.Fail, match=r"Model: in someone/Model-GGUF, “:Q4_K_M” could also mean "
+                                       r"Model-MTP-Q4_K_M \(0\.2 GB\)$"):
+        e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", files)
+    # An MTP head of another quant doesn't matter.
+    del files["MTP/Model-MTP-Q4_K_M.gguf"]
+    assert e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", files)["pieces"] == 1
+
+
+def test_catalog_check_fails_when_the_file_is_gone_or_its_size_changed():
+    with pytest.raises(e2e.Fail, match=r"^Model: someone/Model-GGUF no longer has Model-UD-Q4_K_M\.gguf$"):
+        e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", {"Model-Q4_K_M.gguf": 20 * GB, "mmproj-F16.gguf": 1})
+    with pytest.raises(e2e.Fail, match=r"^Model: Model-UD-Q4_K_M is 25\.0 GB on Hugging Face, the catalog says "
+                                       r"20\.9 GB$"):
+        e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", {"Model-UD-Q4_K_M.gguf": 25 * GB,
+                                                           "mmproj-F16.gguf": 900_000_000})
+    # (a re-upload that changes the size a little is fine)
+    assert e2e.check_catalog_entry(MODEL, "Model-UD-Q4_K_M", {"Model-UD-Q4_K_M.gguf": 21 * GB})["GB"] == 21.0
+
+
+class _Page:
+    """One page of a Hugging Face file list, as urllib.request.urlopen returns it."""
+
+    def __init__(self, items: list[dict], link: str = "") -> None:
+        self.body = json.dumps(items).encode()
+        self.headers = {"Link": link} if link else {}
+
+    def read(self) -> bytes:
+        return self.body
+
+    def __enter__(self) -> _Page:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_hugging_face_file_list_is_read_page_after_page():
+    asked: list[tuple[str, Any, Any]] = []
+    next_url = "https://huggingface.co/api/models/someone/Model-GGUF/tree/main?recursive=true&cursor=abc"
+    pages = [
+        _Page([{"type": "directory", "path": "BF16", "size": 0},
+               {"type": "file", "path": "BF16/Model-BF16-00001-of-00002.gguf", "size": 135,
+                "lfs": {"size": 49 * GB}},
+               {"type": "file", "path": "README.md", "size": 3_000}],
+              link=f'<{next_url}>; rel="next"'),
+        _Page([{"type": "file", "path": "BF16/Model-BF16-00002-of-00002.gguf", "size": 135,
+                "lfs": {"size": 20 * GB}}, "not a file entry"]),
+    ]
+
+    def opener(req: Any, timeout: float) -> _Page:
+        asked.append((req.full_url, req.get_header("User-agent"), timeout))
+        return pages.pop(0)
+
+    assert e2e.hf_files("someone/Model-GGUF", opener=opener) == {
+        "BF16/Model-BF16-00001-of-00002.gguf": 49 * GB, "README.md": 3_000,
+        "BF16/Model-BF16-00002-of-00002.gguf": 20 * GB}
+    assert [url for url, _ua, _t in asked] == [
+        "https://huggingface.co/api/models/someone/Model-GGUF/tree/main?recursive=true", next_url]
+    assert all(ua == "Architect-e2e" and t == 30 for _url, ua, t in asked)
+    assert not pages
+
+
+def _catalog_as_listed() -> dict[str, dict[str, int]]:
+    """Each catalog repository with just the file its catalog entry expects."""
+    models = e2e._architect_models()
+    return {e["id"].rpartition(":")[0]: {models._CATALOG_FILES[e["id"]] + ".gguf": e["sizeBytes"]}
+            for e in models.CATALOG}
+
+
+def test_catalog_check_goes_through_every_model_and_asks_hugging_face_again_once():
+    from architect import models
+
+    listed = _catalog_as_listed()
+    assert len(listed) == len(models.CATALOG) == len(models._CATALOG_FILES)
+    failed_once: set[str] = set()
+    slept: list[float] = []
+
+    def files(repo: str) -> dict[str, int]:
+        if repo not in failed_once:
+            failed_once.add(repo)
+            raise OSError("timed out")
+        return listed[repo]
+
+    out = e2e.check_catalog(files=files, sleep=slept.append)
+    assert [m["model"] for m in out["models"]] == [e["name"] for e in models.CATALOG]
+    assert slept == [5] * len(models.CATALOG)
+
+
+def test_catalog_check_names_every_model_that_doesnt_match():
+    from architect import models
+
+    first, second, third = (e["id"].rpartition(":")[0] for e in models.CATALOG[:3])
+    listed = _catalog_as_listed()
+    listed[first] = {}
+    listed[second] = {**listed[second], "MTP/Model-MTP-Q4_K_M.gguf": 240_000_000}
+
+    def files(repo: str) -> dict[str, int]:
+        if repo == third:
+            raise ValueError("not JSON")
+        return listed[repo]
+
+    with pytest.raises(e2e.Fail) as err:
+        e2e.check_catalog(files=files, sleep=lambda s: None)
+    msg = str(err.value)
+    assert msg.startswith("The model catalog doesn't match Hugging Face: ")
+    names = [e["name"] for e in models.CATALOG[:3]]
+    assert f"{names[0]}: {first} no longer has" in msg
+    assert f"{names[1]}: in {second}, “:Q4_K_M” could also mean Model-MTP-Q4_K_M (0.2 GB)" in msg
+    assert f"{names[2]}: Hugging Face didn't list {third} (not JSON)" in msg
+    assert msg.count("; ") == 2
+
+
+def test_catalog_check_runs_from_the_command_line(monkeypatch, capsys):
+    monkeypatch.setattr(e2e, "hf_files", lambda repo: _catalog_as_listed()[repo])
+    monkeypatch.setattr(sys, "argv", ["e2e_real.py", "--check-catalog"])
+    assert e2e.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and len(out["models"]) == len(e2e._architect_models().CATALOG)
+
+
+# ---------------------------------------------------------------------------
 # The installer check (tools/e2e_real.py --installer) and what it relies on
 # ---------------------------------------------------------------------------
 
@@ -748,6 +903,16 @@ def test_windows_and_mac_builds_run_only_for_releases_tags_and_by_hand():
         assert want in jobs[name].splitlines(), name
     assert "tools/e2e_real.py --check-builds" in jobs["windows"]
     assert not re.search(r"^    if: ", jobs["linux"], re.M)
+
+
+def test_a_manual_run_checks_the_model_catalog_against_hugging_face():
+    """The weekly checks (manual runs) find a catalog model that Hugging Face renamed, removed or
+    resized, or whose ":QUANT" could fetch another file; a release never waits on Hugging Face."""
+    steps = _workflow_steps(_ci_jobs(_ci_text())["windows"])
+    [step] = [s for s in steps if re.search(r"^ {8}run: python tools/e2e_real\.py --check-catalog$", s, re.M)]
+    assert "        if: github.event_name == 'workflow_dispatch'\n" in step
+    assert "continue-on-error" not in step
+    assert steps.index(step) == len(steps) - 2  # the last step before "The Python tests passed"
 
 
 def test_a_manual_run_builds_after_failed_python_tests_but_does_not_end_green():
