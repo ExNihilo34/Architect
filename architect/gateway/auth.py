@@ -751,9 +751,14 @@ def _split_host(host: str) -> tuple[str, Optional[int]]:
 #   id; that process's token user SID must equal ours. A process Architect may not
 #   open (another user's) is not trusted.
 # * Linux: /proc/net/tcp{,6} lists the owner uid of each socket.
-# * Elsewhere (macOS, development only): no check; loopback alone decides.
+# * macOS: the kernel's list of TCP sockets (sysctl net.inet.tcp.pcblist_n, as
+#   netstat reads it) names the owner uid of each socket. Our own end of the
+#   connection must be in it under our uid, or this macOS lays the list out in a way
+#   Architect doesn't know: then it can't tell.
+# * Elsewhere (development only): no check; loopback alone decides.
 #
-# The verdict is cached per connection (keep-alive requests ask only once).
+# The verdict is cached per connection (keep-alive requests ask only once). The machines
+# relay (architect/cluster.py) asks the same question (connection_is_same_user).
 
 _owner_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _owner_log_times: dict[str, float] = {}
@@ -783,7 +788,10 @@ def _log_throttled(key: str, level: int, msg: str, *args: Any, exc_info: bool = 
 
 def _endpoints(request: web.BaseRequest) -> Optional[tuple[Any, int, Any, int]]:
     """(client address, client port, our address, our port) of the connection."""
-    transport = request.transport
+    return _transport_endpoints(request.transport)
+
+
+def _transport_endpoints(transport: Any) -> Optional[tuple[Any, int, Any, int]]:
     if transport is None:
         return None
     peer = transport.get_extra_info("peername")
@@ -988,6 +996,105 @@ def _linux_same_user(client: Any, client_port: int, server: Any, server_port: in
     return False
 
 
+# macOS: struct xinpgen, then one item per socket (struct xinpcb_n, xsocket_n, two xsockbuf_n,
+# xsockstat_n, xtcpcb_n), then struct xinpgen again (xnu bsd/netinet/in_pcblist.c,
+# get_pcblist_n). Every record starts with its length and kind and is padded to 8 bytes.
+_XSO_SOCKET, _XSO_INPCB = 0x001, 0x010
+_INP_IPV4, _INP_IPV6 = 0x1, 0x2
+_MAC_AF_INET, _MAC_AF_INET6 = 2, 30
+_IPPROTO_TCP = 6
+# xinpcb_n: inp_fport and inp_lport (network byte order) at 16; inp_vflag at 48; the foreign and
+# then the local address at 52 and 68, 16 bytes each (an IPv4 one in the last 4).
+_XINPCB_MIN = 84
+# xsocket_n: xso_protocol and xso_family at 40, so_uid at 68.
+_XSOCKET_MIN = 72
+
+
+def parse_darwin_pcblist(raw: bytes) -> list[tuple[bytes, int, bytes, int, int]]:
+    """Every socket of a ``net.inet.tcp.pcblist_n`` buffer as (local address, local port,
+    foreign address, foreign port, owner uid). Addresses are 16 bytes, an IPv4 one written
+    as ::ffff:a.b.c.d. A socket whose socket record doesn't say TCP over IPv4 or IPv6 is
+    left out (so is everything after a record that doesn't fit the buffer)."""
+    out: list[tuple[bytes, int, bytes, int, int]] = []
+    if len(raw) < 8:
+        return out
+    off = struct.unpack_from("=I", raw, 0)[0]  # xinpgen.xig_len
+    if not 16 <= off <= 64:
+        return out
+    pcb: Optional[tuple[bytes, int, bytes, int]] = None
+    while off + 8 <= len(raw):
+        length, kind = struct.unpack_from("=II", raw, off)
+        if length < 8 or off + length > len(raw):
+            break
+        if kind == _XSO_INPCB and length >= _XINPCB_MIN:
+            fport, lport = struct.unpack_from(">HH", raw, off + 16)
+            vflag = raw[off + 48]
+            faddr, laddr = raw[off + 52:off + 68], raw[off + 68:off + 84]
+            if vflag & _INP_IPV4:
+                faddr, laddr = bytes(10) + b"\xff\xff" + faddr[12:], bytes(10) + b"\xff\xff" + laddr[12:]
+            pcb = (laddr, lport, faddr, fport) if vflag & (_INP_IPV4 | _INP_IPV6) else None
+        elif kind == _XSO_SOCKET and length >= _XSOCKET_MIN and pcb is not None:
+            protocol, family = struct.unpack_from("=ii", raw, off + 40)
+            uid = struct.unpack_from("=I", raw, off + 68)[0]
+            if protocol == _IPPROTO_TCP and family in (_MAC_AF_INET, _MAC_AF_INET6):
+                out.append((*pcb, uid))
+            pcb = None
+        off += (length + 7) & ~7
+    return out
+
+
+def _darwin_tcp_pcblist() -> bytes:
+    """The kernel's ``net.inet.tcp.pcblist_n`` (what netstat reads); OSError if it won't say."""
+    import ctypes
+    import ctypes.util
+
+    libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.dylib", use_errno=True)
+    fn = libc.sysctlbyname
+    fn.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p,
+                   ctypes.c_size_t]
+    fn.restype = ctypes.c_int
+    name = b"net.inet.tcp.pcblist_n"
+    for _attempt in range(4):
+        size = ctypes.c_size_t(0)
+        if fn(name, None, ctypes.byref(size), None, 0) != 0:
+            raise OSError(ctypes.get_errno(), "sysctl net.inet.tcp.pcblist_n failed")
+        size.value += 64 * 1024  # (connections may come and go in between)
+        buf = ctypes.create_string_buffer(size.value)
+        if fn(name, buf, ctypes.byref(size), None, 0) == 0:
+            return buf.raw[:size.value]
+        if ctypes.get_errno() != 12:  # ENOMEM: the list grew past the room left; ask again
+            raise OSError(ctypes.get_errno(), "sysctl net.inet.tcp.pcblist_n failed")
+    raise OSError(12, "the list of TCP connections kept growing")
+
+
+def _as16(addr: Any) -> bytes:
+    return addr.packed if addr.version == 6 else _mapped(addr).packed
+
+
+def _macos_same_user(client: Any, client_port: int, server: Any, server_port: int,
+                     read: Callable[[], bytes] = _darwin_tcp_pcblist) -> Optional[bool]:
+    try:
+        sockets = parse_darwin_pcblist(read())
+    except Exception:  # noqa: BLE001 - ctypes or sysctl trouble: fall back to the loopback rule, loudly
+        _log_throttled("mac-api", logging.WARNING,
+                       "Architect can't check which macOS user a local connection belongs to", exc_info=True)
+        return None
+    c, s = _as16(client), _as16(server)
+    ours = theirs = None
+    for laddr, lport, faddr, fport, uid in sockets:
+        if (laddr, lport, faddr, fport) == (s, server_port, c, client_port):
+            ours = uid
+        elif (laddr, lport, faddr, fport) == (c, client_port, s, server_port):
+            theirs = uid
+    me = os.geteuid()
+    if ours != me:
+        _log_throttled("mac-layout", logging.WARNING,
+                       "Architect can't read this macOS's list of connections; local connections aren't "
+                       "checked for their user")
+        return None
+    return theirs == me  # (missing: closed already, or a socket macOS doesn't show this user)
+
+
 def _same_user_peer(client: Any, client_port: int, server: Any, server_port: int) -> Optional[bool]:
     """True/False: the client end of this TCP connection belongs to a program of
     Architect's own OS user or not. None: this system can't tell."""
@@ -995,7 +1102,18 @@ def _same_user_peer(client: Any, client_port: int, server: Any, server_port: int
         return _windows_same_user(client, client_port, server, server_port)
     if sys.platform.startswith("linux"):
         return _linux_same_user(client, client_port, server, server_port)
+    if sys.platform == "darwin":
+        return _macos_same_user(client, client_port, server, server_port)
     return None
+
+
+def connection_is_same_user(transport: Any) -> Optional[bool]:
+    """``_same_user_peer`` for the connection of an asyncio ``transport``: True when the program
+    at the other end runs as Architect's own OS user, False when it doesn't (or the transport
+    has no addresses), None where this system can't tell. Blocking (reads the system's list of
+    connections): call it in a worker thread."""
+    ends = _transport_endpoints(transport)
+    return False if ends is None else _same_user_peer(*ends)
 
 
 def peer_is_owner(request: web.BaseRequest) -> bool:

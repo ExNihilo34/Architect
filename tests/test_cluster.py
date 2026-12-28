@@ -608,6 +608,44 @@ async def test_a_model_reaches_the_other_machine_through_the_sealed_tunnel(machi
     assert other.view(TAG)["state"] == "ready"
 
 
+async def test_only_programs_of_this_machines_own_user_may_use_a_relay(machine, monkeypatch) -> None:
+    """A relay leads to the other machine's rpc-server, which has no password (and has had flaws
+    one crafted request could use, CVE-2026-155920): a program of another user or a service on
+    this machine is closed at once, before any tunnel is opened."""
+    from architect.gateway import auth
+
+    mac = await machine("Mac mini", lend=True)
+    pc = await machine("Gaming PC")
+    await pair(pc, mac)
+    link = pc.cluster.links[mac.id]
+    asked: list[tuple] = []
+    monkeypatch.setattr(auth, "_same_user_peer", lambda *ends: asked.append(ends) or False)
+    reader, writer = await asyncio.open_connection("127.0.0.1", link.relay_port)
+    assert await asyncio.wait_for(reader.read(), 15) == b""
+    client_port = writer.get_extra_info("sockname")[1]
+    writer.close()
+    assert [(str(a), p, str(b), q) for a, p, b, q in asked] == [("127.0.0.1", client_port, "127.0.0.1",
+                                                                 link.relay_port)]
+    assert link.tunnels == 0 and not link.tunnel_error and mac.cluster.used_by() == []
+
+
+async def test_a_relay_goes_by_loopback_where_the_system_cant_tell(monkeypatch) -> None:
+    """As the web app's local trust does (macOS before Architect could read its list of
+    connections, or an API that fails): only a definite "another user" is refused."""
+    from architect.gateway import auth
+
+    class Writer:
+        transport = object()
+
+    def broken(transport: Any) -> Optional[bool]:
+        raise OSError("the system won't say")
+
+    for verdict, allowed in ((True, True), (None, True), (broken, True), (False, False)):
+        check = verdict if callable(verdict) else (lambda transport, v=verdict: v)
+        monkeypatch.setattr(auth, "connection_is_same_user", check)
+        assert await c.local_program_is_ours(Writer()) is allowed, verdict  # type: ignore[arg-type]
+
+
 async def test_strangers_cannot_open_the_tunnel(machine) -> None:
     mac = await machine("Mac mini", lend=True)
     pc = await machine("Gaming PC")

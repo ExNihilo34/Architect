@@ -656,7 +656,8 @@ Machines: other computers that lend this one their memory ([MACHINES.md](MACHINE
 `remove_user(id)`, `search()` (UDP discovery), `clear_cache()`, `endpoints()` (the `--rpc` list for
 presets.ini), `lent_bytes()`, `summary()` (Status.machines), `view(from_pc=)` (GET /api/machines).
 `HelperLink`: one per paired machine: polls it (signed `/cluster/status`), keeps the local relay
-llama-server connects to. `RpcServer`: llama.cpp's `rpc-server` on 127.0.0.1. Pure helpers:
+llama-server connects to (only for programs of this machine's own user: `local_program_is_ours`,
+by `gateway/auth.connection_is_same_user`). `RpcServer`: llama.cpp's `rpc-server` on 127.0.0.1. Pure helpers:
 `spake_half`, `spake_shared`, `pair_keys`, `sign_request`, `sign_reply`, `Sealer`,
 `tunnel_sealers`, `model_memory`, `parse_address`, `code_digits`. Pairings are kept in
 `<data>/machines.json`.

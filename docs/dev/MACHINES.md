@@ -66,6 +66,17 @@ are used: no extra library.
 A helper serves one user at a time (`_tunnel_refusal` → "busy"). `rpc-server` is stopped after
 `RPC_IDLE_SECONDS` (600) without a tunnel.
 
+On the user, a relay only serves programs of the machine's own OS user
+(`local_program_is_ours`, the check behind the web app's local trust:
+`gateway/auth.connection_is_same_user`). Whatever reaches a relay goes on to the helper's
+`rpc-server`, which trusts every byte: CVE-2026-155920 (December 2026, llama.cpp b12658 to at
+least b13656, no fixed build yet at the end of December) is an out-of-bounds read and write in
+it that one crafted `GRAPH_COMPUTE` request triggers. So the network never reaches `rpc-server`
+(only the tunnel, after the handshake), and on the user only that machine's own user's programs
+reach a relay; where the system can't tell who connected, loopback alone decides, as for the web
+app. (On the helper, `rpc-server`'s 127.0.0.1 port is open to the programs of that machine: it
+runs only while a user needs it, and stops `RPC_IDLE_SECONDS` after the last tunnel.)
+
 ## rpc-server
 
 `RpcServer.ensure(program, devices)` starts it with, in order, the first command line that

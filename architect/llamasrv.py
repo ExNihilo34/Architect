@@ -498,7 +498,9 @@ def _display_command(cmd: list[str]) -> str:
 #   listener; each one on the port must be the router's process (or a process in its job).
 # * Linux (development, tests): /proc/net/tcp names the listening socket, which must be open in
 #   the router's process (or one of its session).
-# * Elsewhere (macOS, development only): no check.
+# * macOS: lsof names the processes listening there, which must be the router or in its process
+#   group (llama-server runs in a session of its own).
+# * Elsewhere (development only): no check.
 
 LISTENER_OURS = "ours"  # the llama-server Architect started listens there (and nobody else)
 LISTENER_OTHER = "other"  # another program listens there

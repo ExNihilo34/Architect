@@ -17,6 +17,7 @@ import socket
 import struct
 import sys
 from pathlib import Path
+from typing import Any
 
 import aiohttp
 import pytest
@@ -637,6 +638,126 @@ def test_tcp_table_parser_matches_the_documented_layout():
     raw6 = struct.pack("<I", 1) + row6
     assert find(raw6, True, v6, 50123, v6, 8686) == 333
     assert find(raw6, True, v6, 8686, v6, 50123) is None
+
+
+# macOS's net.inet.tcp.pcblist_n, as xnu lays it out (bsd/netinet/in_pcblist.c, get_pcblist_n):
+# struct xinpgen, then per socket xinpcb_n, xsocket_n, 2 x xsockbuf_n, xsockstat_n, xtcpcb_n
+# (each padded to 8 bytes), then struct xinpgen again.
+LO4, LO6 = ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1")
+
+
+def _xinpgen(count: int) -> bytes:
+    return struct.pack("=IIQQ", 24, count, 7, 9)
+
+
+def _xinpcb_n(local: Any, lport: int, foreign: Any, fport: int) -> bytes:
+    """struct xinpcb_n (112 bytes): xi_len, xi_kind, xi_inpp, inp_fport, inp_lport (network
+    byte order), inp_ppcb, inp_gencnt, inp_flags, inp_flow, inp_vflag, inp_ip_ttl, inp_ip_p,
+    then the foreign and the local address (an IPv4 one in struct in_addr_4in6: 12 bytes, then
+    the address), inp_depend4, inp_depend6, inp_flowhash, inp_flags2."""
+    def addr(a: Any) -> bytes:
+        return bytes(12) + a.packed if a.version == 4 else a.packed
+    vflag = 0x1 if local.version == 4 else 0x2
+    rec = (struct.pack("=IIQ", 112, 0x010, 0xFFFF0001) + struct.pack(">HH", fport, lport) + bytes(4)
+           + struct.pack("=QQiI", 0xFFFF0002, 3, 0, 0) + bytes([vflag, 64, 6]) + bytes(1)
+           + addr(foreign) + addr(local))
+    assert len(rec) == 84
+    return rec + bytes(112 - 84)
+
+
+def _xsocket_n(uid: int, protocol: int = 6, family: int = 2) -> bytes:
+    """struct xsocket_n (112 bytes): xso_len, xso_kind, xso_so, so_type, so_options, so_linger,
+    so_state, so_pcb, xso_protocol, xso_family, 4 shorts, so_error, so_pgid, so_oobmark, so_uid,
+    so_last_pid, so_e_pid, so_gencnt, so_flags, so_flags1, so_usecount, so_retaincnt,
+    xso_filter_flags."""
+    rec = (struct.pack("=IIQ", 112, 0x001, 0xFFFF0003) + struct.pack("=h2xIhh4x", 1, 0, 0, 2)
+           + struct.pack("=Qii", 0xFFFF0004, protocol, family) + struct.pack("=hhhhH2xiIIii", 0, 0, 0, 0, 0, 0, 0,
+                                                                            uid, 4321, 4321))
+    assert len(rec) == 80
+    return rec + struct.pack("=QIIiiI", 5, 0, 0, 1, 0, 0) + bytes(4)
+
+
+def _item(local: Any, lport: int, foreign: Any, fport: int, uid: int, **sock: int) -> bytes:
+    xsockbuf_n = struct.pack("=IIIIIIihh", 32, 0x002, 0, 0, 0, 0, 0, 0, 0)
+    xsockstat_n = struct.pack("=II", 136, 0x008) + bytes(128)
+    xtcpcb_n = struct.pack("=II", 236, 0x020) + bytes(228) + bytes(4)  # (padded to 240)
+    return (_xinpcb_n(local, lport, foreign, fport) + _xsocket_n(uid, **sock) + xsockbuf_n
+            + xsockbuf_n.replace(struct.pack("=I", 0x002), struct.pack("=I", 0x004), 1) + xsockstat_n + xtcpcb_n)
+
+
+def _pcblist(*items: bytes) -> bytes:
+    return _xinpgen(len(items)) + b"".join(items) + _xinpgen(len(items))
+
+
+def _m16(a: Any) -> bytes:
+    return a.packed if a.version == 6 else ipaddress.IPv6Address(f"::ffff:{a}").packed
+
+
+def test_mac_tcp_list_parser_matches_the_kernel_layout():
+    me = os.geteuid() if hasattr(os, "geteuid") else 501
+    raw = _pcblist(_item(LO4, 8686, LO4, 0, me),  # Architect's listener
+                   _item(LO4, 50123, LO4, 8686, me),  # a browser's end
+                   _item(LO4, 8686, LO4, 50123, me),  # Architect's end
+                   _item(LO6, 50200, LO6, 8686, 502),  # another user's program, over IPv6
+                   _item(LO4, 50300, LO4, 8686, 503, protocol=17))  # not a TCP socket record
+    assert struct.calcsize("=IIQ") == 16 and len(_item(LO4, 1, LO4, 2, 3)) == 112 + 112 + 32 + 32 + 136 + 240
+    assert auth_mod.parse_darwin_pcblist(raw) == [
+        (_m16(LO4), 8686, _m16(LO4), 0, me), (_m16(LO4), 50123, _m16(LO4), 8686, me),
+        (_m16(LO4), 8686, _m16(LO4), 50123, me), (_m16(LO6), 50200, _m16(LO6), 8686, 502)]
+    # A record that doesn't fit the buffer ends the list; nothing is read past the end.
+    assert auth_mod.parse_darwin_pcblist(raw[:24 + 112 + 112 + 32 + 32 + 136 + 240 + 100]) == [
+        (_m16(LO4), 8686, _m16(LO4), 0, me)]
+    assert auth_mod.parse_darwin_pcblist(b"") == [] and auth_mod.parse_darwin_pcblist(bytes(64)) == []
+
+
+def test_mac_owner_check_needs_its_own_end_of_the_connection_in_the_list(monkeypatch):
+    me = 501
+    monkeypatch.setattr(os, "geteuid", lambda: me, raising=False)
+
+    def check(*items: bytes, client: Any = LO4, cport: int = 50123, server: Any = LO4) -> Any:
+        return auth_mod._macos_same_user(client, cport, server, 8686, read=lambda: _pcblist(*items))
+
+    ours = _item(LO4, 8686, LO4, 50123, me)
+    assert check(_item(LO4, 50123, LO4, 8686, me), ours) is True
+    assert check(_item(LO4, 50123, LO4, 8686, 502), ours) is False  # another user's program
+    assert check(ours) is False  # its end isn't listed (gone, or hidden from this user)
+    # Without Architect's own end where it must be, this macOS lists connections differently:
+    # it can't tell (and the loopback rule decides, as before), never "a stranger".
+    assert check(_item(LO4, 50123, LO4, 8686, me)) is None
+    assert check(_item(LO4, 50123, LO4, 8686, me), _item(LO4, 8686, LO4, 50123, 0)) is None
+    v6ours = _item(LO6, 8686, LO6, 50123, me)
+    assert check(_item(LO6, 50123, LO6, 8686, me), v6ours, client=LO6, server=LO6) is True
+    assert check(_item(LO6, 50123, LO6, 8686, 0), v6ours, client=LO6, server=LO6) is False
+
+    def broken() -> bytes:
+        raise OSError(1, "Operation not permitted")
+
+    assert auth_mod._macos_same_user(LO4, 50123, LO4, 8686, read=broken) is None
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="reads macOS's list of TCP connections")
+def test_macos_owner_check_finds_our_own_connection(monkeypatch):
+    srv, cli, conn = _connected_pair()
+    try:
+        c_ip, c_port = cli.getsockname()
+        s_ip, s_port = srv.getsockname()
+        ends = (ipaddress.ip_address(c_ip), c_port, ipaddress.ip_address(s_ip), s_port)
+        listed = auth_mod.parse_darwin_pcblist(auth_mod._darwin_tcp_pcblist())
+        c16, s16 = _m16(ends[0]), _m16(ends[2])
+        assert (c16, c_port, s16, s_port, os.geteuid()) in listed  # the client's end
+        assert (s16, s_port, c16, c_port, os.geteuid()) in listed  # the server's end
+        assert auth_mod._same_user_peer(*ends) is True
+        # Under another uid, Architect's own end no longer looks like Architect's: it can't tell.
+        uid = os.geteuid()
+        monkeypatch.setattr(os, "geteuid", lambda: uid + 1)
+        assert auth_mod._same_user_peer(*ends) is None
+    finally:
+        for s in (conn, cli, srv):
+            s.close()
+
+
+def test_a_transport_without_addresses_is_not_trusted():
+    assert auth_mod.connection_is_same_user(None) is False
 
 
 # ---------------------------------------------------------------------------

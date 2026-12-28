@@ -133,8 +133,10 @@ chat changed from another device catches up), reconnects a reply stream that has
   as Architect. Loopback is shared by every account and service on the PC, so Architect looks up the
   connecting process (`GetExtendedTcpTable`) and compares its user with its own; a program of
   another user or a service must pair like any other device. (Linux checks the socket's owner
-  in `/proc/net/tcp`. Where the system can't be asked at all, such as on macOS, which is used only
-  for development, the address rules alone decide and a warning is logged.)
+  in `/proc/net/tcp`, macOS in the kernel's list of TCP sockets, `sysctl net.inet.tcp.pcblist_n`,
+  which must also show Architect's own end of the connection as its own. Where the system can't
+  be asked, the address rules alone decide and a warning is logged.) The relays to other
+  machines (docs/dev/MACHINES.md) serve only the same user's programs, by the same check.
   `tailscale serve` keeps the `.ts.net` Host and adds `X-Forwarded-For`, so its requests always
   need pairing. Settings → "Require pairing on this PC too" turns local trust off.
 * **Pairing**: the PC shows a code `ABCD-EFGH` (+ QR). Codes are random (40 bits), expire after

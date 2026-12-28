@@ -15,6 +15,9 @@ machines use this one") answers on the home network:
 The machine you chat on *uses* the others. For each paired machine it keeps a relay on
 127.0.0.1:<port>; llama-server is started with ``--rpc 127.0.0.1:<port>,...`` for a model that
 runs across the machines, and the relay does the handshake and then passes the bytes through.
+Only programs of this machine's own user may use a relay (``local_program_is_ours``): whatever
+comes through reaches the other machine's rpc-server, which has no password and has had flaws
+that one crafted request could use (CVE-2026-155920, in llama.cpp b12658 to at least b13656).
 A lending machine serves one machine at a time ("busy" otherwise), with the llama.cpp build of
 that machine (the RPC protocol changes between builds): it installs that build by itself.
 
@@ -1042,6 +1045,21 @@ def model_memory(hw: Hardware, *, with_ram: bool = False) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+async def local_program_is_ours(writer: asyncio.StreamWriter) -> bool:
+    """May the program that connected to a relay use it? Only a program of this machine's own
+    user (llama-server, which Architect starts) may: the relay leads to another machine's
+    rpc-server. The same check as the web app's local trust (architect/gateway/auth.py); where the
+    system can't tell, loopback alone decides there too."""
+    from architect.gateway import auth  # (here, not at the top: the gateway is the bigger module)
+
+    try:
+        same = await asyncio.to_thread(auth.connection_is_same_user, writer.transport)
+    except Exception:  # noqa: BLE001 - as auth itself does when the system won't say
+        log.warning("Architect can't check which user a program connecting to a relay runs as", exc_info=True)
+        same = None
+    return same is not False
+
+
 class HelperLink:
     """Follows one paired machine: asks how it is every POLL_SECONDS and keeps the relay that
     llama-server reaches it through."""
@@ -1135,6 +1153,11 @@ class HelperLink:
 
     async def _relay(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         _nodelay(writer)
+        if not await local_program_is_ours(writer):
+            log.warning("RPC relay to %s: a program of another user or a service on this machine connected; "
+                        "it may not reach that machine", self.helper.name)
+            writer.close()
+            return
         try:
             r, w, send, recv = await tunnel_open(self.helper, self.cluster.store.id, self.cluster.tag())
         except PeerError as e:
