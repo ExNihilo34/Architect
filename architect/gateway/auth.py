@@ -998,23 +998,25 @@ def _linux_same_user(client: Any, client_port: int, server: Any, server_port: in
 
 # macOS: struct xinpgen, then one item per socket (struct xinpcb_n, xsocket_n, two xsockbuf_n,
 # xsockstat_n, xtcpcb_n), then struct xinpgen again (xnu bsd/netinet/in_pcblist.c,
-# get_pcblist_n). Every record starts with its length and kind and is padded to 8 bytes.
+# get_pcblist_n). Every record starts with its length and kind and is padded to 8 bytes. xnu
+# declares the records inside "#pragma pack(4)" (netinet/in_pcb.h, sys/socketvar.h), so their
+# 8-byte fields sit at 4-byte boundaries; the offsets below follow from that.
 _XSO_SOCKET, _XSO_INPCB = 0x001, 0x010
 _INP_IPV4, _INP_IPV6 = 0x1, 0x2
 _MAC_AF_INET, _MAC_AF_INET6 = 2, 30
 _IPPROTO_TCP = 6
-# xinpcb_n: inp_fport and inp_lport (network byte order) at 16; inp_vflag at 48; the foreign and
-# then the local address at 52 and 68, 16 bytes each (an IPv4 one in the last 4).
-_XINPCB_MIN = 84
-# xsocket_n: xso_protocol and xso_family at 40, so_uid at 68.
-_XSOCKET_MIN = 72
+# xinpcb_n: inp_fport and inp_lport (network byte order) at 16, inp_vflag at 44, the foreign and
+# local addresses (16 bytes each, an IPv4 one in the last 4) at 48 and 64.
+_XINPCB_PORTS, _XINPCB_VFLAG, _XINPCB_FADDR, _XINPCB_LADDR, _XINPCB_MIN = 16, 44, 48, 64, 80
+# xsocket_n: xso_protocol at 36, xso_family at 40, so_uid at 64.
+_XSOCKET_PROTOCOL, _XSOCKET_FAMILY, _XSOCKET_UID, _XSOCKET_MIN = 36, 40, 64, 68
 
 
 def parse_darwin_pcblist(raw: bytes) -> list[tuple[bytes, int, bytes, int, int]]:
     """Every socket of a ``net.inet.tcp.pcblist_n`` buffer as (local address, local port,
-    foreign address, foreign port, owner uid). Addresses are 16 bytes, an IPv4 one written
-    as ::ffff:a.b.c.d. A socket whose socket record doesn't say TCP over IPv4 or IPv6 is
-    left out (so is everything after a record that doesn't fit the buffer)."""
+    foreign address, foreign port, owner uid). Addresses are 16 bytes, an IPv4 one written as
+    ::ffff:a.b.c.d. A socket whose socket record doesn't say TCP over IPv4 or IPv6 is left out
+    (so is everything after a record that doesn't fit the buffer)."""
     out: list[tuple[bytes, int, bytes, int, int]] = []
     if len(raw) < 8:
         return out
@@ -1027,15 +1029,16 @@ def parse_darwin_pcblist(raw: bytes) -> list[tuple[bytes, int, bytes, int, int]]
         if length < 8 or off + length > len(raw):
             break
         if kind == _XSO_INPCB and length >= _XINPCB_MIN:
-            fport, lport = struct.unpack_from(">HH", raw, off + 16)
-            vflag = raw[off + 48]
-            faddr, laddr = raw[off + 52:off + 68], raw[off + 68:off + 84]
+            fport, lport = struct.unpack_from(">HH", raw, off + _XINPCB_PORTS)
+            vflag = raw[off + _XINPCB_VFLAG]
+            faddr = raw[off + _XINPCB_FADDR:off + _XINPCB_FADDR + 16]
+            laddr = raw[off + _XINPCB_LADDR:off + _XINPCB_LADDR + 16]
             if vflag & _INP_IPV4:
                 faddr, laddr = bytes(10) + b"\xff\xff" + faddr[12:], bytes(10) + b"\xff\xff" + laddr[12:]
             pcb = (laddr, lport, faddr, fport) if vflag & (_INP_IPV4 | _INP_IPV6) else None
         elif kind == _XSO_SOCKET and length >= _XSOCKET_MIN and pcb is not None:
-            protocol, family = struct.unpack_from("=ii", raw, off + 40)
-            uid = struct.unpack_from("=I", raw, off + 68)[0]
+            protocol, family = struct.unpack_from("=ii", raw, off + _XSOCKET_PROTOCOL)
+            uid = struct.unpack_from("=I", raw, off + _XSOCKET_UID)[0]
             if protocol == _IPPROTO_TCP and family in (_MAC_AF_INET, _MAC_AF_INET6):
                 out.append((*pcb, uid))
             pcb = None
@@ -1074,20 +1077,20 @@ def _as16(addr: Any) -> bytes:
 def _macos_same_user(client: Any, client_port: int, server: Any, server_port: int,
                      read: Callable[[], bytes] = _darwin_tcp_pcblist) -> Optional[bool]:
     try:
-        sockets = parse_darwin_pcblist(read())
+        raw = read()
     except Exception:  # noqa: BLE001 - ctypes or sysctl trouble: fall back to the loopback rule, loudly
         _log_throttled("mac-api", logging.WARNING,
                        "Architect can't check which macOS user a local connection belongs to", exc_info=True)
         return None
     c, s = _as16(client), _as16(server)
     ours = theirs = None
-    for laddr, lport, faddr, fport, uid in sockets:
+    for laddr, lport, faddr, fport, uid in parse_darwin_pcblist(raw):
         if (laddr, lport, faddr, fport) == (s, server_port, c, client_port):
             ours = uid
         elif (laddr, lport, faddr, fport) == (c, client_port, s, server_port):
             theirs = uid
     me = os.geteuid()
-    if ours != me:
+    if ours != me:  # our own end must be there, as ours: else this list isn't what we think it is
         _log_throttled("mac-layout", logging.WARNING,
                        "Architect can't read this macOS's list of connections; local connections aren't "
                        "checked for their user")

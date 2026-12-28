@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import ctypes
 import hashlib
 import io
 import ipaddress
@@ -642,46 +643,84 @@ def test_tcp_table_parser_matches_the_documented_layout():
 
 # macOS's net.inet.tcp.pcblist_n, as xnu lays it out (bsd/netinet/in_pcblist.c, get_pcblist_n):
 # struct xinpgen, then per socket xinpcb_n, xsocket_n, 2 x xsockbuf_n, xsockstat_n, xtcpcb_n
-# (each padded to 8 bytes), then struct xinpgen again.
+# (each padded to 8 bytes), then struct xinpgen again. The records are built from their xnu
+# declarations, which sit inside "#pragma pack(4)" (netinet/in_pcb.h, sys/socketvar.h).
 LO4, LO6 = ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1")
+
+
+class _In6Addr(ctypes.Union):
+    """struct in6_addr, or struct in_addr_4in6 (12 bytes of padding, then the IPv4 address)."""
+    _fields_ = [("s6_addr", ctypes.c_uint8 * 16), ("s6_addr32", ctypes.c_uint32 * 4)]
+
+
+def _xnu_struct(fields: list[tuple[str, Any]], pack: int | None) -> Any:
+    attrs: dict[str, Any] = {"_fields_": fields}
+    if pack:
+        attrs.update(_pack_=pack, _layout_="ms")  # (#pragma pack(n): fields aligned to n at most)
+    return type("XnuStruct", (ctypes.Structure,), attrs)
+
+
+def _xinpcb_n_type(pack: int | None = 4) -> Any:
+    """struct xinpcb_n."""
+    depend6 = _xnu_struct([("inp6_hlim", ctypes.c_uint8), ("inp6_cksum", ctypes.c_int),
+                           ("inp6_ifindex", ctypes.c_ushort), ("inp6_hops", ctypes.c_short)], pack)
+    return _xnu_struct([
+        ("xi_len", ctypes.c_uint32), ("xi_kind", ctypes.c_uint32), ("xi_inpp", ctypes.c_uint64),
+        ("inp_fport", ctypes.c_ushort), ("inp_lport", ctypes.c_ushort), ("inp_ppcb", ctypes.c_uint64),
+        ("inp_gencnt", ctypes.c_uint64), ("inp_flags", ctypes.c_int), ("inp_flow", ctypes.c_uint32),
+        ("inp_vflag", ctypes.c_uint8), ("inp_ip_ttl", ctypes.c_uint8), ("inp_ip_p", ctypes.c_uint8),
+        ("inp_dependfaddr", _In6Addr), ("inp_dependladdr", _In6Addr),
+        ("inp4_ip_tos", ctypes.c_uint8),  # (struct inp_depend4)
+        ("inp_depend6", depend6), ("inp_flowhash", ctypes.c_uint32), ("inp_flags2", ctypes.c_uint32)], pack)
+
+
+def _xsocket_n_type(pack: int | None = 4, so_options: Any = ctypes.c_uint32) -> Any:
+    """struct xsocket_n (so_options was a short in old xnu, such as macOS 10.7's)."""
+    return _xnu_struct([
+        ("xso_len", ctypes.c_uint32), ("xso_kind", ctypes.c_uint32), ("xso_so", ctypes.c_uint64),
+        ("so_type", ctypes.c_short), ("so_options", so_options), ("so_linger", ctypes.c_short),
+        ("so_state", ctypes.c_short), ("so_pcb", ctypes.c_uint64), ("xso_protocol", ctypes.c_int),
+        ("xso_family", ctypes.c_int), ("so_qlen", ctypes.c_short), ("so_incqlen", ctypes.c_short),
+        ("so_qlimit", ctypes.c_short), ("so_timeo", ctypes.c_short), ("so_error", ctypes.c_ushort),
+        ("so_pgid", ctypes.c_int), ("so_oobmark", ctypes.c_uint32), ("so_uid", ctypes.c_uint32),
+        ("so_last_pid", ctypes.c_int), ("so_e_pid", ctypes.c_int), ("so_gencnt", ctypes.c_uint64),
+        ("so_flags", ctypes.c_uint32), ("so_flags1", ctypes.c_uint32), ("so_usecount", ctypes.c_int32),
+        ("so_retaincnt", ctypes.c_int32), ("xso_filter_flags", ctypes.c_uint32)], pack)
+
+
+def _record(rec: Any) -> bytes:
+    raw = bytes(rec)
+    return raw + bytes(-len(raw) % 8)
 
 
 def _xinpgen(count: int) -> bytes:
     return struct.pack("=IIQQ", 24, count, 7, 9)
 
 
-def _xinpcb_n(local: Any, lport: int, foreign: Any, fport: int) -> bytes:
-    """struct xinpcb_n (112 bytes): xi_len, xi_kind, xi_inpp, inp_fport, inp_lport (network
-    byte order), inp_ppcb, inp_gencnt, inp_flags, inp_flow, inp_vflag, inp_ip_ttl, inp_ip_p,
-    then the foreign and the local address (an IPv4 one in struct in_addr_4in6: 12 bytes, then
-    the address), inp_depend4, inp_depend6, inp_flowhash, inp_flags2."""
-    def addr(a: Any) -> bytes:
-        return bytes(12) + a.packed if a.version == 4 else a.packed
-    vflag = 0x1 if local.version == 4 else 0x2
-    rec = (struct.pack("=IIQ", 112, 0x010, 0xFFFF0001) + struct.pack(">HH", fport, lport) + bytes(4)
-           + struct.pack("=QQiI", 0xFFFF0002, 3, 0, 0) + bytes([vflag, 64, 6]) + bytes(1)
-           + addr(foreign) + addr(local))
-    assert len(rec) == 84
-    return rec + bytes(112 - 84)
+def _xinpcb_n(local: Any, lport: int, foreign: Any, fport: int, pack: int | None = 4) -> bytes:
+    def addr(a: Any) -> Any:
+        return _In6Addr(s6_addr=(ctypes.c_uint8 * 16)(*(bytes(12) + a.packed if a.version == 4 else a.packed)))
+    t = _xinpcb_n_type(pack)
+    return _record(t(xi_len=ctypes.sizeof(t), xi_kind=0x010, xi_inpp=0xFFFF0001, inp_fport=socket.htons(fport),
+                     inp_lport=socket.htons(lport), inp_ppcb=0xFFFF0002, inp_gencnt=3,
+                     inp_vflag=0x1 if local.version == 4 else 0x2, inp_ip_ttl=64, inp_ip_p=6,
+                     inp_dependfaddr=addr(foreign), inp_dependladdr=addr(local)))
 
 
-def _xsocket_n(uid: int, protocol: int = 6, family: int = 2) -> bytes:
-    """struct xsocket_n (112 bytes): xso_len, xso_kind, xso_so, so_type, so_options, so_linger,
-    so_state, so_pcb, xso_protocol, xso_family, 4 shorts, so_error, so_pgid, so_oobmark, so_uid,
-    so_last_pid, so_e_pid, so_gencnt, so_flags, so_flags1, so_usecount, so_retaincnt,
-    xso_filter_flags."""
-    rec = (struct.pack("=IIQ", 112, 0x001, 0xFFFF0003) + struct.pack("=h2xIhh4x", 1, 0, 0, 2)
-           + struct.pack("=Qii", 0xFFFF0004, protocol, family) + struct.pack("=hhhhH2xiIIii", 0, 0, 0, 0, 0, 0, 0,
-                                                                            uid, 4321, 4321))
-    assert len(rec) == 80
-    return rec + struct.pack("=QIIiiI", 5, 0, 0, 1, 0, 0) + bytes(4)
+def _xsocket_n(uid: int, protocol: int = 6, family: int = 2, pack: int | None = 4,
+               so_options: Any = ctypes.c_uint32) -> bytes:
+    t = _xsocket_n_type(pack, so_options)
+    return _record(t(xso_len=ctypes.sizeof(t), xso_kind=0x001, xso_so=0xFFFF0003, so_type=1, so_state=2,
+                     so_pcb=0xFFFF0004, xso_protocol=protocol, xso_family=family, so_uid=uid,
+                     so_last_pid=4321, so_e_pid=4321, so_gencnt=5, so_usecount=1))
 
 
-def _item(local: Any, lport: int, foreign: Any, fport: int, uid: int, **sock: int) -> bytes:
+def _item(local: Any, lport: int, foreign: Any, fport: int, uid: int, pack: int | None = 4, **sock: Any) -> bytes:
+    sock.setdefault("family", 2 if local.version == 4 else 30)
     xsockbuf_n = struct.pack("=IIIIIIihh", 32, 0x002, 0, 0, 0, 0, 0, 0, 0)
     xsockstat_n = struct.pack("=II", 136, 0x008) + bytes(128)
     xtcpcb_n = struct.pack("=II", 236, 0x020) + bytes(228) + bytes(4)  # (padded to 240)
-    return (_xinpcb_n(local, lport, foreign, fport) + _xsocket_n(uid, **sock) + xsockbuf_n
+    return (_xinpcb_n(local, lport, foreign, fport, pack) + _xsocket_n(uid, pack=pack, **sock) + xsockbuf_n
             + xsockbuf_n.replace(struct.pack("=I", 0x002), struct.pack("=I", 0x004), 1) + xsockstat_n + xtcpcb_n)
 
 
@@ -693,6 +732,18 @@ def _m16(a: Any) -> bytes:
     return a.packed if a.version == 6 else ipaddress.IPv6Address(f"::ffff:{a}").packed
 
 
+def test_mac_tcp_list_parser_reads_the_fields_where_xnu_puts_them():
+    inpcb, sock = _xinpcb_n_type(), _xsocket_n_type()
+    assert (ctypes.sizeof(inpcb), ctypes.sizeof(sock)) == (104, 104)
+    assert (inpcb.inp_fport.offset, inpcb.inp_lport.offset, inpcb.inp_vflag.offset, inpcb.inp_dependfaddr.offset,
+            inpcb.inp_dependladdr.offset + 16) == (auth_mod._XINPCB_PORTS, auth_mod._XINPCB_PORTS + 2,
+                                                  auth_mod._XINPCB_VFLAG, auth_mod._XINPCB_FADDR,
+                                                  auth_mod._XINPCB_MIN)
+    assert inpcb.inp_dependladdr.offset == auth_mod._XINPCB_LADDR
+    assert (sock.xso_protocol.offset, sock.xso_family.offset, sock.so_uid.offset, sock.so_uid.offset + 4) == (
+        auth_mod._XSOCKET_PROTOCOL, auth_mod._XSOCKET_FAMILY, auth_mod._XSOCKET_UID, auth_mod._XSOCKET_MIN)
+
+
 def test_mac_tcp_list_parser_matches_the_kernel_layout():
     me = os.geteuid() if hasattr(os, "geteuid") else 501
     raw = _pcblist(_item(LO4, 8686, LO4, 0, me),  # Architect's listener
@@ -700,13 +751,13 @@ def test_mac_tcp_list_parser_matches_the_kernel_layout():
                    _item(LO4, 8686, LO4, 50123, me),  # Architect's end
                    _item(LO6, 50200, LO6, 8686, 502),  # another user's program, over IPv6
                    _item(LO4, 50300, LO4, 8686, 503, protocol=17))  # not a TCP socket record
-    assert struct.calcsize("=IIQ") == 16 and len(_item(LO4, 1, LO4, 2, 3)) == 112 + 112 + 32 + 32 + 136 + 240
+    item = 104 + 104 + 32 + 32 + 136 + 240
+    assert len(_item(LO4, 1, LO4, 2, 3)) == item
     assert auth_mod.parse_darwin_pcblist(raw) == [
         (_m16(LO4), 8686, _m16(LO4), 0, me), (_m16(LO4), 50123, _m16(LO4), 8686, me),
         (_m16(LO4), 8686, _m16(LO4), 50123, me), (_m16(LO6), 50200, _m16(LO6), 8686, 502)]
     # A record that doesn't fit the buffer ends the list; nothing is read past the end.
-    assert auth_mod.parse_darwin_pcblist(raw[:24 + 112 + 112 + 32 + 32 + 136 + 240 + 100]) == [
-        (_m16(LO4), 8686, _m16(LO4), 0, me)]
+    assert auth_mod.parse_darwin_pcblist(raw[:24 + item + 100]) == [(_m16(LO4), 8686, _m16(LO4), 0, me)]
     assert auth_mod.parse_darwin_pcblist(b"") == [] and auth_mod.parse_darwin_pcblist(bytes(64)) == []
 
 
@@ -735,6 +786,38 @@ def test_mac_owner_check_needs_its_own_end_of_the_connection_in_the_list(monkeyp
     assert auth_mod._macos_same_user(LO4, 50123, LO4, 8686, read=broken) is None
 
 
+def test_mac_owner_check_cant_tell_when_macos_lays_its_list_out_otherwise(monkeypatch):
+    # Natural alignment (what Architect 0.2.2's first try assumed: on a real Mac it found
+    # nothing), or old xnu's short so_options: Architect's own end isn't found as its own, so it
+    # can't tell and the loopback rule decides, as before. Never "a stranger", never "you".
+    me = 501
+    monkeypatch.setattr(os, "geteuid", lambda: me, raising=False)
+    for layout in ({"pack": None}, {"pack": 4, "so_options": ctypes.c_short}):
+        for uid in (me, 502):
+            raw = _pcblist(_item(LO4, 50123, LO4, 8686, uid, **layout), _item(LO4, 8686, LO4, 50123, me, **layout))
+            assert auth_mod._macos_same_user(LO4, 50123, LO4, 8686, read=lambda raw=raw: raw) is None, layout
+
+
+def _pcblist_dump(raw: bytes, *ports: int) -> str:
+    """For a failing test on a Mac: how the kernel's list begins, and the records of the
+    sockets on ``ports``, so their layout can be read off."""
+    lines = [f"{len(raw)} bytes"]
+    off, n, after = (struct.unpack_from("=I", raw)[0] if len(raw) >= 4 else len(raw)), 0, 0
+    marks = {struct.pack(">HH", a, b) for a in ports for b in ports}
+    while off + 8 <= len(raw) and n < 5000:
+        length, kind = struct.unpack_from("=II", raw, off)
+        rec = raw[off:off + max(length, 8)]
+        if kind == 0x010 and rec[16:20] in marks:
+            after = 2
+        if n < 7 or after:
+            lines.append(f"@{off} len {length} kind {kind:#x}: {rec[:112].hex()}")
+            after = max(after - 1, 0)
+        if length < 8:
+            break
+        off, n = off + ((length + 7) & ~7), n + 1
+    return "\n".join(lines[:40])
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="reads macOS's list of TCP connections")
 def test_macos_owner_check_finds_our_own_connection(monkeypatch):
     srv, cli, conn = _connected_pair()
@@ -742,10 +825,12 @@ def test_macos_owner_check_finds_our_own_connection(monkeypatch):
         c_ip, c_port = cli.getsockname()
         s_ip, s_port = srv.getsockname()
         ends = (ipaddress.ip_address(c_ip), c_port, ipaddress.ip_address(s_ip), s_port)
-        listed = auth_mod.parse_darwin_pcblist(auth_mod._darwin_tcp_pcblist())
+        raw = auth_mod._darwin_tcp_pcblist()
+        listed = auth_mod.parse_darwin_pcblist(raw)
         c16, s16 = _m16(ends[0]), _m16(ends[2])
-        assert (c16, c_port, s16, s_port, os.geteuid()) in listed  # the client's end
-        assert (s16, s_port, c16, c_port, os.geteuid()) in listed  # the server's end
+        why = _pcblist_dump(raw, c_port, s_port)
+        assert (c16, c_port, s16, s_port, os.geteuid()) in listed, why  # the client's end
+        assert (s16, s_port, c16, c_port, os.geteuid()) in listed, why  # the server's end
         assert auth_mod._same_user_peer(*ends) is True
         # Under another uid, Architect's own end no longer looks like Architect's: it can't tell.
         uid = os.geteuid()
