@@ -4860,8 +4860,9 @@ async function queuePart(browser, base, P) {
       }
       await tap(page.locator('.queue-item.is-editing').getByRole('button', { name: 'Save' }));
     } else await area.press('Enter');
-    await until(async () => (await pcQueue()).join('|') === 'Also, what about roses?|And tulips in spring?', 'the PC to keep the change');
-    await until(async () => (await queueRows(page).nth(1).innerText()).includes('And tulips in spring?'), 'the row to show the change');
+    // (15 s: on GitHub's busy test machine this once took longer than 5 s, while a reply was being written.)
+    await until(async () => (await pcQueue()).join('|') === 'Also, what about roses?|And tulips in spring?', 'the PC to keep the change', 15000);
+    await until(async () => (await queueRows(page).nth(1).innerText()).includes('And tulips in spring?'), 'the row to show the change', 15000);
     if (!phone) {
       // The keyboard stays in the tray: on the row's Edit after Save; after Remove on the row
       // that is left.
