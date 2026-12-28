@@ -2179,6 +2179,22 @@ async def test_props_of_loaded_unloaded_and_unknown_models(mock_router):
     assert caps.family == "qwen" and "<|im_end|>" in caps.control_tags
 
 
+async def test_a_question_never_brings_back_a_model_on_its_way_out(mock_router):
+    """Architect asks what a model can do as soon as it is loaded. When the user has switched
+    away meanwhile, that question (autoload=false) may reach llama.cpp while the model is
+    stopping: it must not be loaded again once it is gone."""
+    m = await mock_router(unload_seconds=25.0)  # (on its way out for 1 s)
+    await m.client.load("alpha")
+    await eventually(lambda: m.router.models["alpha"].status == "loaded", what="alpha loaded")
+    assert await m.client.unload("alpha")
+    assert m.router.models["alpha"].stopping and m.router.models["alpha"].status == "loaded"
+    assert await m.client.props("alpha") == {}
+    assert await m.client.tokenize("alpha", "hello") is None
+    await eventually(lambda: m.router.models["alpha"].status == "unloaded", what="alpha gone")
+    await asyncio.sleep(0.2)  # (a load would have begun by now)
+    assert m.router.models["alpha"].status == "unloaded" and m.router.stats["loads"] == 1
+
+
 async def test_props_does_not_wake_a_sleeping_model(mock_router):
     m = await mock_router()
     await m.client.load("alpha")

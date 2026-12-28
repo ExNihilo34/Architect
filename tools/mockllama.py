@@ -49,7 +49,8 @@ parses. The behaviour mirrors llama-server b12939 started without a model (route
   contain "qwen3.5" or "qwen3.6"; with the trained thinking levels for "qwen3.8"), an older
   Qwen-like one (every other id) and that one without its thinking block ("nothink" ids). With
   ``autoload=false`` a model that is not loaded answers 400 "model is not loaded", as llama.cpp
-  does. A sleeping model answers without waking up. A model id that contains "notools" reports no
+  does; so does one on its way out (an ``autoload=false`` question never loads a model). A
+  sleeping model answers without waking up. A model id that contains "notools" reports no
   tool support and ignores ``tools``.
 * ``POST /tokenize`` (about one token per four characters; with ``parse_special`` true each control
   string of the model's template is one token, with false it is ordinary text) and
@@ -1084,9 +1085,11 @@ class MockRouter:
 
     async def _need_model(self, request: web.Request, m: MockModel) -> None:
         """A request that needs ``m``: load it or wake it up, unless the request says
-        ``autoload=false`` and the model is not running (400, as llama.cpp answers)."""
+        ``autoload=false``. Then nothing is ever loaded: a model that is not running answers 400
+        (as llama.cpp answers), and so does one on its way out, which isn't started again once it
+        is gone (ensure_loaded would)."""
         autoload = request.query.get("autoload", "").strip().lower() not in ("false", "0", "no", "off")
-        if not autoload and m.status not in ("loaded", "sleeping"):
+        if not autoload and (m.status not in ("loaded", "sleeping") or m.stopping):
             raise ApiError(400, MSG_NOT_LOADED)
         await self.ensure_loaded(m)
 
