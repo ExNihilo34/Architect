@@ -1,8 +1,19 @@
-# Architect v0.2.1
+# Architect v0.2.2
 
 Architect is your own private AI on your own computers, powered by llama.cpp. It keeps every one
 of Oracle's features and runs on **Windows and macOS** (Apple silicon). Version 0.2 adds what
 Architect is named for: it **joins your computers**, so their memory adds up and bigger models fit.
+
+**New in 0.2.2**
+* **Safer joining of your computers.** The part of llama.cpp that lends a computer's memory to
+  another one has a serious security flaw (CVE-2026-155920), and llama.cpp has no fix for it yet.
+  Architect never let your network reach that part: only your paired computers can, through
+  Architect's own locked connection. Now, on top of that, only programs running under your own
+  account on a computer can use that connection. Architect gets llama.cpp's fix by itself once
+  llama.cpp publishes one.
+* **The Mac checks who is asking, like Windows does.** Architect trusts a program on the same
+  computer as "you" only when it runs under your own account. On a Mac, a program of another
+  account or a background service now has to pair first, like a phone.
 
 **New in 0.2.1**
 * **llama.cpp updates itself.** llama.cpp, the engine that runs the models, improves almost every
@@ -34,16 +45,16 @@ Architect uses its own data folder and its own ports (8686 and 8687; 8688 and 86
 machines), so it can run next to Oracle on the same computer.
 
 **Download**
-* `Architect-Setup-v0.2.1.exe`: the Windows installer. Architect isn't signed with a paid
+* `Architect-Setup-v0.2.2.exe`: the Windows installer. Architect isn't signed with a paid
   certificate, so you may see two warnings. If your browser says the file "isn't commonly
   downloaded", open its list of downloads, click **…** next to the file and choose **Keep**. If
   Windows shows "Windows protected your PC" when you open it, click **More info → Run anyway**.
-* `Architect-v0.2.1-portable.zip`: Windows without an installer; unzip anywhere and run
+* `Architect-v0.2.2-portable.zip`: Windows without an installer; unzip anywhere and run
   `Architect.exe`.
-* `Architect-v0.2.1-macOS.dmg`: the Mac app. Open it, drag **Architect** onto **Applications**,
+* `Architect-v0.2.2-macOS.dmg`: the Mac app. Open it, drag **Architect** onto **Applications**,
   and open it from there. The first time, macOS says it can't check the app: open **System
   Settings → Privacy & Security**, scroll down and click **Open Anyway** (see docs/SETUP-MAC.md).
-* `Architect-v0.2.1-macOS.zip`: the same Mac app, zipped: what Architect downloads to update
+* `Architect-v0.2.2-macOS.zip`: the same Mac app, zipped: what Architect downloads to update
   itself.
 * `SHA256SUMS.txt`: checksums, to confirm the downloads arrived intact.
 
