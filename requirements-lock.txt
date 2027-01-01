@@ -45,7 +45,7 @@ pluggy==1.7.0
 iniconfig==2.3.1
 Pygments==2.21.0
 colorama==0.4.6
-ruff==0.17.6
+ruff==0.17.8
 
 # Only on Linux (pystray's tray icon there)
 python-xlib==0.33
